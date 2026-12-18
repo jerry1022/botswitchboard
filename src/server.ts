@@ -1,0 +1,401 @@
+import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import { adminFromRequest, bearerFromRequest } from './auth.js';
+import { safeEqual } from './crypto.js';
+import { ServiceError } from './errors.js';
+import { createMcpServer } from './mcp.js';
+import type { Switchboard } from './service.js';
+import type { Store } from './store.js';
+import { LIMITS } from './types.js';
+import { VERSION } from './version.js';
+
+const MAX_SESSIONS = 200;
+const SESSION_IDLE_MS = 30 * 60 * 1000;
+
+export interface RuntimeConfig {
+  host: string;
+  port: number;
+  adminToken: string | null;
+  demo: boolean;
+}
+
+interface SessionRecord {
+  transport: StreamableHTTPServerTransport;
+  server: McpServer;
+  botId: string;
+  lastUsed: number;
+}
+
+export interface AppHandle {
+  app: express.Express;
+  server: Server | null;
+  close: () => Promise<void>;
+}
+
+function publicDir(): string {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const candidates = [join(here, '..', 'public'), join(here, 'public')];
+  for (const dir of candidates) {
+    if (existsSync(join(dir, 'index.html'))) return dir;
+  }
+  throw new Error('Dashboard assets were not found');
+}
+
+function sendAsset(res: Response, name: string, type: string): void {
+  const body = readFileSync(join(publicDir(), name));
+  res.setHeader('content-type', type);
+  res.setHeader('cache-control', 'no-cache');
+  res.status(200).send(body);
+}
+
+function securityHeaders(_req: Request, res: Response, next: NextFunction): void {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+  );
+  next();
+}
+
+function mcpCors(req: Request, res: Response, next: NextFunction): void {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type, Accept, Authorization, mcp-session-id, Mcp-Session-Id, Last-Event-ID',
+  );
+  res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id');
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+  next();
+}
+
+export function createApp(switchboard: Switchboard, store: Store, runtime: RuntimeConfig): AppHandle {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
+  app.use(express.json({ limit: LIMITS.jsonBody }));
+
+  const sessions = new Map<string, SessionRecord>();
+  const started = Date.now();
+
+  const sweep = setInterval(() => {
+    const cutoff = Date.now() - SESSION_IDLE_MS;
+    for (const [id, session] of sessions) {
+      if (session.lastUsed < cutoff) {
+        sessions.delete(id);
+        void session.transport.close().catch(() => undefined);
+      }
+    }
+  }, 60_000);
+  sweep.unref?.();
+
+  function authenticate(req: Request): { id: string } | null {
+    const token = bearerFromRequest(req.get('authorization'), req.originalUrl);
+    if (!token) return null;
+    const bot = store.authenticate(token);
+    if (!bot) return null;
+    store.touchLastSeen(bot.id, new Date().toISOString());
+    return { id: bot.id };
+  }
+
+  function requireAdmin(req: Request, res: Response): boolean {
+    if (!runtime.adminToken) {
+      res.status(401).json({ error: 'admin_disabled' });
+      return false;
+    }
+    const presented = adminFromRequest(req.get('authorization'), req.get('x-admin-token')) ?? '';
+    if (!safeEqual(presented, runtime.adminToken)) {
+      res.status(401).json({ error: 'unauthorized' });
+      return false;
+    }
+    return true;
+  }
+
+  app.get('/health', (_req, res) => {
+    res.json({ ok: true, version: VERSION, uptimeSeconds: Math.floor((Date.now() - started) / 1000) });
+  });
+
+  app.get('/api/overview', (_req, res) => {
+    res.json(switchboard.overview());
+  });
+
+  app.get('/api/messages', (req, res) => {
+    const overview = switchboard.overview();
+    const channel = typeof req.query.channel === 'string' ? req.query.channel : '';
+    const messages = channel ? overview.messages.filter((message) => message.channel === channel) : overview.messages;
+    res.json({ messages });
+  });
+
+  app.get('/api/tasks', (req, res) => {
+    const overview = switchboard.overview();
+    const status = typeof req.query.status === 'string' ? req.query.status : '';
+    const tasks = status ? overview.tasks.filter((task) => task.status === status) : overview.tasks;
+    res.json({ tasks });
+  });
+
+  app.get('/api/memory', (req, res) => {
+    const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (!query) {
+      res.json({ entries: switchboard.overview().memory });
+      return;
+    }
+    const namespace = typeof req.query.namespace === 'string' ? req.query.namespace : null;
+    res.json({ entries: store.searchMemory(query, namespace, 30) });
+  });
+
+  app.get('/api/wakes', (req, res) => {
+    const raw = typeof req.query.limit === 'string' ? Number(req.query.limit) : 30;
+    const limit = Number.isInteger(raw) && raw > 0 && raw <= 100 ? raw : 30;
+    res.json({ wakes: store.listWakes(limit) });
+  });
+
+  app.post('/api/messages', async (req, res, next) => {
+    try {
+      if (!requireAdmin(req, res)) return;
+      const body = req.body as {
+        actorId?: string;
+        body?: string;
+        channel?: string;
+        mentions?: string[];
+        tags?: string[];
+        replyTo?: string;
+      };
+      if (!body || typeof body.actorId !== 'string' || typeof body.body !== 'string') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const result = await switchboard.postMessage(body.actorId, {
+        body: body.body,
+        ...(body.channel !== undefined ? { channel: body.channel } : {}),
+        ...(body.mentions !== undefined ? { mentions: body.mentions } : {}),
+        ...(body.tags !== undefined ? { tags: body.tags } : {}),
+        ...(body.replyTo !== undefined ? { replyTo: body.replyTo } : {}),
+      });
+      res.status(201).json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/tasks', async (req, res, next) => {
+    try {
+      if (!requireAdmin(req, res)) return;
+      const body = req.body as {
+        actorId?: string;
+        title?: string;
+        description?: string;
+        assignee?: string;
+        priority?: 'low' | 'normal' | 'high' | 'urgent';
+        tags?: string[];
+      };
+      if (!body || typeof body.actorId !== 'string' || typeof body.title !== 'string') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const result = await switchboard.createTask(body.actorId, {
+        title: body.title,
+        ...(body.description !== undefined ? { description: body.description } : {}),
+        ...(body.assignee !== undefined ? { assignee: body.assignee } : {}),
+        ...(body.priority !== undefined ? { priority: body.priority } : {}),
+        ...(body.tags !== undefined ? { tags: body.tags } : {}),
+      });
+      res.status(201).json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/tasks/:id/claim', async (req, res, next) => {
+    try {
+      if (!requireAdmin(req, res)) return;
+      const actorId = (req.body as { actorId?: string } | undefined)?.actorId;
+      const taskId = req.params.id;
+      if (typeof actorId !== 'string' || typeof taskId !== 'string') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      res.json({ task: await switchboard.claimTask(actorId, taskId) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch('/api/tasks/:id', async (req, res, next) => {
+    try {
+      if (!requireAdmin(req, res)) return;
+      const body = req.body as { actorId?: string; status?: 'open' | 'in_progress' | 'review' | 'done' | 'blocked'; note?: string };
+      const taskId = req.params.id;
+      if (!body || typeof body.actorId !== 'string' || typeof taskId !== 'string') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const task = await switchboard.updateTask(body.actorId, {
+        taskId,
+        ...(body.status !== undefined ? { status: body.status } : {}),
+        ...(body.note !== undefined ? { note: body.note } : {}),
+      });
+      res.json({ task });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/', (_req, res) => sendAsset(res, 'index.html', 'text/html; charset=utf-8'));
+  app.get('/dashboard.css', (_req, res) => sendAsset(res, 'dashboard.css', 'text/css; charset=utf-8'));
+  app.get('/dashboard.js', (_req, res) => sendAsset(res, 'dashboard.js', 'text/javascript; charset=utf-8'));
+  app.get('/favicon.svg', (_req, res) => sendAsset(res, 'favicon.svg', 'image/svg+xml'));
+
+  app.options('/mcp', mcpCors);
+  app.use('/mcp', mcpCors);
+
+  app.post('/mcp', async (req, res) => {
+    const bot = authenticate(req);
+    if (!bot) {
+      res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'Unauthorized' }, id: null });
+      return;
+    }
+    const sessionHeader = req.get('mcp-session-id');
+    try {
+      if (sessionHeader) {
+        const existing = sessions.get(sessionHeader);
+        if (!existing) {
+          res.status(404).json({ jsonrpc: '2.0', error: { code: -32001, message: 'Session not found' }, id: null });
+          return;
+        }
+        if (existing.botId !== bot.id) {
+          res.status(403).json({ jsonrpc: '2.0', error: { code: -32001, message: 'Forbidden' }, id: null });
+          return;
+        }
+        existing.lastUsed = Date.now();
+        await existing.transport.handleRequest(req, res, req.body);
+        return;
+      }
+      if (!isInitializeRequest(req.body)) {
+        res.status(400).json({
+          jsonrpc: '2.0',
+          error: { code: -32000, message: 'Bad Request: No valid session ID provided' },
+          id: null,
+        });
+        return;
+      }
+      if (sessions.size >= MAX_SESSIONS) {
+        res.status(503).json({ jsonrpc: '2.0', error: { code: -32000, message: 'Too many sessions' }, id: null });
+        return;
+      }
+      const mcp = createMcpServer(switchboard, bot.id);
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: () => randomUUID(),
+        enableJsonResponse: true,
+        onsessioninitialized: (sessionId) => {
+          sessions.set(sessionId, { transport, server: mcp, botId: bot.id, lastUsed: Date.now() });
+        },
+      });
+      transport.onclose = () => {
+        if (transport.sessionId) sessions.delete(transport.sessionId);
+      };
+      await mcp.connect(transport);
+      await transport.handleRequest(req, res, req.body);
+      if (transport.sessionId && !sessions.has(transport.sessionId)) {
+        sessions.set(transport.sessionId, { transport, server: mcp, botId: bot.id, lastUsed: Date.now() });
+      }
+    } catch (error) {
+      console.error('mcp request failed', error instanceof Error ? error.name : 'error');
+      if (!res.headersSent) {
+        res.status(500).json({ jsonrpc: '2.0', error: { code: -32603, message: 'Internal server error' }, id: null });
+      }
+    }
+  });
+
+  const sessionRequest = async (req: Request, res: Response) => {
+    const bot = authenticate(req);
+    if (!bot) {
+      res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'Unauthorized' }, id: null });
+      return;
+    }
+    const sessionHeader = req.get('mcp-session-id');
+    const existing = sessionHeader ? sessions.get(sessionHeader) : undefined;
+    if (!existing || existing.botId !== bot.id) {
+      res.status(404).json({ jsonrpc: '2.0', error: { code: -32001, message: 'Session not found' }, id: null });
+      return;
+    }
+    existing.lastUsed = Date.now();
+    await existing.transport.handleRequest(req, res);
+  };
+
+  app.get('/mcp', (req, res, next) => {
+    sessionRequest(req, res).catch(next);
+  });
+  app.delete('/mcp', (req, res, next) => {
+    sessionRequest(req, res).catch(next);
+  });
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'not_found' });
+  });
+  app.use((_req, res) => {
+    res.status(404).type('text/plain').send('not found');
+  });
+
+  app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (error instanceof ServiceError) {
+      res.status(error.httpStatus).json({ error: error.code, message: error.message });
+      return;
+    }
+    const status =
+      typeof error === 'object' && error && 'status' in error && typeof (error as { status?: unknown }).status === 'number'
+        ? (error as { status: number }).status
+        : 500;
+    if (status === 413) {
+      res.status(413).json({ error: 'payload_too_large' });
+      return;
+    }
+    console.error('request failed');
+    if (!res.headersSent) res.status(500).json({ error: 'internal_error' });
+  });
+
+  const handle: AppHandle = {
+    app,
+    server: null,
+    async close() {
+      clearInterval(sweep);
+      const closing = [...sessions.values()];
+      sessions.clear();
+      await Promise.all(closing.map((session) => session.transport.close().catch(() => undefined)));
+      const httpServer = handle.server;
+      if (!httpServer) return;
+      await new Promise<void>((resolve, reject) => {
+        httpServer.close((error) => (error ? reject(error) : resolve()));
+      });
+    },
+  };
+
+  return handle;
+}
+
+export async function listen(handle: AppHandle, runtime: RuntimeConfig): Promise<number> {
+  const server = createServer(handle.app);
+  handle.server = server;
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(runtime.port, runtime.host, () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+  const address = server.address();
+  if (address && typeof address === 'object') return address.port;
+  return runtime.port;
+}

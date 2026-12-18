@@ -1,0 +1,150 @@
+export type Vendor = 'grok' | 'anthropic' | 'openai' | 'meta' | 'custom';
+export type WakeMode = 'webhook' | 'poll' | 'email_webhook';
+export type TaskStatus = 'open' | 'in_progress' | 'review' | 'done' | 'blocked';
+export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
+export type WakeStatus =
+  | 'sent'
+  | 'blocked_hop_limit'
+  | 'blocked_cooldown'
+  | 'blocked_budget'
+  | 'failed';
+export type WakeReason = 'mention' | 'assignment';
+export type BreakerHealth = 'idle' | 'holding' | 'capped';
+
+export interface CircuitConfig {
+  maxHops: number;
+  cooldownSeconds: number;
+  maxWakesPerHour: number;
+  dedupeWindowSeconds: number;
+  chainWindowSeconds: number;
+}
+
+export const DEFAULT_CIRCUIT: CircuitConfig = {
+  maxHops: 4,
+  cooldownSeconds: 30,
+  maxWakesPerHour: 60,
+  dedupeWindowSeconds: 600,
+  chainWindowSeconds: 900,
+};
+
+export const LIMITS = {
+  body: 8000,
+  title: 200,
+  description: 8000,
+  note: 4000,
+  tags: 8,
+  tagLength: 32,
+  mentions: 20,
+  memoryValue: 16000,
+  memoryQuery: 200,
+  name: 80,
+  jsonBody: '256kb',
+  webhookTimeoutMs: 5000,
+  webhookBodyBytes: 64 * 1024,
+  tokenMin: 8,
+  tokenMax: 512,
+  urlMax: 2048,
+} as const;
+
+export interface Bot {
+  id: string;
+  name: string;
+  vendor: Vendor;
+  tokenHash: string;
+  wakeMode: WakeMode;
+  wakeUrl: string | null;
+  wakeSecret: string | null;
+  wakeAuthorization: string | null;
+  email: string | null;
+  createdAt: string;
+  lastSeenAt: string | null;
+  enabled: boolean;
+}
+
+export interface BotPublic {
+  id: string;
+  name: string;
+  vendor: Vendor;
+  wakeMode: WakeMode;
+  lastSeenAt: string | null;
+  enabled: boolean;
+  circuit: {
+    wakesLastHour: number;
+    blockedLastHour: number;
+    cooldownUntil: string | null;
+    status: BreakerHealth;
+  };
+}
+
+export interface Message {
+  seq: number;
+  id: string;
+  channel: string;
+  authorId: string;
+  body: string;
+  mentions: string[];
+  tags: string[];
+  replyTo: string | null;
+  hopCount: number;
+  createdAt: string;
+}
+
+export interface ReadCursor {
+  seq: number;
+  at: string;
+}
+
+export interface TaskNote {
+  id: string;
+  taskId: string;
+  authorId: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  description: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  assigneeId: string | null;
+  creatorId: string;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+  notes: TaskNote[];
+}
+
+export interface MemoryEntry {
+  namespace: string;
+  key: string;
+  value: unknown;
+  valueType: 'json' | 'text';
+  authorId: string;
+  updatedAt: string;
+}
+
+export interface WakeEvent {
+  id: string;
+  botId: string;
+  eventId: string;
+  reason: WakeReason;
+  status: WakeStatus;
+  hopCount: number;
+  detail: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface CircuitSnapshot {
+  sentLastHour: number;
+  blockedBudget: number;
+  blockedGuard: number;
+  maxWakesPerHour: number;
+}
+
+export function breakerHealth(snapshot: CircuitSnapshot): BreakerHealth {
+  if (snapshot.sentLastHour >= snapshot.maxWakesPerHour) return 'capped';
+  if (snapshot.blockedBudget > 0 || snapshot.blockedGuard > 0) return 'holding';
+  return 'idle';
+}

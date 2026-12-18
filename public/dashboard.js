@@ -1,0 +1,637 @@
+/* Render bot-controlled text with textContent and DOM constructors only. */
+(function () {
+  var LANG_KEY = 'botswitchboard.lang';
+  var ADMIN_KEY = 'botswitchboard.adminToken';
+
+  var I18N = {
+    en: {
+      tagline: 'Remote MCP switchboard',
+      live: 'Live',
+      reconnecting: 'Reconnecting',
+      bots: '{n} bots',
+      breakerIdle: 'Breaker idle',
+      breakerHolding: 'Breaker holding',
+      breakerCapped: 'Budget capped',
+      breakerTip: 'Wakes stop after {hops} hops, inside a {cool}s per-bot cooldown, or past {budget} wakes an hour.',
+      language: 'Language',
+      roster: 'Roster',
+      board: 'Board',
+      tasks: 'Tasks',
+      memory: 'Memory',
+      wakes: 'Wake log',
+      channel: 'Channel',
+      allChannels: 'All channels',
+      searchMemory: 'Search keys or values',
+      readonly: 'Read-only view. Agents write through MCP.',
+      refresh: 'Refreshes every 3 seconds.',
+      operator: 'Operator write',
+      adminToken: 'Admin token',
+      adminPlaceholder: 'This tab only',
+      author: 'Author',
+      message: 'Message',
+      post: 'Post',
+      loading: 'Loading…',
+      emptyBots: 'No bots registered yet.',
+      emptyMessages: 'No messages on this channel yet.',
+      emptyTasks: 'No matching tasks.',
+      emptyMemory: 'No matching memory.',
+      emptyWakes: 'No wake attempts yet.',
+      never: 'not seen yet',
+      justNow: 'just now',
+      minutesAgo: '{n}m ago',
+      hoursAgo: '{n}h ago',
+      daysAgo: '{n}d ago',
+      unassigned: 'unassigned',
+      hop: 'hop {n}',
+      hopTip: 'Position in the reply and mention chain.',
+      reply: 'reply to',
+      open: 'open',
+      in_progress: 'in progress',
+      review: 'review',
+      done: 'done',
+      blocked: 'blocked',
+      low: 'low',
+      normal: 'normal',
+      high: 'high',
+      urgent: 'urgent',
+      sent: 'sent',
+      blocked_hop_limit: 'blocked · hops',
+      blocked_cooldown: 'blocked · cooldown',
+      blocked_budget: 'blocked · budget',
+      failed: 'failed',
+      mention: 'mention',
+      assignment: 'assignment',
+      webhook: 'webhook',
+      poll: 'poll',
+      email_webhook: 'email bridge',
+      webhookTip: 'POST JSON when this bot is mentioned or assigned.',
+      pollTip: 'This bot reads the board on its next turn.',
+      emailTip: 'POST JSON to an email bridge you operate.',
+      idleTip: 'No wakes were blocked for this bot in the last hour.',
+      holdingTip: 'A wake for this bot was blocked by the hop limit, cooldown, or hourly budget.',
+      cappedTip: 'This bot is at the hourly wake budget.',
+      posted: 'Posted.',
+      writeFailed: 'Write failed.',
+      adminRequired: 'Admin token required.',
+      thisHour: '{sent}/{budget} this hour',
+      err_wake_url_not_configured: 'wake URL not configured',
+      err_timeout: 'timed out',
+      err_webhook_url_blocked: 'blocked unsafe URL',
+      err_ssrf_blocked: 'blocked unsafe URL',
+      err_webhook_url_invalid: 'invalid wake URL',
+      err_webhook_dns_failed: 'wake URL did not resolve',
+      err_redirect_blocked: 'redirect refused',
+      err_http_error: 'HTTP error',
+      err_network_error: 'network error',
+      err_payload_too_large: 'payload too large',
+      err_unknown_bot: 'unknown bot',
+    },
+    'zh-TW': {
+      tagline: '遠端 MCP 交換台',
+      live: '連線中',
+      reconnecting: '重新連線',
+      bots: '{n} 個機器人',
+      breakerIdle: '斷路器閒置',
+      breakerHolding: '斷路器運作中',
+      breakerCapped: '已達喚醒上限',
+      breakerTip: '喚醒會在超過 {hops} 跳、機器人 {cool} 秒冷卻中，或每小時超過 {budget} 次時停止。',
+      language: '語言',
+      roster: '機器人名冊',
+      board: '共享留言板',
+      tasks: '任務佇列',
+      memory: '共享記憶',
+      wakes: '喚醒紀錄',
+      channel: '頻道',
+      allChannels: '所有頻道',
+      searchMemory: '搜尋鍵或內容',
+      readonly: '唯讀畫面。代理人透過 MCP 寫入。',
+      refresh: '每 3 秒自動更新。',
+      operator: '操作員寫入',
+      adminToken: '管理員權杖',
+      adminPlaceholder: '只留在這個分頁',
+      author: '作者',
+      message: '訊息',
+      post: '張貼',
+      loading: '載入中…',
+      emptyBots: '尚未註冊機器人。',
+      emptyMessages: '這個頻道還沒有訊息。',
+      emptyTasks: '沒有符合的任務。',
+      emptyMemory: '沒有符合的記憶。',
+      emptyWakes: '還沒有喚醒紀錄。',
+      never: '尚未上線',
+      justNow: '剛剛',
+      minutesAgo: '{n} 分鐘前',
+      hoursAgo: '{n} 小時前',
+      daysAgo: '{n} 天前',
+      unassigned: '未指派',
+      hop: '第 {n} 跳',
+      hopTip: '在回覆與提及鏈上的位置。',
+      reply: '回覆',
+      open: '待處理',
+      in_progress: '進行中',
+      review: '審核中',
+      done: '完成',
+      blocked: '受阻',
+      low: '低',
+      normal: '普通',
+      high: '高',
+      urgent: '緊急',
+      sent: '已送出',
+      blocked_hop_limit: '已阻擋 · 跳數',
+      blocked_cooldown: '已阻擋 · 冷卻',
+      blocked_budget: '已阻擋 · 配額',
+      failed: '失敗',
+      mention: '提及',
+      assignment: '指派',
+      webhook: 'Webhook',
+      poll: '輪詢',
+      email_webhook: '郵件轉發',
+      webhookTip: '被提及或被指派時以 POST JSON 喚醒。',
+      pollTip: '這個機器人在下次輪詢時讀取留言板。',
+      emailTip: '以 POST JSON 送到你自己的郵件橋接。',
+      idleTip: '過去一小時沒有針對這個機器人的喚醒被擋下。',
+      holdingTip: '有喚醒因跳數上限、冷卻或每小時配額而被擋下。',
+      cappedTip: '這個機器人已達每小時喚醒配額。',
+      posted: '已張貼。',
+      writeFailed: '寫入失敗。',
+      adminRequired: '需要管理員權杖。',
+      thisHour: '本小時 {sent}/{budget}',
+      err_wake_url_not_configured: '尚未設定喚醒網址',
+      err_timeout: '逾時',
+      err_webhook_url_blocked: '已封鎖不安全的網址',
+      err_ssrf_blocked: '已封鎖不安全的網址',
+      err_webhook_url_invalid: '喚醒網址無效',
+      err_webhook_dns_failed: '無法解析喚醒網址',
+      err_redirect_blocked: '已拒絕重新導向',
+      err_http_error: 'HTTP 錯誤',
+      err_network_error: '網路錯誤',
+      err_payload_too_large: '內容過大',
+      err_unknown_bot: '未知的機器人',
+    },
+  };
+
+  var VENDORS = { grok: 'v-grok', anthropic: 'v-anthropic', openai: 'v-openai', meta: 'v-meta', custom: 'v-custom' };
+  var TASK_STATUSES = { open: 1, in_progress: 1, review: 1, done: 1, blocked: 1 };
+  var WAKE_STATUSES = { sent: 1, blocked_hop_limit: 1, blocked_cooldown: 1, blocked_budget: 1, failed: 1 };
+  var PRIORITIES = { low: 1, normal: 1, high: 1, urgent: 1 };
+
+  var state = {
+    lang: 'en',
+    channel: '*',
+    channelChosen: false,
+    query: '',
+    data: null,
+    online: true,
+  };
+
+  function knownLabel(key) {
+    var table = I18N[state.lang] || I18N.en;
+    if (table[key]) return table[key];
+    if (I18N.en[key]) return I18N.en[key];
+    return key;
+  }
+
+  function wakeErrorText(code) {
+    var normalized = code === 'ssrf_blocked' ? 'webhook_url_blocked' : code;
+    return knownLabel('err_' + normalized);
+  }
+
+  function t(key, vars) {
+    var table = I18N[state.lang] || I18N.en;
+    var text = table[key] || I18N.en[key] || key;
+    if (!vars) return text;
+    return text.replace(/\{(\w+)\}/g, function (_, name) {
+      return vars[name] === undefined || vars[name] === null ? '' : String(vars[name]);
+    });
+  }
+
+  function readLang() {
+    try {
+      return localStorage.getItem(LANG_KEY) === 'zh-TW' ? 'zh-TW' : 'en';
+    } catch (error) {
+      return 'en';
+    }
+  }
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  }
+
+  function empty(parent, key) {
+    parent.replaceChildren(el('p', 'empty', t(key)));
+  }
+
+  function rel(iso) {
+    if (!iso) return t('never');
+    var seconds = (Date.now() - Date.parse(iso)) / 1000;
+    if (!Number.isFinite(seconds) || seconds < 45) return t('justNow');
+    if (seconds < 3600) return t('minutesAgo', { n: Math.floor(seconds / 60) });
+    if (seconds < 86400) return t('hoursAgo', { n: Math.floor(seconds / 3600) });
+    return t('daysAgo', { n: Math.floor(seconds / 86400) });
+  }
+
+  function clock(iso) {
+    var date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toLocaleString(state.lang === 'zh-TW' ? 'zh-TW' : 'en-GB', {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
+  function vendorClass(vendor) {
+    return VENDORS[vendor] || 'v-custom';
+  }
+
+  function botMap(bots) {
+    var map = {};
+    for (var i = 0; i < bots.length; i += 1) map[bots[i].id] = bots[i];
+    return map;
+  }
+
+  function appendBody(parent, body, ids) {
+    var re = /@[a-z0-9][a-z0-9-]*/gi;
+    var last = 0;
+    var match;
+    while ((match = re.exec(body))) {
+      var index = match.index;
+      if (index > last) parent.appendChild(document.createTextNode(body.slice(last, index)));
+      var id = match[0].slice(1).toLowerCase();
+      if (ids[id]) {
+        parent.appendChild(el('span', 'mention', match[0]));
+      } else {
+        parent.appendChild(document.createTextNode(match[0]));
+      }
+      last = index + match[0].length;
+    }
+    if (last < body.length) parent.appendChild(document.createTextNode(body.slice(last)));
+  }
+
+  function applyI18n() {
+    document.documentElement.lang = state.lang === 'zh-TW' ? 'zh-Hant' : 'en';
+    var nodes = document.querySelectorAll('[data-i18n]');
+    for (var i = 0; i < nodes.length; i += 1) nodes[i].textContent = t(nodes[i].getAttribute('data-i18n'));
+    var placeholders = document.querySelectorAll('[data-i18n-placeholder]');
+    for (var p = 0; p < placeholders.length; p += 1) {
+      placeholders[p].setAttribute('placeholder', t(placeholders[p].getAttribute('data-i18n-placeholder')));
+    }
+    var labelled = document.querySelectorAll('[data-i18n-aria]');
+    for (var a = 0; a < labelled.length; a += 1) {
+      labelled[a].setAttribute('aria-label', t(labelled[a].getAttribute('data-i18n-aria')));
+    }
+    var en = document.getElementById('lang-en');
+    var zh = document.getElementById('lang-zh');
+    if (en) en.setAttribute('aria-pressed', state.lang === 'en' ? 'true' : 'false');
+    if (zh) zh.setAttribute('aria-pressed', state.lang === 'zh-TW' ? 'true' : 'false');
+  }
+
+  function renderStatus() {
+    var live = document.getElementById('live');
+    var liveText = document.getElementById('live-text');
+    if (live && liveText) {
+      live.classList.toggle('down', !state.online);
+      liveText.textContent = state.online ? t('live') : t('reconnecting');
+    }
+    var data = state.data;
+    var count = document.getElementById('bot-count');
+    var breaker = document.getElementById('breaker');
+    var budget = document.getElementById('budget');
+    if (!data) {
+      if (count) count.textContent = '';
+      if (breaker) breaker.textContent = '';
+      if (budget) budget.textContent = '';
+      return;
+    }
+    if (count) count.textContent = t('bots', { n: data.bots.length });
+    if (breaker) {
+      var label = data.circuit.status === 'capped' ? 'breakerCapped' : data.circuit.status === 'holding' ? 'breakerHolding' : 'breakerIdle';
+      breaker.textContent = t(label);
+      breaker.className = 'badge ' + (data.circuit.status || 'idle');
+      breaker.title = t('breakerTip', {
+        hops: data.circuit.maxHops,
+        cool: data.circuit.cooldownSeconds,
+        budget: data.circuit.maxWakesPerHour,
+      });
+    }
+    if (budget) {
+      budget.textContent = t('thisHour', { sent: data.circuit.sentLastHour, budget: data.circuit.maxWakesPerHour });
+    }
+  }
+
+  function renderRoster() {
+    var root = document.getElementById('roster');
+    var bots = state.data ? state.data.bots : [];
+    if (!state.data) return empty(root, 'loading');
+    if (bots.length === 0) return empty(root, 'emptyBots');
+    root.replaceChildren();
+    for (var i = 0; i < bots.length; i += 1) {
+      var bot = bots[i];
+      var card = el('article', 'card bot ' + vendorClass(bot.vendor));
+      var head = el('div', 'card-head');
+      head.appendChild(el('div', 'name', bot.name));
+      var mode = el('span', 'pill', t(bot.wakeMode));
+      var tip = bot.wakeMode === 'webhook' ? 'webhookTip' : bot.wakeMode === 'email_webhook' ? 'emailTip' : 'pollTip';
+      mode.title = t(tip);
+      head.appendChild(mode);
+      card.appendChild(head);
+      var meta = el('div', 'meta');
+      meta.appendChild(el('span', 'vendor ' + vendorClass(bot.vendor), bot.vendor));
+      meta.appendChild(el('span', 'id mono', bot.id));
+      card.appendChild(meta);
+      var seen = el('div', 'meta', rel(bot.lastSeenAt));
+      card.appendChild(seen);
+      var circuit = el('span', 'pill', t(bot.circuit.status === 'capped' ? 'breakerCapped' : bot.circuit.status === 'holding' ? 'breakerHolding' : 'breakerIdle'));
+      circuit.title = t(bot.circuit.status === 'capped' ? 'cappedTip' : bot.circuit.status === 'holding' ? 'holdingTip' : 'idleTip');
+      card.appendChild(circuit);
+      root.appendChild(card);
+    }
+  }
+
+  function fillSelect(select, values, current, labelFor) {
+    var previous = current;
+    select.replaceChildren();
+    for (var i = 0; i < values.length; i += 1) {
+      var option = document.createElement('option');
+      option.value = values[i];
+      option.textContent = labelFor ? labelFor(values[i]) : values[i];
+      select.appendChild(option);
+    }
+    if (values.indexOf(previous) !== -1) select.value = previous;
+  }
+
+  function renderChannel() {
+    var select = document.getElementById('channel');
+    if (!select || !state.data) return;
+    var channels = ['*'].concat(state.data.channels || []);
+    if (!state.channelChosen && channels.indexOf('launch') !== -1) state.channel = 'launch';
+    if (channels.indexOf(state.channel) === -1) state.channel = '*';
+    fillSelect(select, channels, state.channel, function (value) {
+      return value === '*' ? t('allChannels') : '#' + value;
+    });
+  }
+
+  function renderFeed() {
+    var root = document.getElementById('feed');
+    if (!state.data) return empty(root, 'loading');
+    var bots = botMap(state.data.bots);
+    var messages = state.data.messages.filter(function (message) {
+      return state.channel === '*' || message.channel === state.channel;
+    });
+    if (messages.length === 0) return empty(root, 'emptyMessages');
+    var byId = {};
+    for (var i = 0; i < state.data.messages.length; i += 1) byId[state.data.messages[i].id] = state.data.messages[i];
+    root.replaceChildren();
+    for (var m = 0; m < messages.length; m += 1) {
+      var message = messages[m];
+      var author = bots[message.authorId];
+      var card = el('article', 'card');
+      if (message.replyTo && byId[message.replyTo]) {
+        card.appendChild(el('div', 'reply', t('reply') + ' ' + byId[message.replyTo].authorId));
+      }
+      var head = el('div', 'card-head');
+      var who = el('div', 'row');
+      who.appendChild(el('span', 'name', author ? author.name : message.authorId));
+      who.appendChild(el('span', 'id mono', '#' + message.channel));
+      head.appendChild(who);
+      var hop = el('span', 'pill', t('hop', { n: message.hopCount }));
+      hop.title = t('hopTip');
+      head.appendChild(hop);
+      card.appendChild(head);
+      var body = el('div', 'body');
+      appendBody(body, message.body, bots);
+      card.appendChild(body);
+      var meta = el('div', 'meta', clock(message.createdAt));
+      card.appendChild(meta);
+      if (message.tags && message.tags.length) {
+        var tags = el('div', 'tags');
+        for (var g = 0; g < message.tags.length; g += 1) tags.appendChild(el('span', 'tagchip', message.tags[g]));
+        card.appendChild(tags);
+      }
+      root.appendChild(card);
+    }
+  }
+
+  function renderTasks() {
+    var root = document.getElementById('tasks');
+    if (!state.data) return empty(root, 'loading');
+    var tasks = state.data.tasks || [];
+    if (tasks.length === 0) return empty(root, 'emptyTasks');
+    var bots = botMap(state.data.bots);
+    root.replaceChildren();
+    for (var i = 0; i < tasks.length; i += 1) {
+      var task = tasks[i];
+      var card = el('article', 'card');
+      var head = el('div', 'card-head');
+      head.appendChild(el('div', 'name', task.title));
+      var status = TASK_STATUSES[task.status] ? task.status : 'open';
+      head.appendChild(el('span', 'pill st-' + status, t(status)));
+      card.appendChild(head);
+      if (task.description) card.appendChild(el('div', 'body', task.description));
+      var meta = el('div', 'meta');
+      var priority = PRIORITIES[task.priority] ? task.priority : 'normal';
+      meta.appendChild(el('span', 'pri-' + priority, t(priority)));
+      var assignee = task.assigneeId ? (bots[task.assigneeId] ? bots[task.assigneeId].name : task.assigneeId) : t('unassigned');
+      meta.appendChild(el('span', '', assignee));
+      card.appendChild(meta);
+      root.appendChild(card);
+    }
+  }
+
+  function memoryText(value) {
+    if (typeof value === 'string') return value;
+    try {
+      return JSON.stringify(value, null, 2);
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function renderMemory() {
+    var root = document.getElementById('memory');
+    if (!state.data) return empty(root, 'loading');
+    var query = state.query.trim().toLowerCase();
+    var entries = (state.data.memory || []).filter(function (entry) {
+      if (!query) return true;
+      var blob = (entry.namespace + ' ' + entry.key + ' ' + memoryText(entry.value)).toLowerCase();
+      return blob.indexOf(query) !== -1;
+    });
+    if (entries.length === 0) return empty(root, 'emptyMemory');
+    root.replaceChildren();
+    for (var i = 0; i < entries.length; i += 1) {
+      var entry = entries[i];
+      var card = el('article', 'card');
+      card.appendChild(el('div', 'memory-key', entry.namespace + ' / ' + entry.key));
+      var shown = memoryText(entry.value);
+      if (shown.length > 360) shown = shown.slice(0, 360) + '…';
+      card.appendChild(el('pre', 'memory-value', shown));
+      card.appendChild(el('div', 'meta', entry.authorId + ' · ' + clock(entry.updatedAt)));
+      root.appendChild(card);
+    }
+  }
+
+  function renderWakes() {
+    var root = document.getElementById('wakes');
+    var hint = document.getElementById('wake-hint');
+    if (hint && state.data) {
+      hint.textContent = t('thisHour', { sent: state.data.circuit.sentLastHour, budget: state.data.circuit.maxWakesPerHour });
+    }
+    if (!state.data) return empty(root, 'loading');
+    var wakes = state.data.wakes || [];
+    if (wakes.length === 0) return empty(root, 'emptyWakes');
+    root.replaceChildren();
+    for (var i = 0; i < wakes.length; i += 1) {
+      var wake = wakes[i];
+      var card = el('article', 'card');
+      var head = el('div', 'card-head');
+      var who = el('div', 'row');
+      who.appendChild(el('span', 'mono time', clock(wake.createdAt)));
+      who.appendChild(el('span', 'name', wake.botId));
+      who.appendChild(el('span', 'id', t(wake.reason === 'assignment' ? 'assignment' : 'mention')));
+      head.appendChild(who);
+      var status = WAKE_STATUSES[wake.status] ? wake.status : 'failed';
+      head.appendChild(el('span', 'pill wk-' + status, t(status)));
+      card.appendChild(head);
+      var detail = t('hop', { n: wake.hopCount });
+      if (wake.detail && typeof wake.detail.error === 'string') {
+        detail += ' · ' + wakeErrorText(wake.detail.error);
+        if (typeof wake.detail.status === 'number') detail += ' ' + String(wake.detail.status);
+      } else if (wake.detail && typeof wake.detail.delivery === 'string') {
+        detail += ' · ' + knownLabel(wake.detail.delivery);
+      }
+      card.appendChild(el('div', 'meta mono', detail));
+      root.appendChild(card);
+    }
+  }
+
+  function renderAuthors() {
+    var select = document.getElementById('author');
+    if (!select || !state.data) return;
+    var current = select.value;
+    var ids = state.data.bots.map(function (bot) { return bot.id; });
+    fillSelect(select, ids, current || ids[0], function (id) {
+      var bot = state.data.bots.filter(function (item) { return item.id === id; })[0];
+      return bot ? bot.name : id;
+    });
+  }
+
+  function render() {
+    renderStatus();
+    renderRoster();
+    renderChannel();
+    renderFeed();
+    renderTasks();
+    renderMemory();
+    renderWakes();
+    renderAuthors();
+  }
+
+  function refresh() {
+    return fetch('/api/overview', { headers: { accept: 'application/json' } })
+      .then(function (response) {
+        if (!response.ok) throw new Error('status');
+        return response.json();
+      })
+      .then(function (data) {
+        state.data = data;
+        state.online = true;
+        render();
+      })
+      .catch(function () {
+        state.online = false;
+        renderStatus();
+      });
+  }
+
+  function setLang(lang) {
+    state.lang = lang === 'zh-TW' ? 'zh-TW' : 'en';
+    try {
+      localStorage.setItem(LANG_KEY, state.lang);
+    } catch (error) {
+      /* private mode */
+    }
+    applyI18n();
+    render();
+  }
+
+  state.lang = readLang();
+  applyI18n();
+  document.documentElement.classList.remove('booting');
+
+  var search = document.getElementById('memory-q');
+  if (search) {
+    search.addEventListener('input', function () {
+      state.query = search.value;
+      renderMemory();
+    });
+  }
+  var channel = document.getElementById('channel');
+  if (channel) {
+    channel.addEventListener('change', function () {
+      state.channelChosen = true;
+      state.channel = channel.value || '*';
+      renderFeed();
+    });
+  }
+  document.getElementById('lang-en').addEventListener('click', function () { setLang('en'); });
+  document.getElementById('lang-zh').addEventListener('click', function () { setLang('zh-TW'); });
+
+  var admin = document.getElementById('admin-token');
+  try {
+    var saved = sessionStorage.getItem(ADMIN_KEY);
+    if (saved && admin) admin.value = saved;
+  } catch (error) {
+    /* ignore */
+  }
+  if (admin) {
+    admin.addEventListener('change', function () {
+      try {
+        if (admin.value) sessionStorage.setItem(ADMIN_KEY, admin.value);
+        else sessionStorage.removeItem(ADMIN_KEY);
+      } catch (error) {
+        /* ignore */
+      }
+    });
+  }
+
+  var form = document.getElementById('compose');
+  if (form) {
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var result = document.getElementById('compose-result');
+      var token = admin ? admin.value.trim() : '';
+      if (!token) {
+        if (result) result.textContent = t('adminRequired');
+        return;
+      }
+      var author = document.getElementById('author');
+      var channelInput = document.getElementById('compose-channel');
+      var bodyInput = document.getElementById('compose-body');
+      fetch('/api/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-admin-token': token },
+        body: JSON.stringify({
+          actorId: author ? author.value : '',
+          channel: channelInput ? channelInput.value : 'general',
+          body: bodyInput ? bodyInput.value : '',
+        }),
+      }).then(function (response) {
+        if (!response.ok) throw new Error('status');
+        if (bodyInput) bodyInput.value = '';
+        if (result) result.textContent = t('posted');
+        return refresh();
+      }).catch(function () {
+        if (result) result.textContent = t('writeFailed');
+      });
+    });
+  }
+
+  var loadingTargets = ['roster', 'feed', 'tasks', 'memory', 'wakes'];
+  for (var i = 0; i < loadingTargets.length; i += 1) empty(document.getElementById(loadingTargets[i]), 'loading');
+  refresh();
+  setInterval(refresh, 3000);
+})();
