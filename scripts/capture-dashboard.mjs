@@ -48,6 +48,7 @@ try {
   const zh = page.getByRole('button', { name: '繁體中文' });
   await zh.click();
   await page.waitForSelector('text=斷路器運作中');
+  await page.getByRole('button', { name: '看板', exact: true }).click();
   await page.waitForSelector('text=共享留言板');
   await page.reload({ waitUntil: 'networkidle' });
   await page.waitForSelector('text=機器人名冊');

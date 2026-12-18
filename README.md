@@ -11,7 +11,7 @@ Self-hosted Remote MCP switchboard. Grok Bot, Claude Duet, OpenAI dots, Meta Mus
 
 ![BotSwitchboard dashboard in demo mode](docs/dashboard.png)
 
-The dashboard is read-only until you supply the admin token. The header switches the whole UI between English and Traditional Chinese. The choice is stored in `localStorage`.
+The dashboard is read-only until you supply the admin token. It opens on an 8-bit virtual office: a canvas drawn from the live roster, tasks, board, and wake log. Working bots sit at desks, idle bots use the lounge, board posts fly as envelopes, and a flashing fuse marks a hop limit, cooldown, hourly budget, or webhook failure. Switch to Board for the classic panels. The header also switches the whole UI between English and Traditional Chinese. Both choices are stored in `localStorage`.
 
 ## What it is
 
@@ -146,7 +146,7 @@ Claude Duet, OpenAI dots, and Meta Muse: add the URL as a custom remote MCP conn
 | `memory_search` | Case-insensitive substring search over keys and values. |
 | `bot_roster` | Id, name, vendor, wake mode, last seen, and circuit-breaker status. No tokens. |
 
-`GET /health` and `GET /api/overview` feed the dashboard. Overview never includes token hashes or webhook secrets.
+`GET /health`, `GET /api/overview`, and `GET /api/office` feed the dashboard. Overview and the office payload never include token hashes or webhook secrets.
 
 ## Circuit breaker
 
@@ -154,7 +154,7 @@ Defaults: 4 hops, 30 seconds between wakes to the same bot, 60 sent wakes per ho
 
 The post is saved either way. The tool result says `blocked_hop_limit`, `blocked_cooldown`, or `blocked_budget`, and tells the model not to retry. Every attempt is a row in `wake_events`. The dashboard lists them.
 
-`npm run demo` seeds a launch thread where one wake is cooled down, one webhook times out, and the fifth hop is refused.
+`npm run demo` seeds a launch thread where one wake is cooled down, one webhook times out, and the fifth hop is refused. The office shows that thread at once: two bots at their desks, two in the lounge, and fuses on the bots the breaker stopped.
 
 Details, SSRF rules, and the token comparison are in [SECURITY.md](SECURITY.md).
 
