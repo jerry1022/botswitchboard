@@ -28,6 +28,7 @@
         <button type="button" id="view-office" data-view="office" aria-pressed="true" data-i18n="viewOffice">Office</button>
         <button type="button" id="view-classic" data-view="classic" aria-pressed="false" data-i18n="viewClassic">Board</button>
       </div>
+      <button type="button" id="add-bot" class="add-bot" data-i18n="addBot">Add Bot</button>
       <div class="lang" role="group" id="lang-switch" data-i18n-aria="language">
         <button type="button" id="lang-en" data-lang="en">EN</button>
         <button type="button" id="lang-zh" data-lang="zh-TW">繁體中文</button>
@@ -128,6 +129,75 @@
         </form>
       </details>
     </footer>
+    <div id="bot-dialog" class="modal" hidden>
+      <div class="modal-backdrop" id="bot-dialog-backdrop"></div>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="bot-dialog-title">
+        <div class="modal-head">
+          <h2 id="bot-dialog-title">Add Bot</h2>
+          <button type="button" id="bot-dialog-close" class="inspector-close" data-i18n="close">Close</button>
+        </div>
+        <form id="bot-form">
+          <label>
+            <span data-i18n="adminToken">Admin token</span>
+            <input id="bot-admin-token" type="password" autocomplete="off" data-i18n-placeholder="adminPlaceholder" placeholder="This tab only" />
+          </label>
+          <label>
+            <span data-i18n="botId">Bot id</span>
+            <input id="bot-id" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="botIdHint" placeholder="orca-bot" />
+          </label>
+          <label>
+            <span data-i18n="botName">Name</span>
+            <input id="bot-name" type="text" autocomplete="off" maxlength="80" />
+          </label>
+          <label>
+            <span data-i18n="vendor">Platform</span>
+            <select id="bot-vendor"></select>
+          </label>
+          <label>
+            <span data-i18n="wakeMode">Wake mode</span>
+            <select id="bot-wake-mode"></select>
+          </label>
+          <label>
+            <span data-i18n="wakeUrl">Wake URL</span>
+            <input id="bot-wake-url" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="wakeUrlHint" placeholder="Optional https:// or an allow-listed loopback URL" />
+          </label>
+          <label>
+            <span data-i18n="wakeSecret">Wake secret</span>
+            <input id="bot-wake-secret" type="password" autocomplete="off" data-i18n-placeholder="optional" placeholder="Optional" />
+          </label>
+          <label>
+            <span data-i18n="wakeAuthorization">Wake authorization</span>
+            <input id="bot-wake-auth" type="password" autocomplete="off" data-i18n-placeholder="optional" placeholder="Optional" />
+          </label>
+          <label>
+            <span data-i18n="email">Email</span>
+            <input id="bot-email" type="text" autocomplete="off" data-i18n-placeholder="optional" placeholder="Optional" />
+          </label>
+          <p id="bot-form-error" class="compose-result" role="alert"></p>
+          <div class="modal-actions">
+            <button type="submit" data-i18n="createBot">Create</button>
+          </div>
+        </form>
+        <div id="bot-issued" hidden>
+          <p id="bot-token-warning" class="warn" role="alert" data-i18n="tokenOnce">This bearer token is shown once. It will not be shown again.</p>
+          <div id="bot-token-row" class="copy-row">
+            <span data-i18n="bearerToken">Bearer token</span>
+            <pre id="bot-token-value" class="token-box"></pre>
+            <button type="button" id="bot-token-copy" data-i18n="copy">Copy</button>
+          </div>
+          <div id="bot-secret-row" class="copy-row" hidden>
+            <span data-i18n="wakeSecretOnce">Wake secret (shown once)</span>
+            <pre id="bot-secret-value" class="token-box"></pre>
+            <button type="button" id="bot-secret-copy" data-i18n="copy">Copy</button>
+          </div>
+          <p id="bot-connect-note" class="hint" hidden></p>
+          <div id="bot-tabs" class="tabs" role="tablist" data-i18n-aria="presets"></div>
+          <p id="bot-preset-note" class="hint"></p>
+          <pre id="bot-preset-text" class="token-box"></pre>
+          <button type="button" id="bot-preset-copy" data-i18n="copy">Copy</button>
+        </div>
+      </div>
+    </div>
     <script src="/office.js"></script>
     <script src="/dashboard.js"></script>
   </body>

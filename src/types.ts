@@ -1,4 +1,5 @@
-export type Vendor = 'grok' | 'anthropic' | 'openai' | 'meta' | 'custom';
+export const VENDORS = ['grok', 'anthropic', 'openai', 'meta', 'custom', 'orca', 'openclaw', 'hermes'] as const;
+export type Vendor = (typeof VENDORS)[number];
 export type WakeMode = 'webhook' | 'poll' | 'email_webhook';
 export type TaskStatus = 'open' | 'in_progress' | 'review' | 'done' | 'blocked';
 export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';

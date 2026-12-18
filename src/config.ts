@@ -1,15 +1,18 @@
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { createSecret, createToken, hashToken } from './crypto.js';
+import { ServiceError } from './errors.js';
+import { writePrivateFile } from './permissions.js';
+import { parseLocalAllowEntry } from './ssrf.js';
 import type { Store } from './store.js';
-import { DEFAULT_CIRCUIT, type CircuitConfig, type Vendor, type WakeMode } from './types.js';
+import { DEFAULT_CIRCUIT, VENDORS, type CircuitConfig, type Vendor, type WakeMode } from './types.js';
 
 const botSchema = z
   .object({
     id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
     name: z.string().min(1).max(80),
-    vendor: z.enum(['grok', 'anthropic', 'openai', 'meta', 'custom']),
+    vendor: z.enum(VENDORS),
     token: z.string().min(8).max(512),
     wakeMode: z.enum(['webhook', 'poll', 'email_webhook']),
     wakeUrl: z.string().max(2048).optional(),
@@ -27,6 +30,7 @@ const fileSchema = z
     adminToken: z.string().min(8).max(512).nullable().optional(),
     publicUrl: z.string().max(2048).optional(),
     allowPrivateWebhooks: z.boolean().optional(),
+    localWebhookAllowlist: z.array(z.string().min(1).max(2048)).max(32).optional(),
     circuitBreaker: z
       .object({
         maxHops: z.number().int().min(1).max(100).optional(),
@@ -53,6 +57,7 @@ export interface LoadedConfig {
   adminToken: string | null;
   publicUrl: string;
   allowPrivateWebhooks: boolean;
+  localWebhookAllowlist: string[];
   circuit: CircuitConfig;
 }
 
@@ -105,8 +110,17 @@ export function buildInitialConfig(): FileConfig {
 
 export function writeConfig(configPath: string, file: FileConfig): void {
   const absolute = resolve(configPath);
-  writeFileSync(absolute, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600 });
-  chmodSync(absolute, 0o600);
+  writePrivateFile(absolute, `${JSON.stringify(file, null, 2)}\n`);
+}
+
+export function appendBotConfig(configPath: string, bot: BotFile): void {
+  const loaded = loadConfig(configPath);
+  if (loaded.file.bots.some((item) => item.id === bot.id || item.token === bot.token)) {
+    throw new ServiceError('duplicate_bot', 'Bot already exists', 409);
+  }
+  const parsed = botSchema.safeParse(bot);
+  if (!parsed.success) throw new ServiceError('invalid_input', 'Invalid bot', 400);
+  writeConfig(configPath, { ...loaded.file, bots: [...loaded.file.bots, parsed.data] });
 }
 
 export function loadConfig(configPath: string, overrides?: { host?: string; port?: number }): LoadedConfig {
@@ -125,6 +139,10 @@ export function loadConfig(configPath: string, overrides?: { host?: string; port
     throw new Error(`Config at ${absolute} is invalid`);
   }
   const file = result.data;
+  const localWebhookAllowlist = file.localWebhookAllowlist ?? [];
+  for (const entry of localWebhookAllowlist) {
+    if (!parseLocalAllowEntry(entry)) throw new Error(`Config at ${absolute} is invalid`);
+  }
   const ids = new Set<string>();
   const tokens = new Set<string>();
   for (const bot of file.bots) {
@@ -149,6 +167,7 @@ export function loadConfig(configPath: string, overrides?: { host?: string; port
     adminToken: file.adminToken ?? null,
     publicUrl: file.publicUrl || `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}`,
     allowPrivateWebhooks: file.allowPrivateWebhooks === true,
+    localWebhookAllowlist,
     circuit,
   };
 }

@@ -505,6 +505,10 @@ export class Store {
     return bot;
   }
 
+  deleteBot(id: string): void {
+    this.db.prepare(`DELETE FROM bots WHERE id = ?`).run(id);
+  }
+
   getBot(id: string): Bot | null {
     const row = asObject<BotRow>(this.db.prepare(`SELECT * FROM bots WHERE id = ?`).get(id));
     return row ? mapBot(row) : null;

@@ -132,6 +132,42 @@
       vendor_openai: 'OpenAI',
       vendor_meta: 'Meta',
       vendor_custom: 'MCP client',
+      vendor_orca: 'Orca Bots',
+      vendor_openclaw: 'OpenClaw',
+      vendor_hermes: 'Hermes Agent',
+      addBot: 'Add Bot',
+      createBot: 'Create',
+      close: 'Close',
+      connectConfig: 'Connect config',
+      botId: 'Bot id',
+      botIdHint: 'lowercase, digits, hyphens',
+      botName: 'Name',
+      vendor: 'Platform',
+      wakeMode: 'Wake mode',
+      wakeUrl: 'Wake URL',
+      wakeUrlHint: 'Optional. Loopback only if it is on the local allow-list',
+      wakeSecret: 'Wake secret',
+      wakeAuthorization: 'Wake authorization',
+      email: 'Email',
+      optional: 'Optional',
+      bearerToken: 'Bearer token',
+      wakeSecretOnce: 'Wake secret (shown once)',
+      tokenOnce: 'This bearer token is shown once. Closing this dialog removes it from the page. It will not be shown again.',
+      secretOnce: 'The wake secret was generated for this bot and is also shown only this once.',
+      connectNote: 'Templates use YOUR_BOT_TOKEN. The saved token is not stored in the dashboard.',
+      copy: 'Copy',
+      copied: 'Copied!',
+      presets: 'MCP and wake presets',
+      duplicateBot: 'That bot id already exists.',
+      invalidInput: 'Check the id, name, platform, and wake fields.',
+      createdBot: 'Bot created.',
+      presetNote_claude_code: 'Claude Code: HTTP MCP server plus a bearer header.',
+      presetNote_codex: 'Codex: config.toml MCP entry.',
+      presetNote_cursor: 'Cursor: .cursor/mcp.json.',
+      presetNote_grok: 'Grok Bot: Streamable HTTP URL and bearer header. Point wakeUrl at the routine webhook.',
+      presetNote_orca: 'Orca Bots: mcpServers JSON, Streamable HTTP URL, and Authorization: Bearer. Webhook wake uses the same signed POST.',
+      presetNote_openclaw: 'OpenClaw: openclaw mcp add … --transport streamable-http. Wake via /hooks/agent or /hooks/wake. Allow only that loopback URL in localWebhookAllowlist and leave allowPrivateWebhooks off.',
+      presetNote_hermes: 'Hermes Agent: ~/.hermes/config.yaml mcp_servers block. Wake is port 8644 /webhooks/<route> with HMAC-SHA256 (X-Switchboard-Signature). Allow only that loopback URL and leave allowPrivateWebhooks off.',
       none: 'None',
     },
     'zh-TW': {
@@ -261,11 +297,67 @@
       vendor_openai: 'OpenAI',
       vendor_meta: 'Meta',
       vendor_custom: 'MCP 客戶端',
+      vendor_orca: 'Orca Bots',
+      vendor_openclaw: 'OpenClaw',
+      vendor_hermes: 'Hermes Agent',
+      addBot: '新增 Bot',
+      createBot: '建立',
+      close: '關閉',
+      connectConfig: '連線設定',
+      botId: 'Bot id',
+      botIdHint: '小寫、數字、連字號',
+      botName: '名稱',
+      vendor: '平台',
+      wakeMode: '喚醒模式',
+      wakeUrl: '喚醒網址',
+      wakeUrlHint: '選填。本機 loopback 僅限已列入本機允許清單的網址',
+      wakeSecret: '喚醒密鑰',
+      wakeAuthorization: '喚醒授權',
+      email: '電子郵件',
+      optional: '選填',
+      bearerToken: 'Bearer 權杖',
+      wakeSecretOnce: '喚醒密鑰（只顯示這一次）',
+      tokenOnce: '這組 Bearer 權杖只顯示這一次。關閉視窗後會從頁面清掉，不會再出現。',
+      secretOnce: '這個機器人的喚醒密鑰是這次產生的，同樣只顯示這一次。',
+      connectNote: '範本使用 YOUR_BOT_TOKEN。已儲存的權杖不會留在儀表板。',
+      copy: '複製',
+      copied: '已複製',
+      presets: 'MCP 與喚醒設定',
+      duplicateBot: '這個 Bot id 已經存在。',
+      invalidInput: '請檢查 id、名稱、平台與喚醒欄位。',
+      createdBot: '已建立機器人。',
+      presetNote_claude_code: 'Claude Code：HTTP MCP 伺服器，加上 Bearer 標頭。',
+      presetNote_codex: 'Codex：config.toml 的 MCP 項目。',
+      presetNote_cursor: 'Cursor：.cursor/mcp.json。',
+      presetNote_grok: 'Grok Bot：Streamable HTTP 網址與 Bearer 標頭。wakeUrl 填例行工作的 webhook。',
+      presetNote_orca: 'Orca Bots：mcpServers JSON、Streamable HTTP 網址，以及 Authorization: Bearer。Webhook 喚醒沿用同一組簽章 POST。',
+      presetNote_openclaw: 'OpenClaw：openclaw mcp add … --transport streamable-http。喚醒走 /hooks/agent 或 /hooks/wake。只把那個 loopback 網址放進 localWebhookAllowlist，allowPrivateWebhooks 維持關閉。',
+      presetNote_hermes: 'Hermes Agent：~/.hermes/config.yaml 的 mcp_servers。喚醒是連接埠 8644 的 /webhooks/<route>，使用 HMAC-SHA256（X-Switchboard-Signature）。只允許該 loopback 網址，allowPrivateWebhooks 維持關閉。',
       none: '無',
     },
   };
 
-  var VENDORS = { grok: 'v-grok', anthropic: 'v-anthropic', openai: 'v-openai', meta: 'v-meta', custom: 'v-custom' };
+  var VENDORS = {
+    grok: 'v-grok',
+    anthropic: 'v-anthropic',
+    openai: 'v-openai',
+    meta: 'v-meta',
+    custom: 'v-custom',
+    orca: 'v-orca',
+    openclaw: 'v-openclaw',
+    hermes: 'v-hermes',
+  };
+  var VENDOR_ORDER = ['grok', 'anthropic', 'openai', 'meta', 'orca', 'openclaw', 'hermes', 'custom'];
+  var WAKE_MODES = ['poll', 'webhook', 'email_webhook'];
+  var PRESET_NOTES = {
+    'claude-code': 'presetNote_claude_code',
+    codex: 'presetNote_codex',
+    cursor: 'presetNote_cursor',
+    grok: 'presetNote_grok',
+    orca: 'presetNote_orca',
+    openclaw: 'presetNote_openclaw',
+    hermes: 'presetNote_hermes',
+  };
   var TASK_STATUSES = { open: 1, in_progress: 1, review: 1, done: 1, blocked: 1 };
   var WAKE_STATUSES = { sent: 1, blocked_hop_limit: 1, blocked_cooldown: 1, blocked_budget: 1, failed: 1 };
   var PRIORITIES = { low: 1, normal: 1, high: 1, urgent: 1 };
@@ -389,6 +481,7 @@
     for (var a = 0; a < labelled.length; a += 1) {
       labelled[a].setAttribute('aria-label', t(labelled[a].getAttribute('data-i18n-aria')));
     }
+    refreshDialogLabels();
     var en = document.getElementById('lang-en');
     var zh = document.getElementById('lang-zh');
     if (en) en.setAttribute('aria-pressed', state.lang === 'en' ? 'true' : 'false');
@@ -445,7 +538,11 @@
       head.appendChild(mode);
       card.appendChild(head);
       var meta = el('div', 'meta');
-      meta.appendChild(el('span', 'vendor ' + vendorClass(bot.vendor), bot.vendor));
+      meta.appendChild(el('span', 'vendor ' + vendorClass(bot.vendor), t('vendor_' + bot.vendor)));
+      var connect = el('button', 'text-button', t('connectConfig'));
+      connect.type = 'button';
+      connect.addEventListener('click', function () { openConnect(bot.id); });
+      meta.appendChild(connect);
       meta.appendChild(el('span', 'id mono', bot.id));
       card.appendChild(meta);
       var seen = el('div', 'meta', rel(bot.lastSeenAt));
@@ -716,6 +813,341 @@
       if (desktop && typeof desktop.setLanguage === 'function') desktop.setLanguage(state.lang);
     }
   }
+
+  var dialogState = { mode: 'form', presets: [], selected: 'claude-code', opener: null };
+
+  function valueOf(id) {
+    var node = document.getElementById(id);
+    return node ? node.value.trim() : '';
+  }
+
+  function fillBotSelects() {
+    var vendor = document.getElementById('bot-vendor');
+    var mode = document.getElementById('bot-wake-mode');
+    if (vendor) {
+      var current = vendor.value || 'custom';
+      vendor.replaceChildren();
+      for (var i = 0; i < VENDOR_ORDER.length; i += 1) {
+        var option = document.createElement('option');
+        option.value = VENDOR_ORDER[i];
+        option.textContent = t('vendor_' + VENDOR_ORDER[i]);
+        vendor.appendChild(option);
+      }
+      if (VENDOR_ORDER.indexOf(current) !== -1) vendor.value = current;
+    }
+    if (mode) {
+      var wake = mode.value || 'poll';
+      mode.replaceChildren();
+      for (var m = 0; m < WAKE_MODES.length; m += 1) {
+        var wakeOption = document.createElement('option');
+        wakeOption.value = WAKE_MODES[m];
+        wakeOption.textContent = t(WAKE_MODES[m]);
+        mode.appendChild(wakeOption);
+      }
+      if (WAKE_MODES.indexOf(wake) !== -1) mode.value = wake;
+    }
+  }
+
+  function renderPresetTabs() {
+    var tabs = document.getElementById('bot-tabs');
+    var note = document.getElementById('bot-preset-note');
+    var text = document.getElementById('bot-preset-text');
+    if (!tabs) return;
+    tabs.replaceChildren();
+    var selected = null;
+    for (var i = 0; i < dialogState.presets.length; i += 1) {
+      if (dialogState.presets[i].id === dialogState.selected) selected = dialogState.presets[i];
+    }
+    if (!selected && dialogState.presets.length) selected = dialogState.presets[0];
+    if (selected) dialogState.selected = selected.id;
+    for (var n = 0; n < dialogState.presets.length; n += 1) {
+      var preset = dialogState.presets[n];
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('role', 'tab');
+      button.id = 'preset-tab-' + preset.id;
+      button.setAttribute('aria-selected', preset.id === dialogState.selected ? 'true' : 'false');
+      button.setAttribute('aria-controls', 'bot-preset-text');
+      button.textContent = preset.label;
+      button.addEventListener('click', selectPreset(preset.id));
+      tabs.appendChild(button);
+    }
+    if (note) note.textContent = selected && PRESET_NOTES[selected.id] ? t(PRESET_NOTES[selected.id]) : '';
+    if (text) text.textContent = selected ? selected.copyText : '';
+  }
+
+  function selectPreset(id) {
+    return function () {
+      dialogState.selected = id;
+      renderPresetTabs();
+      var chosen = document.getElementById('preset-tab-' + id);
+      if (chosen) chosen.focus();
+    };
+  }
+
+  function refreshDialogLabels() {
+    var title = document.getElementById('bot-dialog-title');
+    if (title) {
+      var key = dialogState.mode === 'connect' ? 'connectConfig' : dialogState.mode === 'created' ? 'createdBot' : 'addBot';
+      title.textContent = t(key);
+    }
+    var warning = document.getElementById('bot-token-warning');
+    if (warning && !warning.hidden && dialogState.mode === 'created') {
+      var secretRow = document.getElementById('bot-secret-row');
+      warning.textContent = t('tokenOnce') + (secretRow && !secretRow.hidden ? ' ' + t('secretOnce') : '');
+    }
+    var connectNote = document.getElementById('bot-connect-note');
+    if (connectNote && dialogState.mode === 'connect') connectNote.textContent = t('connectNote');
+    fillBotSelects();
+    if (dialogState.presets.length) renderPresetTabs();
+  }
+
+  function clearIssued() {
+    dialogState.presets = [];
+    dialogState.selected = 'claude-code';
+    var ids = ['bot-token-value', 'bot-secret-value', 'bot-preset-text', 'bot-preset-note'];
+    for (var i = 0; i < ids.length; i += 1) {
+      var node = document.getElementById(ids[i]);
+      if (node) node.textContent = '';
+    }
+    var tabs = document.getElementById('bot-tabs');
+    if (tabs) tabs.replaceChildren();
+    var secret = document.getElementById('bot-wake-secret');
+    if (secret) secret.value = '';
+    var auth = document.getElementById('bot-wake-auth');
+    if (auth) auth.value = '';
+    var secretRow = document.getElementById('bot-secret-row');
+    if (secretRow) secretRow.hidden = true;
+  }
+
+  function closeDialog() {
+    clearIssued();
+    dialogState.mode = 'form';
+    var dialog = document.getElementById('bot-dialog');
+    var form = document.getElementById('bot-form');
+    var issued = document.getElementById('bot-issued');
+    if (form) form.hidden = false;
+    if (issued) issued.hidden = true;
+    if (dialog) dialog.hidden = true;
+    refreshDialogLabels();
+    if (dialogState.opener && typeof dialogState.opener.focus === 'function') dialogState.opener.focus();
+    dialogState.opener = null;
+  }
+
+  function openDialog(opener) {
+    var dialog = document.getElementById('bot-dialog');
+    if (!dialog) return;
+    dialog.hidden = false;
+    dialogState.opener = opener || document.getElementById('add-bot');
+    var admin = document.getElementById('bot-admin-token');
+    var footer = document.getElementById('admin-token');
+    if (admin && footer && footer.value && !admin.value) admin.value = footer.value;
+    var focusTarget = dialogState.mode === 'form' ? document.getElementById('bot-id') : document.getElementById('bot-dialog-close');
+    if (focusTarget) focusTarget.focus();
+  }
+
+  function showPresets(presets, options) {
+    dialogState.presets = presets || [];
+    dialogState.selected = dialogState.presets.length ? dialogState.presets[0].id : 'claude-code';
+    var form = document.getElementById('bot-form');
+    var issued = document.getElementById('bot-issued');
+    if (form) form.hidden = true;
+    if (issued) issued.hidden = false;
+    var warning = document.getElementById('bot-token-warning');
+    var tokenRow = document.getElementById('bot-token-row');
+    var secretRow = document.getElementById('bot-secret-row');
+    var connectNote = document.getElementById('bot-connect-note');
+    var tokenValue = document.getElementById('bot-token-value');
+    var secretValue = document.getElementById('bot-secret-value');
+    if (options.token) {
+      dialogState.mode = 'created';
+      if (warning) warning.hidden = false;
+      if (tokenRow) tokenRow.hidden = false;
+      if (tokenValue) tokenValue.textContent = options.token;
+      if (connectNote) connectNote.hidden = true;
+      if (options.wakeSecret) {
+        if (secretRow) secretRow.hidden = false;
+        if (secretValue) secretValue.textContent = options.wakeSecret;
+      } else {
+        if (secretRow) secretRow.hidden = true;
+        if (secretValue) secretValue.textContent = '';
+      }
+    } else {
+      dialogState.mode = 'connect';
+      if (warning) warning.hidden = true;
+      if (tokenRow) tokenRow.hidden = true;
+      if (secretRow) secretRow.hidden = true;
+      if (tokenValue) tokenValue.textContent = '';
+      if (secretValue) secretValue.textContent = '';
+      if (connectNote) connectNote.hidden = false;
+    }
+    refreshDialogLabels();
+  }
+
+  function copyText(text, button) {
+    var finish = function () {
+      button.textContent = t('copied');
+      window.setTimeout(function () {
+        if (button.isConnected) button.textContent = t('copy');
+      }, 1600);
+    };
+    var fallback = function () {
+      var area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', 'readonly');
+      document.body.appendChild(area);
+      area.select();
+      try { document.execCommand('copy'); } catch (error) { /* clipboard unavailable */ }
+      area.remove();
+      finish();
+    };
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(text).then(finish).catch(fallback);
+      return;
+    }
+    fallback();
+  }
+
+  function readAdmin() {
+    var modalAdmin = document.getElementById('bot-admin-token');
+    var footer = document.getElementById('admin-token');
+    var token = modalAdmin ? modalAdmin.value.trim() : '';
+    if (!token && footer) token = footer.value.trim();
+    return token;
+  }
+
+  function rememberAdmin(token) {
+    var footer = document.getElementById('admin-token');
+    var modalAdmin = document.getElementById('bot-admin-token');
+    if (footer) footer.value = token;
+    if (modalAdmin) modalAdmin.value = token;
+    try {
+      if (token) sessionStorage.setItem(ADMIN_KEY, token);
+      else sessionStorage.removeItem(ADMIN_KEY);
+    } catch (error) { /* private mode */ }
+  }
+
+  function errorText(code) {
+    if (code === 'unauthorized' || code === 'admin_disabled') return t('adminRequired');
+    if (code === 'duplicate_bot') return t('duplicateBot');
+    if (code === 'webhook_url_blocked' || code === 'ssrf_blocked') return t('err_webhook_url_blocked');
+    if (code === 'webhook_url_invalid') return t('err_webhook_url_invalid');
+    if (code === 'webhook_dns_failed') return t('err_webhook_dns_failed');
+    if (code === 'invalid_input') return t('invalidInput');
+    return t('writeFailed');
+  }
+
+  function openAdd() {
+    clearIssued();
+    dialogState.mode = 'form';
+    var form = document.getElementById('bot-form');
+    var issued = document.getElementById('bot-issued');
+    var error = document.getElementById('bot-form-error');
+    if (form) form.hidden = false;
+    if (issued) issued.hidden = true;
+    if (error) error.textContent = '';
+    refreshDialogLabels();
+    openDialog(document.getElementById('add-bot'));
+  }
+
+  function openConnect(botId) {
+    clearIssued();
+    dialogState.mode = 'connect';
+    var form = document.getElementById('bot-form');
+    var issued = document.getElementById('bot-issued');
+    if (form) form.hidden = true;
+    if (issued) issued.hidden = false;
+    refreshDialogLabels();
+    openDialog(document.activeElement);
+    fetch('/api/presets?botId=' + encodeURIComponent(botId), { headers: { accept: 'application/json' } }).then(function (response) {
+      if (!response.ok) throw new Error('status');
+      return response.json();
+    }).then(function (body) {
+      showPresets(body.presets || [], { token: '', wakeSecret: '' });
+    }).catch(function () {
+      var note = document.getElementById('bot-preset-note');
+      if (note) note.textContent = t('writeFailed');
+    });
+  }
+
+  window.BotSwitchboard = { openConnect: openConnect };
+
+  var addButton = document.getElementById('add-bot');
+  if (addButton) addButton.addEventListener('click', openAdd);
+  var closeButton = document.getElementById('bot-dialog-close');
+  if (closeButton) closeButton.addEventListener('click', closeDialog);
+  var backdrop = document.getElementById('bot-dialog-backdrop');
+  if (backdrop) backdrop.addEventListener('click', closeDialog);
+  document.addEventListener('keydown', function (event) {
+    var dialog = document.getElementById('bot-dialog');
+    if (!dialog || dialog.hidden) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeDialog();
+    }
+  });
+  var botForm = document.getElementById('bot-form');
+  if (botForm) {
+    botForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var result = document.getElementById('bot-form-error');
+      var adminToken = readAdmin();
+      if (!adminToken) {
+        if (result) result.textContent = t('adminRequired');
+        return;
+      }
+      rememberAdmin(adminToken);
+      var payload = {
+        id: valueOf('bot-id'),
+        name: valueOf('bot-name'),
+        vendor: valueOf('bot-vendor') || 'custom',
+        wakeMode: valueOf('bot-wake-mode') || 'poll',
+      };
+      var wakeUrl = valueOf('bot-wake-url');
+      var wakeSecret = valueOf('bot-wake-secret');
+      var wakeAuthorization = valueOf('bot-wake-auth');
+      var email = valueOf('bot-email');
+      if (wakeUrl) payload.wakeUrl = wakeUrl;
+      if (wakeSecret) payload.wakeSecret = wakeSecret;
+      if (wakeAuthorization) payload.wakeAuthorization = wakeAuthorization;
+      if (email) payload.email = email;
+      fetch('/api/admin/bots', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json', 'x-admin-token': adminToken },
+        body: JSON.stringify(payload),
+      }).then(function (response) {
+        return response.json().catch(function () { return {}; }).then(function (body) {
+          if (!response.ok) {
+            var failure = body || {};
+            failure.ok = false;
+            throw failure;
+          }
+          return body;
+        });
+      }).then(function (body) {
+        if (result) result.textContent = '';
+        var secretInput = document.getElementById('bot-wake-secret');
+        if (secretInput) secretInput.value = '';
+        var authInput = document.getElementById('bot-wake-auth');
+        if (authInput) authInput.value = '';
+        showPresets(body.presets || [], { token: body.token || '', wakeSecret: body.wakeSecret || '' });
+        return refresh();
+      }).catch(function (body) {
+        if (result) result.textContent = errorText(body && body.error);
+      });
+    });
+  }
+  function bindCopy(id, sourceId) {
+    var button = document.getElementById(id);
+    if (!button) return;
+    button.addEventListener('click', function () {
+      var source = document.getElementById(sourceId);
+      copyText(source ? source.textContent : '', button);
+    });
+  }
+  bindCopy('bot-token-copy', 'bot-token-value');
+  bindCopy('bot-secret-copy', 'bot-secret-value');
+  bindCopy('bot-preset-copy', 'bot-preset-text');
 
   state.lang = readLang();
   try {

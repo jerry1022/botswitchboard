@@ -5,6 +5,7 @@
   "adminToken": "replace-with-botswitchboard-init",
   "publicUrl": "http://127.0.0.1:3737",
   "allowPrivateWebhooks": false,
+  "localWebhookAllowlist": [],
   "circuitBreaker": {
     "maxHops": 4,
     "cooldownSeconds": 30,

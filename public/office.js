@@ -18,7 +18,16 @@
     [150, 254],
     [72, 244],
   ];
-  var VENDOR_CLASS = { grok: 'v-grok', anthropic: 'v-anthropic', openai: 'v-openai', meta: 'v-meta', custom: 'v-custom' };
+  var VENDOR_CLASS = {
+    grok: 'v-grok',
+    anthropic: 'v-anthropic',
+    openai: 'v-openai',
+    meta: 'v-meta',
+    custom: 'v-custom',
+    orca: 'v-orca',
+    openclaw: 'v-openclaw',
+    hermes: 'v-hermes',
+  };
   var STAND = [
     '..hhhhhh....',
     '.hhhhhhhh...',
@@ -77,6 +86,9 @@
       openai: { hair: '#1c1c1f', shirt: '#1f8f62', badge: '#d8fff0', pants: '#0e241c', accent: '#1fce9a' },
       meta: { hair: '#243044', shirt: '#3a6fd4', badge: '#d7e4ff', pants: '#1b2740', accent: '#6ea8ff' },
       custom: { hair: '#3d4554', shirt: '#667386', badge: '#d5dce8', pants: '#2a3140', accent: '#9aa3b5' },
+      orca: { hair: '#08343a', shirt: '#14828c', badge: '#d7fbff', pants: '#062428', accent: '#2ee6f0' },
+      openclaw: { hair: '#3a1d12', shirt: '#c24a1e', badge: '#ffe1d4', pants: '#2a120c', accent: '#ff7a45' },
+      hermes: { hair: '#241838', shirt: '#6e4cb3', badge: '#ffe7a3', pants: '#1a1028', accent: '#c9a4ff' },
     };
     return map[vendor] || map.custom;
   }
@@ -683,6 +695,13 @@
     var identity = section(root, state.t('inspectorIdentity'));
     identity.appendChild(el('p', 'body', state.t(bot.wakeMode)));
     identity.appendChild(el('p', 'meta', bot.lastSeenAt ? clock(bot.lastSeenAt) : state.t('never')));
+    var connect = el('button', 'text-button', state.t('connectConfig'));
+    connect.type = 'button';
+    connect.addEventListener('click', function () {
+      var bridge = window.BotSwitchboard;
+      if (bridge && typeof bridge.openConnect === 'function') bridge.openConnect(bot.id);
+    });
+    identity.appendChild(connect);
 
     var status = section(root, state.t('inspectorStatus'));
     status.appendChild(el('p', 'body', state.t(bot.activity === 'working' ? 'statusWorking' : 'statusIdle')));

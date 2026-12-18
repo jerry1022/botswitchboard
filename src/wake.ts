@@ -22,6 +22,7 @@ export interface WakeDependencies {
   store: Store;
   circuit: CircuitConfig;
   allowPrivateWebhooks: boolean;
+  localWebhookAllowlist?: readonly string[];
   publicUrl: string;
   clock?: Clock;
   timeoutMs?: number;
@@ -172,7 +173,10 @@ export class WakeDispatcher {
     let resolved;
     try {
       const resolve = this.deps.resolve ?? resolveWebhook;
-      resolved = await resolve(target.wakeUrl, { allowPrivate: this.deps.allowPrivateWebhooks });
+      resolved = await resolve(target.wakeUrl, {
+        allowPrivate: this.deps.allowPrivateWebhooks,
+        localAllowlist: this.deps.localWebhookAllowlist ?? [],
+      });
     } catch (error) {
       const code = error instanceof WebhookUrlError ? error.code : 'webhook_url_blocked';
       return this.record({

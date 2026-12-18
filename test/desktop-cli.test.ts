@@ -96,6 +96,31 @@ describe('desktop-managed CLI', () => {
     expect(lstatSync(configPath).mode & 0o777).toBe(0o600);
   });
 
+  it('adds hermes, openclaw, and orca bots and rejects an unknown vendor', async () => {
+    const dir = tempDir();
+    const configPath = join(dir, 'botswitchboard.config.json');
+    writeConfig(configPath, buildInitialConfig());
+    for (const vendor of ['hermes', 'openclaw', 'orca'] as const) {
+      const child = run(
+        ['add-bot', '--config', configPath, '--id', `${vendor}-bot`, '--name', vendor, '--vendor', vendor, '--wake-mode', 'poll'],
+        {},
+      );
+      expect(await waitForExit(child)).toBe(0);
+      const file = JSON.parse(readFileSync(configPath, 'utf8')) as FileConfig;
+      const bot = file.bots.find((item) => item.id === `${vendor}-bot`);
+      expect(bot?.vendor).toBe(vendor);
+      expect(child.output.stdout).toContain(bot?.token);
+    }
+    const rejected = run(
+      ['add-bot', '--config', configPath, '--id', 'nope', '--name', 'Nope', '--vendor', 'slack'],
+      {},
+    );
+    expect(await waitForExit(rejected)).toBe(1);
+    expect(rejected.output.stderr).toContain('orca');
+    expect(rejected.output.stderr).toContain('openclaw');
+    expect(rejected.output.stderr).toContain('hermes');
+  });
+
   it('still prints a new token once for a normal init', async () => {
     const dir = tempDir();
     const configPath = join(dir, 'botswitchboard.config.json');
