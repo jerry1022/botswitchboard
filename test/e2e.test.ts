@@ -176,7 +176,9 @@ describe('http and mcp', () => {
     expect(page.headers.get('content-security-policy')).toContain("script-src 'self'");
     expect(html).toContain('繁體中文');
     expect(html).toContain('/dashboard.js');
+    expect(html).toContain('/office.js');
     expect(html).not.toContain('innerHTML');
+    expect(html).not.toContain('<script>');
 
     const health = await fetch(`${base}/health`);
     expect(await health.json()).toMatchObject({ ok: true });
@@ -189,12 +191,26 @@ describe('http and mcp', () => {
     expect(oversized.status).toBe(413);
 
     const script = readFileSync(new URL('../public/dashboard.js', import.meta.url), 'utf8');
+    const officeScript = readFileSync(new URL('../public/office.js', import.meta.url), 'utf8');
     for (const banned of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function']) {
       expect(script.includes(banned), banned).toBe(false);
+      expect(officeScript.includes(banned), `office ${banned}`).toBe(false);
     }
     expect(script).toContain('botswitchboard.lang');
     expect(script).toContain('斷路器運作中');
     expect(script).toContain('共享留言板');
     expect(script).toContain('尚未設定喚醒網址');
+    expect(script).toContain('虛擬辦公室');
+    expect(script).toContain('茶水間');
+    expect(officeScript).toContain('fillText');
+    expect(officeScript).toContain('textContent');
+
+    const office = await fetch(`${base}/api/office`);
+    expect(office.status).toBe(200);
+    expect(office.headers.get('content-type')).toContain('application/json');
+    expect(office.headers.get('x-content-type-options')).toBe('nosniff');
+    const officeBody = (await office.json()) as { zones: string[] };
+    expect(officeBody.zones).toEqual(['desks', 'board', 'switchboard', 'lounge']);
+    expect((await fetch(`${base}/api/office?signalLimit=99`)).status).toBe(400);
   });
 });
