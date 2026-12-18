@@ -1,6 +1,7 @@
 /* Render bot-controlled text with textContent and DOM constructors only. */
 (function () {
   var LANG_KEY = 'botswitchboard.lang';
+  var VIEW_KEY = 'botswitchboard.view';
   var ADMIN_KEY = 'botswitchboard.adminToken';
 
   var I18N = {
@@ -85,6 +86,53 @@
       err_network_error: 'network error',
       err_payload_too_large: 'payload too large',
       err_unknown_bot: 'unknown bot',
+      view: 'View',
+      viewOffice: 'Office',
+      viewClassic: 'Board',
+      officeTitle: 'Virtual office',
+      zoneDesks: 'Desks',
+      zoneBoard: 'Bulletin board',
+      zoneSwitchboard: 'Switchboard',
+      zoneLounge: 'Lounge',
+      legendWorking: 'At desk',
+      legendIdle: 'In the lounge',
+      legendAlert: 'Breaker alert',
+      legendEnvelope: 'Board post',
+      legendSignal: 'Wake signal',
+      zoom: 'Zoom',
+      zoomIn: 'Zoom in',
+      zoomOut: 'Zoom out',
+      zoomFit: 'Fit',
+      inspectorTitle: 'Inspector',
+      inspectorEmpty: 'Select a bot to inspect live state.',
+      inspectorIdentity: 'Identity',
+      inspectorStatus: 'Status',
+      inspectorTasks: 'Tasks',
+      inspectorPosts: 'Board posts',
+      inspectorMemory: 'Memory',
+      inspectorWakes: 'Wakes and breaker',
+      statusWorking: 'Working',
+      statusIdle: 'Idle',
+      alert_hop_limit: 'Hop limit exceeded',
+      alert_cooldown: 'Cooldown active',
+      alert_budget: 'Hourly budget hit',
+      alert_webhook_error: 'Webhook timeout or error',
+      alertLive: 'Active now',
+      alertRecent: 'Recent',
+      noAlerts: 'No breaker alerts',
+      closeInspector: 'Close',
+      rosterBar: 'Roster',
+      officeHint: 'Click a bot. Desks, the lounge, envelopes, and alerts follow the live roster, tasks, board, and wake log.',
+      officeSummary: '{bots} bots, {working} at desks, {idle} in the lounge, {alerts} breaker alerts.',
+      officeCanvas: '8-bit virtual office',
+      authored: 'Posted',
+      mentioned: 'Mentioned',
+      vendor_grok: 'Grok',
+      vendor_anthropic: 'Claude',
+      vendor_openai: 'OpenAI',
+      vendor_meta: 'Meta',
+      vendor_custom: 'MCP client',
+      none: 'None',
     },
     'zh-TW': {
       tagline: '遠端 MCP 交換台',
@@ -167,6 +215,53 @@
       err_network_error: '網路錯誤',
       err_payload_too_large: '內容過大',
       err_unknown_bot: '未知的機器人',
+      view: '檢視',
+      viewOffice: '辦公室',
+      viewClassic: '看板',
+      officeTitle: '虛擬辦公室',
+      zoneDesks: '座位區',
+      zoneBoard: '公佈欄',
+      zoneSwitchboard: '交換機',
+      zoneLounge: '茶水間',
+      legendWorking: '在座位工作',
+      legendIdle: '在茶水間',
+      legendAlert: '斷路器警示',
+      legendEnvelope: '留言板訊息',
+      legendSignal: '喚醒訊號',
+      zoom: '縮放',
+      zoomIn: '放大',
+      zoomOut: '縮小',
+      zoomFit: '符合視窗',
+      inspectorTitle: '即時檢視',
+      inspectorEmpty: '點選一個機器人，查看即時狀態。',
+      inspectorIdentity: '身分',
+      inspectorStatus: '狀態',
+      inspectorTasks: '任務',
+      inspectorPosts: '看板訊息',
+      inspectorMemory: '記憶更新',
+      inspectorWakes: '喚醒與斷路器',
+      statusWorking: '工作中',
+      statusIdle: '閒置',
+      alert_hop_limit: '超過跳數上限',
+      alert_cooldown: '冷卻中',
+      alert_budget: '已達每小時配額',
+      alert_webhook_error: 'Webhook 逾時或錯誤',
+      alertLive: '目前生效',
+      alertRecent: '近期紀錄',
+      noAlerts: '沒有斷路器警示',
+      closeInspector: '關閉',
+      rosterBar: '名冊',
+      officeHint: '點選機器人即可檢視。座位、茶水間、信封與警示都來自即時名冊、任務、留言板與喚醒紀錄。',
+      officeSummary: '{bots} 個機器人，{working} 個在座位，{idle} 個在茶水間，{alerts} 個斷路器警示。',
+      officeCanvas: '8-bit 虛擬辦公室',
+      authored: '發出',
+      mentioned: '被提及',
+      vendor_grok: 'Grok',
+      vendor_anthropic: 'Claude',
+      vendor_openai: 'OpenAI',
+      vendor_meta: 'Meta',
+      vendor_custom: 'MCP 客戶端',
+      none: '無',
     },
   };
 
@@ -177,10 +272,12 @@
 
   var state = {
     lang: 'en',
+    view: 'office',
     channel: '*',
     channelChosen: false,
     query: '',
     data: null,
+    office: null,
     online: true,
   };
 
@@ -527,6 +624,16 @@
     });
   }
 
+  function renderOffice() {
+    if (!window.BotOffice) return;
+    window.BotOffice.sync({
+      office: state.office,
+      lang: state.lang,
+      t: t,
+      active: state.view === 'office',
+    });
+  }
+
   function render() {
     renderStatus();
     renderRoster();
@@ -536,23 +643,61 @@
     renderMemory();
     renderWakes();
     renderAuthors();
+    renderOffice();
+  }
+
+  function getJson(url) {
+    return fetch(url, { headers: { accept: 'application/json' } }).then(function (response) {
+      if (!response.ok) throw new Error('status');
+      return response.json();
+    });
   }
 
   function refresh() {
-    return fetch('/api/overview', { headers: { accept: 'application/json' } })
-      .then(function (response) {
-        if (!response.ok) throw new Error('status');
-        return response.json();
-      })
-      .then(function (data) {
-        state.data = data;
-        state.online = true;
-        render();
-      })
-      .catch(function () {
-        state.online = false;
-        renderStatus();
-      });
+    return Promise.all([
+      getJson('/api/overview'),
+      getJson('/api/office').catch(function () { return null; }),
+    ]).then(function (pair) {
+      state.data = pair[0];
+      state.office = pair[1];
+      state.online = true;
+      render();
+    }).catch(function () {
+      state.online = false;
+      renderStatus();
+    });
+  }
+
+  function readView() {
+    try {
+      return localStorage.getItem(VIEW_KEY) === 'classic' ? 'classic' : 'office';
+    } catch (error) {
+      return 'office';
+    }
+  }
+
+  function applyView() {
+    var office = state.view === 'office';
+    var classic = document.getElementById('classic-view');
+    var officeView = document.getElementById('office-view');
+    if (classic) classic.hidden = office;
+    if (officeView) officeView.hidden = !office;
+    var officeBtn = document.getElementById('view-office');
+    var classicBtn = document.getElementById('view-classic');
+    if (officeBtn) officeBtn.setAttribute('aria-pressed', office ? 'true' : 'false');
+    if (classicBtn) classicBtn.setAttribute('aria-pressed', office ? 'false' : 'true');
+    if (window.BotOffice) window.BotOffice.setActive(office);
+  }
+
+  function setView(view) {
+    state.view = view === 'classic' ? 'classic' : 'office';
+    try {
+      localStorage.setItem(VIEW_KEY, state.view);
+    } catch (error) {
+      /* private mode */
+    }
+    applyView();
+    render();
   }
 
   function setLang(lang, source) {
@@ -578,7 +723,9 @@
   } catch (error) {
     /* private mode */
   }
+  state.view = readView();
   applyI18n();
+  applyView();
   var desktopOnLoad = desktopBridge();
   if (desktopOnLoad && typeof desktopOnLoad.onLanguage === 'function') {
     desktopOnLoad.onLanguage(function (lang) { setLang(lang, 'desktop'); });
@@ -602,6 +749,8 @@
   }
   document.getElementById('lang-en').addEventListener('click', function () { setLang('en'); });
   document.getElementById('lang-zh').addEventListener('click', function () { setLang('zh-TW'); });
+  document.getElementById('view-office').addEventListener('click', function () { setView('office'); });
+  document.getElementById('view-classic').addEventListener('click', function () { setView('classic'); });
 
   var admin = document.getElementById('admin-token');
   try {

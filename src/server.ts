@@ -11,6 +11,7 @@ import { adminFromRequest, bearerFromRequest } from './auth.js';
 import { safeEqual } from './crypto.js';
 import { ServiceError } from './errors.js';
 import { createMcpServer } from './mcp.js';
+import { deriveOffice, parseOfficeSignalLimit } from './office.js';
 import type { Switchboard } from './service.js';
 import type { Store } from './store.js';
 import { resolveListenHost } from './runtime-policy.js';
@@ -163,6 +164,15 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     res.json({ wakes: store.listWakes(limit) });
   });
 
+  app.get('/api/office', (req, res) => {
+    const parsed = parseOfficeSignalLimit(req.query.signalLimit);
+    if (!parsed.ok) {
+      res.status(400).json({ error: 'invalid_input' });
+      return;
+    }
+    res.json(deriveOffice(switchboard.overview(), parsed.signalLimit ? { signalLimit: parsed.signalLimit } : {}));
+  });
+
   app.post('/api/messages', async (req, res, next) => {
     try {
       if (!requireAdmin(req, res)) return;
@@ -257,6 +267,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   app.get('/', (_req, res) => sendAsset(res, 'index.html', 'text/html; charset=utf-8'));
   app.get('/dashboard.css', (_req, res) => sendAsset(res, 'dashboard.css', 'text/css; charset=utf-8'));
   app.get('/dashboard.js', (_req, res) => sendAsset(res, 'dashboard.js', 'text/javascript; charset=utf-8'));
+  app.get('/office.js', (_req, res) => sendAsset(res, 'office.js', 'text/javascript; charset=utf-8'));
   app.get('/favicon.svg', (_req, res) => sendAsset(res, 'favicon.svg', 'image/svg+xml'));
 
   app.options('/mcp', mcpCors);

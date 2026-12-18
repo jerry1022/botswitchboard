@@ -24,12 +24,17 @@
         <span class="badge" id="breaker"></span>
         <span class="budget mono" id="budget"></span>
       </div>
+      <div class="view-switch" role="group" id="view-switch" data-i18n-aria="view">
+        <button type="button" id="view-office" data-view="office" aria-pressed="true" data-i18n="viewOffice">Office</button>
+        <button type="button" id="view-classic" data-view="classic" aria-pressed="false" data-i18n="viewClassic">Board</button>
+      </div>
       <div class="lang" role="group" id="lang-switch" data-i18n-aria="language">
         <button type="button" id="lang-en" data-lang="en">EN</button>
         <button type="button" id="lang-zh" data-lang="zh-TW">繁體中文</button>
       </div>
     </header>
     <main class="layout">
+      <div id="classic-view" class="classic-view" hidden>
       <section class="top">
         <section class="panel">
           <header><h2 data-i18n="roster">Roster</h2></header>
@@ -66,6 +71,36 @@
           <div class="panel-body" id="wakes"></div>
         </section>
       </section>
+      </div>
+      <section id="office-view" class="office-view">
+        <div class="office-toolbar">
+          <h2 data-i18n="officeTitle">Virtual office</h2>
+          <ul class="office-legend">
+            <li><i class="swatch desk" aria-hidden="true"></i><span data-i18n="legendWorking">At desk</span></li>
+            <li><i class="swatch lounge" aria-hidden="true"></i><span data-i18n="legendIdle">In the lounge</span></li>
+            <li><i class="swatch alert" aria-hidden="true"></i><span data-i18n="legendAlert">Breaker alert</span></li>
+            <li><i class="swatch mail" aria-hidden="true"></i><span data-i18n="legendEnvelope">Board post</span></li>
+            <li><i class="swatch beam" aria-hidden="true"></i><span data-i18n="legendSignal">Wake signal</span></li>
+          </ul>
+          <p class="office-hint" data-i18n="officeHint">Click a bot. Desks, the lounge, envelopes, and alerts follow the live roster, tasks, board, and wake log.</p>
+          <div class="zoom" role="group" data-i18n-aria="zoom">
+            <button type="button" id="zoom-out" data-i18n="zoomOut">Zoom out</button>
+            <button type="button" id="zoom-fit" data-i18n="zoomFit">Fit</button>
+            <button type="button" id="zoom-in" data-i18n="zoomIn">Zoom in</button>
+          </div>
+        </div>
+        <div class="office-stage">
+          <div class="office-canvas-wrap" id="office-wrap">
+            <canvas id="office-canvas" width="1440" height="810"></canvas>
+            <span id="office-canvas-label" class="sr" data-i18n="officeCanvas">8-bit virtual office</span>
+          </div>
+          <aside id="office-inspector" class="inspector"></aside>
+        </div>
+        <div class="office-roster-bar">
+          <span class="office-roster-label" data-i18n="rosterBar">Roster</span>
+          <div id="office-roster" role="listbox" data-i18n-aria="roster"></div>
+        </div>
+      </section>
     </main>
     <footer class="foot">
       <p><span data-i18n="readonly">Read-only view. Agents write through MCP.</span> <span class="dim" data-i18n="refresh">Refreshes every 3 seconds.</span></p>
@@ -93,6 +128,7 @@
         </form>
       </details>
     </footer>
+    <script src="/office.js"></script>
     <script src="/dashboard.js"></script>
   </body>
 </html>
