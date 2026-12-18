@@ -51,6 +51,8 @@ jobs:
         run: npm --prefix desktop run build
       - name: Verify node:sqlite inside an Electron utility process
         working-directory: desktop
+        env:
+          ELECTRON_ENABLE_LOGGING: "1"
         run: npx electron scripts/sqlite-check.mjs
       - name: Stage the production server
         run: node desktop/scripts/stage-server.mjs
