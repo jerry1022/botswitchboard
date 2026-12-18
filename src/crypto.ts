@@ -50,5 +50,7 @@ export function redactSecrets(value: string): string {
   return value
     .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
     .replace(/([?&]token=)[^&\s#]+/gi, '$1[redacted]')
-    .replace(/sha256=[a-f0-9]+/gi, 'sha256=[redacted]');
+    .replace(/sha256=[a-f0-9]+/gi, 'sha256=[redacted]')
+    .replace(/\bbsb_[A-Za-z0-9_-]+\b/g, 'bsb_[redacted]')
+    .replace(/("(?:token|adminToken|wakeSecret|wakeAuthorization)"\s*:\s*")[^"]*(")/g, '$1[redacted]$2');
 }

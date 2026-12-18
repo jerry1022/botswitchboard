@@ -96,6 +96,35 @@ docker compose up --build
 
 第一次啟動會把 `/data/botswitchboard.config.json` 寫進磁碟區，並把權杖印在容器日誌裡。把它們抄出來。那份日誌等於密鑰。
 
+### macOS 桌面版（.dmg）— 未簽章版本
+
+推送 `v*` tag 之後，GitHub Actions 會建置兩份未簽章的磁碟映像，連同 `SHA256SUMS.txt` 附在一份**草稿** Release 上。`BotSwitchboard-<version>-arm64.dmg` 是 Apple Silicon 版本（runner `macos-26`）。`BotSwitchboard-<version>-x64.dmg` 是 Intel 版本（runner `macos-26-intel`）。打開磁碟映像，把 BotSwitchboard 拖進「應用程式」。手動的 `workflow_dispatch` 只上傳同樣的產物，不會發布 Release。
+
+選單列圖示會顯示本機伺服器是已停止、啟動中、執行中，或發生錯誤（包含連接埠被占用）。從選單可以啟動或停止伺服器、開啟 Dashboard、複製 MCP endpoint（`http://127.0.0.1:<port>/mcp`）、把某一個機器人的權杖複製到剪貼簿、開啟 Demo 模式、在 English 與繁體中文之間切換，以及打開「開機時啟動」。「開機時啟動」預設是關的。權杖只寫進剪貼簿，不會出現在通知或 App 日誌裡。Dashboard 就是伺服器原本的那一頁，包含 EN / 繁體中文切換。第一次開啟會跟著 macOS 的語言；系統語言是中文時，介面用繁體中文。之後選單和 Dashboard 使用同一種語言。
+
+桌面版一律把伺服器綁在 `127.0.0.1`。這不會改命令列或 Docker 的監聽位址。設定、SQLite 資料庫和機器人權杖放在 `~/Library/Application Support/BotSwitchboard/`。目錄權限是 `0700`，設定檔、資料庫和設定是 `0600`。
+
+macOS 桌面版沒有使用 Apple Developer ID 簽章，也沒有經過 Apple 公證，因為這需要付費加入 Apple Developer Program。因此第一次開啟時，macOS Gatekeeper 會顯示警告。本專案原始碼完全公開，磁碟映像由 GitHub Actions 依 tag 的那個 commit 建置。請用 Release 頁面上的 `SHA256SUMS.txt` 核對下載檔。
+
+首次開啟步驟：
+
+1. 打開 `.dmg`，把 BotSwitchboard 拖曳到「應用程式」。
+2. 先開啟一次 BotSwitchboard，macOS 會跳出警告並阻擋。
+3. 前往「系統設定」→「隱私權與安全性」，向下捲動，在 BotSwitchboard 的提示旁按「強制打開」，再確認「打開」。
+
+不要為了這個 App 關閉整台 Mac 的 Gatekeeper。
+
+不想執行未簽章的 App？在這個儲存庫的工作複本裡，`package.json` 的 `botswitchboard` 指令是：
+
+```bash
+npm install
+npm run build
+npx botswitchboard init
+npx botswitchboard start
+```
+
+`npm start` 會啟動同一支建置後的伺服器（`node dist/cli.js start`）。沒有 Homebrew formula。
+
 ## MCP 客戶端設定
 
 客戶端允許自訂標頭時：

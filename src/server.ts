@@ -13,8 +13,12 @@ import { ServiceError } from './errors.js';
 import { createMcpServer } from './mcp.js';
 import type { Switchboard } from './service.js';
 import type { Store } from './store.js';
+import { resolveListenHost } from './runtime-policy.js';
 import { LIMITS } from './types.js';
 import { VERSION } from './version.js';
+
+export const CONTENT_SECURITY_POLICY =
+  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
 
 const MAX_SESSIONS = 200;
 const SESSION_IDLE_MS = 30 * 60 * 1000;
@@ -60,10 +64,7 @@ function securityHeaders(_req: Request, res: Response, next: NextFunction): void
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  res.setHeader(
-    'Content-Security-Policy',
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
-  );
+  res.setHeader('Content-Security-Policy', CONTENT_SECURITY_POLICY);
   next();
 }
 
@@ -386,11 +387,12 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
 }
 
 export async function listen(handle: AppHandle, runtime: RuntimeConfig): Promise<number> {
+  const host = resolveListenHost(runtime.host);
   const server = createServer(handle.app);
   handle.server = server;
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
-    server.listen(runtime.port, runtime.host, () => {
+    server.listen(runtime.port, host, () => {
       server.off('error', reject);
       resolve();
     });

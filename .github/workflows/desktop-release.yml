@@ -1,0 +1,114 @@
+name: Desktop release
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: dmg (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            arch: arm64
+          - runner: macos-26-intel
+            arch: x64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --audit-level=high
+      - run: npm ci --prefix desktop
+      - run: npm --prefix desktop run typecheck
+      - run: npm --prefix desktop audit --audit-level=high
+      - name: Use the git tag as the app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: node desktop/scripts/set-version.mjs "${GITHUB_REF_NAME#v}"
+      - name: Build the desktop shell
+        run: npm --prefix desktop run build
+      - name: Verify node:sqlite inside an Electron utility process
+        working-directory: desktop
+        run: npx electron scripts/sqlite-check.mjs
+      - name: Stage the production server
+        run: node desktop/scripts/stage-server.mjs
+      - name: Package an unsigned dmg
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --mac dmg --${{ matrix.arch }} --publish never
+      - name: SHA256
+        working-directory: desktop/release
+        run: shasum -a 256 BotSwitchboard-*.dmg > SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dmg-${{ matrix.arch }}
+          if-no-files-found: error
+          path: |
+            desktop/release/*.dmg
+            desktop/release/SHA256SUMS.txt
+
+  draft-release:
+    name: Draft GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dmg-*
+          merge-multiple: true
+          path: dist
+      - name: Recompute checksums
+        working-directory: dist
+        run: shasum -a 256 BotSwitchboard-*.dmg | tee SHA256SUMS.txt
+      - name: Write draft notes
+        working-directory: dist
+        run: |
+          cat > notes.md <<'EOF'
+          Unsigned macOS builds. They are not Apple Developer ID signed and not notarized.
+
+          - `BotSwitchboard-<version>-arm64.dmg` — Apple Silicon, built on `macos-26`
+          - `BotSwitchboard-<version>-x64.dmg` — Intel, built on `macos-26-intel`
+          - `SHA256SUMS.txt` — checksums for those disk images
+
+          Gatekeeper will warn on first launch. Open the app once, then use System Settings → Privacy & Security → Open Anyway. Do not disable Gatekeeper.
+
+          This is a draft. Publish it only after installing both disk images on a Mac and checking the menu bar, the dashboard, and that quitting leaves no server process behind.
+          EOF
+      - name: Create the draft release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --draft \
+            --title "BotSwitchboard ${GITHUB_REF_NAME}" \
+            --notes-file notes.md \
+            BotSwitchboard-*.dmg \
+            SHA256SUMS.txt
