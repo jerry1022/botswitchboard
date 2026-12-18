@@ -12,3 +12,7 @@ coverage/
 playwright-report/
 test-results/
 *.log
+desktop/node_modules/
+desktop/dist/
+desktop/vendor/
+desktop/release/

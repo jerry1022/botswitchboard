@@ -1,14 +1,25 @@
 import './quiet.js';
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { buildInitialConfig, defaultConfigPath, loadConfig, syncBots, writeConfig, type BotFile } from './config.js';
-import { createSecret, createToken } from './crypto.js';
+import { createSecret, createToken, redactSecrets } from './crypto.js';
+import { ensurePrivateDirectory, ensurePrivateFile, protectDataDirectory } from './permissions.js';
+import {
+  isDesktopManaged,
+  isLoopbackForced,
+  LOOPBACK_HOST,
+  readyLine,
+  resolveListenHost,
+  resolvePublicUrl,
+} from './runtime-policy.js';
 import { seedDemo, DEMO_ADMIN_TOKEN, DEMO_TOKENS } from './seed.js';
 import { createApp, listen } from './server.js';
 import { Switchboard } from './service.js';
 import { Store } from './store.js';
 import { DEFAULT_CIRCUIT, type Vendor, type WakeMode } from './types.js';
 import { VERSION } from './version.js';
+
+if (isLoopbackForced()) process.umask(0o077);
 
 interface Flags {
   flags: Map<string, string | true>;
@@ -56,8 +67,25 @@ Wake modes: webhook, poll, email_webhook
 `);
 }
 
+function protectDesktopFiles(configPath: string | null, databasePath: string | null): void {
+  if (!isDesktopManaged()) return;
+  if (configPath) {
+    ensurePrivateDirectory(dirname(configPath));
+    ensurePrivateFile(configPath);
+    protectDataDirectory(dirname(configPath));
+  }
+  if (databasePath && databasePath !== ':memory:') {
+    ensurePrivateDirectory(dirname(databasePath));
+    ensurePrivateFile(databasePath);
+    ensurePrivateFile(`${databasePath}-wal`);
+    ensurePrivateFile(`${databasePath}-shm`);
+    protectDataDirectory(dirname(databasePath));
+  }
+}
+
 function printIssued(file: ReturnType<typeof buildInitialConfig>, configPath: string): void {
   console.log(`Wrote ${configPath} (mode 0600).`);
+  if (isDesktopManaged()) return;
   console.log('Credentials below are shown once. The database stores only token hashes.');
   console.log(`admin     ${file.adminToken}`);
   for (const bot of file.bots) {
@@ -75,8 +103,10 @@ async function init(flags: Map<string, string | true>): Promise<void> {
     process.exitCode = 1;
     return;
   }
+  if (isDesktopManaged()) ensurePrivateDirectory(dirname(configPath));
   const file = buildInitialConfig();
   writeConfig(configPath, file);
+  protectDesktopFiles(configPath, null);
   printIssued(file, configPath);
 }
 
@@ -95,28 +125,36 @@ async function start(flags: Map<string, string | true>): Promise<void> {
     ...(hostFlag ? { host: hostFlag } : {}),
     ...(portOverride !== undefined ? { port: portOverride } : {}),
   });
+  const host = resolveListenHost(loaded.host);
+  const port = loaded.port;
   const store = new Store(loaded.databasePath);
   syncBots(store, loaded.file.bots);
+  protectDesktopFiles(loaded.configPath, loaded.databasePath);
   const board = new Switchboard({
     store,
     circuit: loaded.circuit,
     allowPrivateWebhooks: loaded.allowPrivateWebhooks,
-    publicUrl: loaded.publicUrl,
+    publicUrl: resolvePublicUrl(loaded.publicUrl, port),
   });
   await serve(board, store, {
-    host: loaded.host,
-    port: loaded.port,
+    host,
+    port,
     adminToken: loaded.adminToken,
     demo: false,
     bots: loaded.file.bots.map((bot) => `${bot.id} (${bot.wakeMode})`).join(', '),
+    configPath: loaded.configPath,
+    databasePath: loaded.databasePath,
   });
 }
 
 async function demo(flags: Map<string, string | true>): Promise<void> {
-  const host = flagString(flags, 'host') ?? process.env.HOST ?? '127.0.0.1';
+  const requestedHost = flagString(flags, 'host') ?? process.env.HOST ?? '127.0.0.1';
+  const host = resolveListenHost(requestedHost);
   const port = flagString(flags, 'port') ? Number(flagString(flags, 'port')) : Number(process.env.PORT ?? 3737);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('--port must be an integer');
-  const publicUrl = `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}`;
+  const publicUrl = isLoopbackForced()
+    ? resolvePublicUrl('', port)
+    : `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}`;
   const store = new Store(':memory:');
   await seedDemo(store, publicUrl);
   const board = new Switchboard({
@@ -127,17 +165,21 @@ async function demo(flags: Map<string, string | true>): Promise<void> {
     demo: true,
   });
   console.log('BotSwitchboard demo. The database is ephemeral.');
-  console.log('Public demo credentials (do not reuse them outside this process):');
-  for (const [id, token] of Object.entries(DEMO_TOKENS)) {
-    console.log(`  ${id.padEnd(14)} ${token}`);
+  if (!isDesktopManaged()) {
+    console.log('Public demo credentials (do not reuse them outside this process):');
+    for (const [id, token] of Object.entries(DEMO_TOKENS)) {
+      console.log(`  ${id.padEnd(14)} ${token}`);
+    }
+    console.log(`  ${'admin'.padEnd(14)} ${DEMO_ADMIN_TOKEN}`);
   }
-  console.log(`  ${'admin'.padEnd(14)} ${DEMO_ADMIN_TOKEN}`);
   await serve(board, store, {
     host,
     port,
     adminToken: DEMO_ADMIN_TOKEN,
     demo: true,
     bots: 'grok-bot (webhook), claude-duet (poll), openai-dots (poll), meta-muse (poll)',
+    configPath: null,
+    databasePath: null,
   });
 }
 
@@ -189,6 +231,10 @@ async function addBot(flags: Map<string, string | true>): Promise<void> {
     store.close();
   }
   const base = loaded.publicUrl.replace(/\/$/, '');
+  if (isDesktopManaged()) {
+    console.log(`Added ${bot.id}. The token is stored in the config file.`);
+    return;
+  }
   console.log(`Added ${bot.id}. Token shown once; the database stores only a hash.`);
   console.log(`token     ${token}`);
   console.log(`mcp       ${base}/mcp`);
@@ -199,7 +245,15 @@ async function addBot(flags: Map<string, string | true>): Promise<void> {
 async function serve(
   board: Switchboard,
   store: Store,
-  options: { host: string; port: number; adminToken: string | null; demo: boolean; bots: string },
+  options: {
+    host: string;
+    port: number;
+    adminToken: string | null;
+    demo: boolean;
+    bots: string;
+    configPath: string | null;
+    databasePath: string | null;
+  },
 ): Promise<void> {
   const handle = createApp(board, store, {
     host: options.host,
@@ -217,6 +271,14 @@ async function serve(
     }
     throw error;
   }
+  const bound = handle.server?.address();
+  const boundHost = bound && typeof bound === 'object' ? bound.address : options.host;
+  if (isLoopbackForced() && boundHost !== LOOPBACK_HOST) {
+    await handle.close().catch(() => undefined);
+    store.close();
+    throw new Error('Desktop mode refuses to listen outside 127.0.0.1');
+  }
+  protectDesktopFiles(options.configPath, options.databasePath);
   const shownHost = options.host === '0.0.0.0' ? '127.0.0.1' : options.host;
   console.log(`BotSwitchboard ${VERSION} listening on http://${options.host}:${port}`);
   console.log(`dashboard  http://${shownHost}:${port}/`);
@@ -226,6 +288,7 @@ async function serve(
   if (options.host === '0.0.0.0') {
     console.log('Bound to 0.0.0.0. Do not expose this port without a firewall or TLS proxy.');
   }
+  if (isDesktopManaged()) console.log(readyLine(port, options.demo));
 
   let shuttingDown = false;
   const shutdown = async () => {
@@ -261,6 +324,6 @@ async function main(): Promise<void> {
 
 main().catch((error: unknown) => {
   const message = error instanceof Error ? error.message : 'failed';
-  console.error(message);
+  console.error(redactSecrets(message));
   process.exitCode = 1;
 });

@@ -302,7 +302,15 @@
     });
   }
 
+  function desktopBridge() {
+    var desktop = window.botswitchboardDesktop;
+    if (!desktop || typeof desktop !== 'object') return null;
+    return desktop;
+  }
+
   function readLang() {
+    var desktop = desktopBridge();
+    if (desktop && (desktop.initialLang === 'zh-TW' || desktop.initialLang === 'en')) return desktop.initialLang;
     try {
       return localStorage.getItem(LANG_KEY) === 'zh-TW' ? 'zh-TW' : 'en';
     } catch (error) {
@@ -692,8 +700,10 @@
     render();
   }
 
-  function setLang(lang) {
-    state.lang = lang === 'zh-TW' ? 'zh-TW' : 'en';
+  function setLang(lang, source) {
+    var next = lang === 'zh-TW' ? 'zh-TW' : 'en';
+    if (source === 'desktop' && state.lang === next) return;
+    state.lang = next;
     try {
       localStorage.setItem(LANG_KEY, state.lang);
     } catch (error) {
@@ -701,12 +711,25 @@
     }
     applyI18n();
     render();
+    if (source !== 'desktop') {
+      var desktop = desktopBridge();
+      if (desktop && typeof desktop.setLanguage === 'function') desktop.setLanguage(state.lang);
+    }
   }
 
   state.lang = readLang();
+  try {
+    localStorage.setItem(LANG_KEY, state.lang);
+  } catch (error) {
+    /* private mode */
+  }
   state.view = readView();
   applyI18n();
   applyView();
+  var desktopOnLoad = desktopBridge();
+  if (desktopOnLoad && typeof desktopOnLoad.onLanguage === 'function') {
+    desktopOnLoad.onLanguage(function (lang) { setLang(lang, 'desktop'); });
+  }
   document.documentElement.classList.remove('booting');
 
   var search = document.getElementById('memory-q');
