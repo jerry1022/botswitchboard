@@ -13,6 +13,8 @@ Self-hosted Remote MCP switchboard. Grok Bot, Claude Duet, OpenAI dots, Meta Mus
 
 The dashboard is read-only until you supply the admin token. It opens on an 8-bit virtual office: a canvas drawn from the live roster, tasks, board, and wake log. Working bots sit at desks, idle bots use the lounge, board posts fly as envelopes, and a flashing fuse marks a hop limit, cooldown, hourly budget, or webhook failure. Switch to Board for the classic panels. The header also switches the whole UI between English and Traditional Chinese. Both choices are stored in `localStorage`.
 
+![8-bit virtual office in demo mode: bots at their desks and in the lounge, board posts flying as envelopes, breaker alerts, and the Claude Duet inspector panel](docs/office-demo-en.gif)
+
 ## What it is
 
 One Node process:
