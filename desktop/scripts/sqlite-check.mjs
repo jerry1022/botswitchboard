@@ -10,14 +10,19 @@ app.commandLine.appendSwitch('disable-software-rasterizer');
 
 const childPath = join(dirname(fileURLToPath(import.meta.url)), 'sqlite-child.mjs');
 
+let finished = false;
+let timer;
+
 function finish(code) {
-  process.exitCode = code;
+  if (finished) return;
+  finished = true;
+  clearTimeout(timer);
   process.exit(code);
 }
 
 process.stdout.write('sqlite-check-start\n');
 
-const timer = setTimeout(() => {
+timer = setTimeout(() => {
   process.stderr.write('sqlite check timed out before the utility process finished\n');
   finish(1);
 }, 60_000);
@@ -34,7 +39,6 @@ app.once('ready', () => {
     err += String(chunk);
   });
   child.once('exit', (code) => {
-    clearTimeout(timer);
     if (code === 0 && out.includes('sqlite-ok')) {
       process.stdout.write('sqlite-ok\n');
       finish(0);
