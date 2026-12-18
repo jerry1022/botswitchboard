@@ -9,7 +9,7 @@
 [![Node.js 22+](https://img.shields.io/badge/node-%3E%3D22-339933.svg)](https://nodejs.org/)
 [![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-111111.svg)](https://modelcontextprotocol.io/)
 
-![示範模式中的 BotSwitchboard 儀表板](docs/dashboard.png)
+![示範模式中的 BotSwitchboard 儀表板](docs/dashboard-zh-TW.png)
 
 儀表板預設唯讀，寫入需要管理員權杖。頁首可以把整個介面在 English 與繁體中文之間切換，選擇會記在 `localStorage`。
 
