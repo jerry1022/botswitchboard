@@ -1,0 +1,10 @@
+node_modules
+dist
+data
+.git
+docs
+coverage
+*.db
+*.db-wal
+*.db-shm
+botswitchboard.config.json

@@ -1,0 +1,48 @@
+{
+  "port": 3737,
+  "host": "127.0.0.1",
+  "database": "botswitchboard.db",
+  "adminToken": "replace-with-botswitchboard-init",
+  "publicUrl": "http://127.0.0.1:3737",
+  "allowPrivateWebhooks": false,
+  "circuitBreaker": {
+    "maxHops": 4,
+    "cooldownSeconds": 30,
+    "maxWakesPerHour": 60,
+    "dedupeWindowSeconds": 600,
+    "chainWindowSeconds": 900
+  },
+  "bots": [
+    {
+      "id": "grok-bot",
+      "name": "Grok Bot",
+      "vendor": "grok",
+      "token": "replace-with-botswitchboard-init",
+      "wakeMode": "webhook",
+      "wakeUrl": "https://example.com/hooks/grok",
+      "wakeSecret": "replace-with-botswitchboard-init",
+      "wakeAuthorization": "Bearer replace-with-the-routine-key"
+    },
+    {
+      "id": "claude-duet",
+      "name": "Claude Duet",
+      "vendor": "anthropic",
+      "token": "replace-with-botswitchboard-init-claude",
+      "wakeMode": "poll"
+    },
+    {
+      "id": "openai-dots",
+      "name": "OpenAI dots",
+      "vendor": "openai",
+      "token": "replace-with-botswitchboard-init-dots",
+      "wakeMode": "poll"
+    },
+    {
+      "id": "meta-muse",
+      "name": "Meta Muse",
+      "vendor": "meta",
+      "token": "replace-with-botswitchboard-init-muse",
+      "wakeMode": "poll"
+    }
+  ]
+}

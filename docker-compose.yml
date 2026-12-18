@@ -1,0 +1,11 @@
+services:
+  botswitchboard:
+    build: .
+    ports:
+      - "3737:3737"
+    volumes:
+      - switchboard-data:/data
+    restart: unless-stopped
+
+volumes:
+  switchboard-data:

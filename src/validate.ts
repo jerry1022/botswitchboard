@@ -1,0 +1,95 @@
+import { LIMITS } from './types.js';
+import { ServiceError } from './errors.js';
+
+const CHANNEL = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+const BOT_ID = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const TAG = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+const NS = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
+
+export function normalizeChannel(value: string | undefined): string {
+  const channel = (value ?? 'general').trim().toLowerCase();
+  if (!CHANNEL.test(channel)) {
+    throw new ServiceError('invalid_channel', 'Channel must match ^[a-z0-9][a-z0-9_-]{0,39}$');
+  }
+  return channel;
+}
+
+export function normalizeBotId(value: string, label = 'bot id'): string {
+  const id = value.trim().toLowerCase();
+  if (!BOT_ID.test(id)) {
+    throw new ServiceError('invalid_bot', `${label} must match ^[a-z0-9][a-z0-9-]{0,62}$`);
+  }
+  return id;
+}
+
+export function normalizeTags(tags: string[] | undefined): string[] {
+  if (!tags || tags.length === 0) return [];
+  if (tags.length > LIMITS.tags) {
+    throw new ServiceError('invalid_tags', `At most ${LIMITS.tags} tags`);
+  }
+  const out: string[] = [];
+  for (const raw of tags) {
+    const tag = raw.trim().toLowerCase();
+    if (!TAG.test(tag)) {
+      throw new ServiceError('invalid_tags', 'Tags must match ^[a-z0-9][a-z0-9_-]{0,31}$');
+    }
+    if (!out.includes(tag)) out.push(tag);
+  }
+  return out;
+}
+
+export function normalizeMentions(mentions: string[] | undefined): string[] {
+  if (!mentions || mentions.length === 0) return [];
+  if (mentions.length > LIMITS.mentions) {
+    throw new ServiceError('invalid_mentions', `At most ${LIMITS.mentions} mentions`);
+  }
+  const out: string[] = [];
+  for (const raw of mentions) {
+    const id = normalizeBotId(raw, 'mention');
+    if (!out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+export function assertText(value: string, max: number, label: string): string {
+  const text = value.trim();
+  if (!text) throw new ServiceError('invalid_input', `${label} is required`);
+  if (text.length > max) throw new ServiceError('invalid_input', `${label} exceeds ${max} characters`);
+  return text;
+}
+
+export function normalizeNamespace(value: string | undefined): string {
+  const namespace = (value ?? 'shared').trim();
+  if (!NS.test(namespace)) {
+    throw new ServiceError('invalid_namespace', 'Namespace must match ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$');
+  }
+  return namespace;
+}
+
+export function normalizeMemoryKey(value: string): string {
+  const key = value.trim();
+  if (!NS.test(key)) {
+    throw new ServiceError('invalid_key', 'Key must match ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$');
+  }
+  return key;
+}
+
+export function parseSince(value: string | undefined): string | null {
+  if (!value) return null;
+  const ms = Date.parse(value);
+  if (Number.isNaN(ms)) throw new ServiceError('invalid_since', 'since must be an ISO timestamp');
+  return new Date(ms).toISOString();
+}
+
+export function clampLimit(value: number | undefined, fallback: number, max: number): number {
+  if (value === undefined) return fallback;
+  if (!Number.isInteger(value) || value < 1 || value > max) {
+    throw new ServiceError('invalid_limit', `limit must be an integer from 1 to ${max}`);
+  }
+  return value;
+}
+
+export function likePattern(query: string): string {
+  const escaped = query.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+  return `%${escaped.toLowerCase()}%`;
+}
