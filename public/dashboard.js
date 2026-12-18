@@ -74,6 +74,17 @@
       writeFailed: 'Write failed.',
       adminRequired: 'Admin token required.',
       thisHour: '{sent}/{budget} this hour',
+      err_wake_url_not_configured: 'wake URL not configured',
+      err_timeout: 'timed out',
+      err_webhook_url_blocked: 'blocked unsafe URL',
+      err_ssrf_blocked: 'blocked unsafe URL',
+      err_webhook_url_invalid: 'invalid wake URL',
+      err_webhook_dns_failed: 'wake URL did not resolve',
+      err_redirect_blocked: 'redirect refused',
+      err_http_error: 'HTTP error',
+      err_network_error: 'network error',
+      err_payload_too_large: 'payload too large',
+      err_unknown_bot: 'unknown bot',
     },
     'zh-TW': {
       tagline: '遠端 MCP 交換台',
@@ -145,6 +156,17 @@
       writeFailed: '寫入失敗。',
       adminRequired: '需要管理員權杖。',
       thisHour: '本小時 {sent}/{budget}',
+      err_wake_url_not_configured: '尚未設定喚醒網址',
+      err_timeout: '逾時',
+      err_webhook_url_blocked: '已封鎖不安全的網址',
+      err_ssrf_blocked: '已封鎖不安全的網址',
+      err_webhook_url_invalid: '喚醒網址無效',
+      err_webhook_dns_failed: '無法解析喚醒網址',
+      err_redirect_blocked: '已拒絕重新導向',
+      err_http_error: 'HTTP 錯誤',
+      err_network_error: '網路錯誤',
+      err_payload_too_large: '內容過大',
+      err_unknown_bot: '未知的機器人',
     },
   };
 
@@ -161,6 +183,18 @@
     data: null,
     online: true,
   };
+
+  function knownLabel(key) {
+    var table = I18N[state.lang] || I18N.en;
+    if (table[key]) return table[key];
+    if (I18N.en[key]) return I18N.en[key];
+    return key;
+  }
+
+  function wakeErrorText(code) {
+    var normalized = code === 'ssrf_blocked' ? 'webhook_url_blocked' : code;
+    return knownLabel('err_' + normalized);
+  }
 
   function t(key, vars) {
     var table = I18N[state.lang] || I18N.en;
@@ -463,8 +497,12 @@
       head.appendChild(el('span', 'pill wk-' + status, t(status)));
       card.appendChild(head);
       var detail = t('hop', { n: wake.hopCount });
-      if (wake.detail && typeof wake.detail.error === 'string') detail += ' · ' + wake.detail.error;
-      else if (wake.detail && typeof wake.detail.delivery === 'string') detail += ' · ' + wake.detail.delivery;
+      if (wake.detail && typeof wake.detail.error === 'string') {
+        detail += ' · ' + wakeErrorText(wake.detail.error);
+        if (typeof wake.detail.status === 'number') detail += ' ' + String(wake.detail.status);
+      } else if (wake.detail && typeof wake.detail.delivery === 'string') {
+        detail += ' · ' + knownLabel(wake.detail.delivery);
+      }
       card.appendChild(el('div', 'meta mono', detail));
       root.appendChild(card);
     }

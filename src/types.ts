@@ -77,6 +77,7 @@ export interface BotPublic {
 }
 
 export interface Message {
+  seq: number;
   id: string;
   channel: string;
   authorId: string;
@@ -86,6 +87,11 @@ export interface Message {
   replyTo: string | null;
   hopCount: number;
   createdAt: string;
+}
+
+export interface ReadCursor {
+  seq: number;
+  at: string;
 }
 
 export interface TaskNote {

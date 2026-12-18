@@ -59,8 +59,9 @@ describe('sqlite store', () => {
     });
     expect(store.getMessage('msg_one')?.body).toBe("it's a board");
     expect(store.listChannels()).toEqual(['launch']);
-    store.setReadCursor('grok-bot', 'launch', created);
-    expect(store.getReadCursor('grok-bot', 'launch')).toBe(created);
+    const savedMessage = store.getMessage('msg_one');
+    store.setReadCursor('grok-bot', 'launch', savedMessage?.seq ?? 1, created);
+    expect(store.getReadCursor('grok-bot', 'launch')).toEqual({ seq: savedMessage?.seq, at: created });
     store.close();
   });
 

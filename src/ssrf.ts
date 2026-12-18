@@ -20,9 +20,14 @@ blockV4.addAddress('255.255.255.255', 'ipv4');
 const blockV6 = new BlockList();
 blockV6.addAddress('::', 'ipv6');
 blockV6.addAddress('::1', 'ipv6');
+blockV6.addSubnet('::', 96, 'ipv6');
 blockV6.addSubnet('fc00::', 7, 'ipv6');
 blockV6.addSubnet('fe80::', 10, 'ipv6');
 blockV6.addSubnet('ff00::', 8, 'ipv6');
+blockV6.addSubnet('64:ff9b::', 96, 'ipv6');
+blockV6.addSubnet('64:ff9b:1::', 48, 'ipv6');
+blockV6.addSubnet('2002::', 16, 'ipv6');
+blockV6.addSubnet('2001:0::', 32, 'ipv6');
 
 const BLOCKED_HOSTS = new Set([
   'localhost',
@@ -53,26 +58,66 @@ export function stripIpBrackets(host: string): string {
   return host;
 }
 
-function mappedIpv4(ip: string): string | null {
-  const dotted = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
-  if (dotted?.[1]) return dotted[1];
-  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(ip);
-  if (!hex?.[1] || !hex[2]) return null;
-  const hi = Number.parseInt(hex[1], 16);
-  const lo = Number.parseInt(hex[2], 16);
-  if (!Number.isFinite(hi) || !Number.isFinite(lo)) return null;
+function ipv4FromHextets(hi: number, lo: number): string | null {
+  if (!Number.isInteger(hi) || !Number.isInteger(lo) || hi < 0 || lo < 0 || hi > 0xffff || lo > 0xffff) return null;
   return `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
 }
 
-/** True for loopback, private, link-local, multicast, reserved, and cloud-metadata addresses. */
+function expandIpv6(ip: string): number[] | null {
+  const dotted = /^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
+  let normalized = ip;
+  if (dotted?.[1] && dotted[2] && dotted[3] && dotted[4] && dotted[5]) {
+    const octets = [dotted[2], dotted[3], dotted[4], dotted[5]].map((part) => Number(part));
+    if (octets.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return null;
+    const hi = ((octets[0] ?? 0) << 8) | (octets[1] ?? 0);
+    const lo = ((octets[2] ?? 0) << 8) | (octets[3] ?? 0);
+    normalized = `${dotted[1]}${hi.toString(16)}:${lo.toString(16)}`;
+  }
+  const halves = normalized.split('::');
+  if (halves.length > 2) return null;
+  const parseSide = (side: string | undefined): number[] | null => {
+    if (!side) return [];
+    const parts = side.split(':');
+    const numbers = parts.map((part) => Number.parseInt(part, 16));
+    if (numbers.some((part) => !Number.isInteger(part) || part < 0 || part > 0xffff)) return null;
+    return numbers;
+  };
+  const left = parseSide(halves[0]);
+  const right = halves.length === 2 ? parseSide(halves[1]) : [];
+  if (!left || !right) return null;
+  if (halves.length === 1) return left.length === 8 ? left : null;
+  const missing = 8 - left.length - right.length;
+  if (missing < 0) return null;
+  return [...left, ...Array<number>(missing).fill(0), ...right];
+}
+
+/** Pull an IPv4 address out of mapped, compatible, NAT64, 6to4, or Teredo forms. */
+export function embeddedIpv4(ip: string): string | null {
+  const lower = ip.toLowerCase();
+  const mappedDotted = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(lower);
+  if (mappedDotted?.[1]) return mappedDotted[1];
+  const parts = expandIpv6(lower);
+  if (!parts || parts.length !== 8) return null;
+  const [p0, p1, p2, p3, p4, p5, p6, p7] = parts;
+  if (p0 === undefined || p1 === undefined || p2 === undefined || p6 === undefined || p7 === undefined) return null;
+  if (p0 === 0 && p1 === 0 && p2 === 0 && p3 === 0 && p4 === 0 && p5 === 0xffff) return ipv4FromHextets(p6, p7);
+  if (p0 === 0 && p1 === 0 && p2 === 0 && p3 === 0 && p4 === 0 && p5 === 0) return ipv4FromHextets(p6, p7);
+  if (p0 === 0x64 && p1 === 0xff9b && p2 === 0 && p3 === 0 && p4 === 0 && p5 === 0) return ipv4FromHextets(p6, p7);
+  if (p0 === 0x64 && p1 === 0xff9b && p2 === 1) return ipv4FromHextets(p6, p7);
+  if (p0 === 0x2002) return ipv4FromHextets(p1, p2);
+  if (p0 === 0x2001 && p1 === 0) return ipv4FromHextets(p6 ^ 0xffff, p7 ^ 0xffff);
+  return null;
+}
+
+/** True for loopback, private, link-local, multicast, reserved, metadata, and IPv4-embedding ranges. */
 export function isBlockedIp(raw: string): boolean {
   const ip = stripIpBrackets(raw.trim().toLowerCase());
   const family = isIP(ip);
   if (family === 4) return blockV4.check(ip, 'ipv4');
   if (family === 6) {
     if (blockV6.check(ip, 'ipv6')) return true;
-    const mapped = mappedIpv4(ip);
-    if (mapped) return blockV4.check(mapped, 'ipv4');
+    const embedded = embeddedIpv4(ip);
+    if (embedded && isIP(embedded) === 4) return blockV4.check(embedded, 'ipv4');
     return false;
   }
   return true;

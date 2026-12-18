@@ -8,6 +8,7 @@ import type {
   Bot,
   MemoryEntry,
   Message,
+  ReadCursor,
   Task,
   TaskNote,
   TaskPriority,
@@ -35,6 +36,7 @@ interface BotRow {
 }
 
 interface MessageRow {
+  seq: number;
   id: string;
   channel: string;
   author_id: string;
@@ -160,7 +162,8 @@ CREATE TABLE IF NOT EXISTS bots (
 );
 
 CREATE TABLE IF NOT EXISTS messages (
-  id TEXT PRIMARY KEY,
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  id TEXT NOT NULL UNIQUE,
   channel TEXT NOT NULL,
   author_id TEXT NOT NULL,
   body TEXT NOT NULL,
@@ -176,6 +179,7 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE TABLE IF NOT EXISTS read_cursors (
   bot_id TEXT NOT NULL,
   channel TEXT NOT NULL,
+  last_read_seq INTEGER NOT NULL,
   last_read_at TEXT NOT NULL,
   PRIMARY KEY (bot_id, channel),
   FOREIGN KEY (bot_id) REFERENCES bots(id)
@@ -282,6 +286,7 @@ function mapBot(row: BotRow): Bot {
 
 function mapMessage(row: MessageRow): Message {
   return {
+    seq: Number(row.seq),
     id: row.id,
     channel: row.channel,
     authorId: row.author_id,
@@ -345,14 +350,90 @@ export class Store {
     }
     this.db = new DatabaseSync(path);
     this.db.exec(SCHEMA);
+    this.migrate();
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_channel_seq ON messages(channel, seq)`);
+  }
+
+  /** Upgrade databases created before message seq cursors. Fresh databases are already version 2. */
+  private migrate(): void {
     const version = asObject<{ value: string }>(
       this.db.prepare(`SELECT value FROM schema_meta WHERE key = 'version'`).get(),
     );
-    if (!version) {
-      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '1')`).run();
-    } else if (version.value !== '1') {
+    if (version && version.value !== '1' && version.value !== '2') {
       throw new Error(`Unsupported database schema version ${version.value}`);
     }
+    if (!this.columnNames('messages').includes('seq')) {
+      this.rebuildMessages();
+    }
+    if (!this.columnNames('read_cursors').includes('last_read_seq')) {
+      this.db.exec(`ALTER TABLE read_cursors ADD COLUMN last_read_seq INTEGER NOT NULL DEFAULT 0`);
+      this.db.exec(`
+        UPDATE read_cursors
+        SET last_read_seq = COALESCE((
+          SELECT MAX(messages.seq) FROM messages
+          WHERE messages.channel = read_cursors.channel
+            AND messages.created_at <= read_cursors.last_read_at
+        ), 0)
+      `);
+    }
+    if (!version) {
+      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '2')`).run();
+    } else if (version.value !== '2') {
+      this.db.prepare(`UPDATE schema_meta SET value = '2' WHERE key = 'version'`).run();
+    }
+  }
+
+  private columnNames(table: string): string[] {
+    const rows = this.db.prepare(`PRAGMA table_info(${table})`).all() as unknown as { name: string }[];
+    return rows.map((row) => row.name);
+  }
+
+  private rebuildMessages(): void {
+    this.db.exec('PRAGMA foreign_keys = OFF');
+    this.db.exec('BEGIN');
+    try {
+      this.db.exec(`
+        CREATE TABLE messages_v2 (
+          seq INTEGER PRIMARY KEY AUTOINCREMENT,
+          id TEXT NOT NULL UNIQUE,
+          channel TEXT NOT NULL,
+          author_id TEXT NOT NULL,
+          body TEXT NOT NULL,
+          mentions TEXT NOT NULL,
+          tags TEXT NOT NULL,
+          reply_to TEXT,
+          hop_count INTEGER NOT NULL,
+          created_at TEXT NOT NULL,
+          FOREIGN KEY (author_id) REFERENCES bots(id),
+          FOREIGN KEY (reply_to) REFERENCES messages(id)
+        )
+      `);
+      const rows = this.db
+        .prepare(
+          `SELECT id, channel, author_id, body, mentions, tags, reply_to, hop_count, created_at
+           FROM messages ORDER BY rowid ASC`,
+        )
+        .all() as unknown as Array<Omit<MessageRow, 'seq'>>;
+      const insert = this.db.prepare(
+        `INSERT INTO messages_v2 (id, channel, author_id, body, mentions, tags, reply_to, hop_count, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      for (const row of rows) {
+        insert.run(row.id, row.channel, row.author_id, row.body, row.mentions, row.tags, row.reply_to, row.hop_count, row.created_at);
+      }
+      this.db.exec('DROP TABLE messages');
+      this.db.exec('ALTER TABLE messages_v2 RENAME TO messages');
+      this.db.exec('COMMIT');
+    } catch (error) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        /* keep the original error */
+      }
+      this.db.exec('PRAGMA foreign_keys = ON');
+      throw error;
+    }
+    this.db.exec('PRAGMA foreign_keys = ON');
   }
 
   close(): void {
@@ -486,7 +567,8 @@ export class Store {
 
   listMessages(options: {
     channel: string;
-    after: string | null;
+    afterSeq: number | null;
+    afterTime: string | null;
     excludeAuthor: string | null;
     limit: number;
   }): Message[] {
@@ -494,15 +576,18 @@ export class Store {
       .prepare(
         `SELECT * FROM messages
          WHERE channel = ?
+           AND (? IS NULL OR seq > ?)
            AND (? IS NULL OR created_at > ?)
            AND (? IS NULL OR author_id != ?)
-         ORDER BY created_at ASC
+         ORDER BY seq ASC
          LIMIT ?`,
       )
       .all(
         options.channel,
-        options.after,
-        options.after,
+        options.afterSeq,
+        options.afterSeq,
+        options.afterTime,
+        options.afterTime,
         options.excludeAuthor,
         options.excludeAuthor,
         options.limit,
@@ -512,7 +597,7 @@ export class Store {
 
   listRecentMessages(limit: number): Message[] {
     const rows = this.db
-      .prepare(`SELECT * FROM messages ORDER BY created_at DESC LIMIT ?`)
+      .prepare(`SELECT * FROM messages ORDER BY seq DESC LIMIT ?`)
       .all(limit) as unknown as MessageRow[];
     return rows.reverse().map(mapMessage);
   }
@@ -524,27 +609,23 @@ export class Store {
     return rows.map((row) => row.channel);
   }
 
-  latestMessageTime(channel: string): string | null {
-    const row = asObject<{ created_at: string }>(
-      this.db.prepare(`SELECT created_at FROM messages WHERE channel = ? ORDER BY created_at DESC LIMIT 1`).get(channel),
+  getReadCursor(botId: string, channel: string): ReadCursor | null {
+    const row = asObject<{ last_read_seq: number; last_read_at: string }>(
+      this.db.prepare(`SELECT last_read_seq, last_read_at FROM read_cursors WHERE bot_id = ? AND channel = ?`).get(botId, channel),
     );
-    return row?.created_at ?? null;
+    if (!row) return null;
+    return { seq: Number(row.last_read_seq), at: row.last_read_at };
   }
 
-  getReadCursor(botId: string, channel: string): string | null {
-    const row = asObject<{ last_read_at: string }>(
-      this.db.prepare(`SELECT last_read_at FROM read_cursors WHERE bot_id = ? AND channel = ?`).get(botId, channel),
-    );
-    return row?.last_read_at ?? null;
-  }
-
-  setReadCursor(botId: string, channel: string, at: string): void {
+  setReadCursor(botId: string, channel: string, seq: number, at: string): void {
     this.db
       .prepare(
-        `INSERT INTO read_cursors (bot_id, channel, last_read_at) VALUES (?, ?, ?)
-         ON CONFLICT(bot_id, channel) DO UPDATE SET last_read_at = excluded.last_read_at`,
+        `INSERT INTO read_cursors (bot_id, channel, last_read_seq, last_read_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(bot_id, channel) DO UPDATE SET
+           last_read_seq = excluded.last_read_seq,
+           last_read_at = excluded.last_read_at`,
       )
-      .run(botId, channel, at);
+      .run(botId, channel, seq, at);
   }
 
   insertTask(input: NewTaskInput): Task {
