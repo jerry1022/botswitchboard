@@ -36,6 +36,11 @@ const BLOCKED_HOSTS = new Set([
   'metadata.internal',
 ]);
 
+const loopV4 = new BlockList();
+loopV4.addSubnet('127.0.0.0', 8, 'ipv4');
+
+const LOOPBACK_NAMES = new Set(['localhost', '127.0.0.1', '::1']);
+
 export type LookupAddresses = (hostname: string) => Promise<string[]>;
 
 export class WebhookUrlError extends Error {
@@ -123,6 +128,77 @@ export function isBlockedIp(raw: string): boolean {
   return true;
 }
 
+/** True only for 127.0.0.0/8, ::1, and IPv6 forms that embed a loopback IPv4 address. */
+export function isLoopbackIp(raw: string): boolean {
+  const ip = stripIpBrackets(raw.trim().toLowerCase());
+  const family = isIP(ip);
+  if (family === 4) return loopV4.check(ip, 'ipv4');
+  if (family === 6) {
+    if (ip === '::1') return true;
+    const embedded = embeddedIpv4(ip);
+    if (embedded && isIP(embedded) === 4) return loopV4.check(embedded, 'ipv4');
+    return false;
+  }
+  return false;
+}
+
+export interface LocalAllowEntry {
+  protocol: 'http:' | 'https:';
+  hostname: string;
+  port: string;
+  pathname: string;
+}
+
+/**
+ * A local allow-list entry is an http(s) URL whose host is only localhost,
+ * 127.0.0.1, or ::1, with an explicit port and no userinfo, query, or hash.
+ * Metadata, private, and link-local hosts are rejected here.
+ */
+export function parseLocalAllowEntry(raw: string): LocalAllowEntry | null {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > 2048) return null;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.username || url.password || url.search || url.hash) return null;
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  const hostname = stripIpBrackets(url.hostname).toLowerCase();
+  if (!LOOPBACK_NAMES.has(hostname) || !url.port) return null;
+  return {
+    protocol: url.protocol,
+    hostname,
+    port: url.port,
+    pathname: url.pathname || '/',
+  };
+}
+
+function pathMatches(entryPath: string, targetPath: string): boolean {
+  const entry = entryPath || '/';
+  const target = targetPath || '/';
+  if (target === entry) return true;
+  const prefix = entry.endsWith('/') ? entry : `${entry}/`;
+  return target.startsWith(prefix);
+}
+
+/** True when the target URL is covered by a parsed loopback allow-list entry. */
+export function matchesLocalAllowlist(target: URL, allowlist: readonly string[]): boolean {
+  const hostname = stripIpBrackets(target.hostname).toLowerCase();
+  if (!LOOPBACK_NAMES.has(hostname) || !target.port) return false;
+  const path = target.pathname || '/';
+  for (const raw of allowlist) {
+    const entry = parseLocalAllowEntry(raw);
+    if (!entry) continue;
+    if (entry.protocol !== target.protocol) continue;
+    if (entry.hostname !== hostname) continue;
+    if (entry.port !== target.port) continue;
+    if (!pathMatches(entry.pathname, path)) continue;
+    return true;
+  }
+  return false;
+}
+
 export function isBlockedHostname(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, '');
   if (!host) return true;
@@ -154,12 +230,19 @@ async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
 /**
  * Validate an outbound webhook URL.
  * Private, loopback, link-local, and metadata targets are rejected unless
- * `allowPrivate` is set (local dev and tests only).
+ * `allowPrivate` is set (local dev and tests only) or the URL matches
+ * `localAllowlist`. Allow-list matches still require every resolved address
+ * to be loopback, so metadata and other private ranges stay blocked.
  * DNS answers are pinned by the caller so a later rebinding lookup is not used.
  */
 export async function resolveWebhook(
   raw: string,
-  options: { allowPrivate: boolean; lookupImpl?: LookupAddresses; dnsTimeoutMs?: number },
+  options: {
+    allowPrivate: boolean;
+    localAllowlist?: readonly string[];
+    lookupImpl?: LookupAddresses;
+    dnsTimeoutMs?: number;
+  },
 ): Promise<ResolvedWebhook> {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > 2048) {
     throw new WebhookUrlError('webhook_url_invalid');
@@ -179,8 +262,9 @@ export async function resolveWebhook(
   const host = stripIpBrackets(url.hostname);
   if (!host) throw new WebhookUrlError('webhook_url_invalid');
 
+  const listed = !options.allowPrivate && matchesLocalAllowlist(url, options.localAllowlist ?? []);
   const family = isIP(host);
-  if (!options.allowPrivate && isBlockedHostname(host)) {
+  if (!options.allowPrivate && !listed && isBlockedHostname(host)) {
     throw new WebhookUrlError('webhook_url_blocked');
   }
 
@@ -197,7 +281,11 @@ export async function resolveWebhook(
   }
 
   if (addresses.length === 0) throw new WebhookUrlError('webhook_dns_failed');
-  if (!options.allowPrivate) {
+  if (listed) {
+    for (const address of addresses) {
+      if (!isLoopbackIp(address)) throw new WebhookUrlError('webhook_url_blocked');
+    }
+  } else if (!options.allowPrivate) {
     for (const address of addresses) {
       if (isBlockedIp(address)) throw new WebhookUrlError('webhook_url_blocked');
     }

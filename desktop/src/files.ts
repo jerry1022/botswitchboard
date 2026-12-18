@@ -1,4 +1,4 @@
-import { chmodSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 function assertRealDirectory(dir: string): void {
@@ -39,8 +39,39 @@ export function protectDataDirectory(dir: string): void {
   }
 }
 
+function isErrno(error: unknown, code: string): boolean {
+  return Boolean(error && typeof error === 'object' && 'code' in error && (error as { code?: string }).code === code);
+}
+
+function writePrivateFile(file: string, contents: string): void {
+  try {
+    const info = lstatSync(file);
+    if (info.isSymbolicLink() || !info.isFile()) {
+      throw new Error('Refusing to write through a symlink');
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message === 'Refusing to write through a symlink') throw error;
+    if (!isErrno(error, 'ENOENT')) throw error;
+  }
+  const flags = constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW;
+  let fd: number;
+  try {
+    fd = openSync(file, flags, 0o600);
+  } catch (error) {
+    if (isErrno(error, 'ELOOP') || isErrno(error, 'EEXIST')) {
+      throw new Error('Refusing to write through a symlink');
+    }
+    throw error;
+  }
+  try {
+    writeSync(fd, contents);
+  } finally {
+    closeSync(fd);
+  }
+  ensurePrivateFile(file);
+}
+
 export function writePrivateJson(file: string, value: unknown): void {
   ensurePrivateDirectory(dirname(file));
-  writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600, flag: 'w' });
-  ensurePrivateFile(file);
+  writePrivateFile(file, `${JSON.stringify(value, null, 2)}\n`);
 }

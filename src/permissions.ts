@@ -1,5 +1,5 @@
-import { chmodSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { chmodSync, closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, writeSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 
 function assertRealDirectory(dir: string): void {
   const info = lstatSync(dir);
@@ -45,8 +45,64 @@ export function protectDataDirectory(dir: string): void {
   }
 }
 
+function isErrno(error: unknown, code: string): boolean {
+  return Boolean(error && typeof error === 'object' && 'code' in error && (error as { code?: string }).code === code);
+}
+
+/**
+ * Write a regular file at mode 0600. Refuses to follow a pre-existing symlink
+ * (lstat plus O_NOFOLLOW) and refuses to replace a directory.
+ */
+export function writePrivateFile(file: string, contents: string): void {
+  try {
+    const info = lstatSync(file);
+    if (info.isSymbolicLink() || !info.isFile()) {
+      throw new Error('Refusing to write through a symlink');
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message === 'Refusing to write through a symlink') throw error;
+    if (!isErrno(error, 'ENOENT')) throw error;
+  }
+  const flags = constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW;
+  let fd: number;
+  try {
+    fd = openSync(file, flags, 0o600);
+  } catch (error) {
+    if (isErrno(error, 'ELOOP') || isErrno(error, 'EEXIST')) {
+      throw new Error('Refusing to write through a symlink');
+    }
+    throw error;
+  }
+  try {
+    writeSync(fd, contents);
+  } finally {
+    closeSync(fd);
+  }
+  ensurePrivateFile(file);
+}
+
 export function writePrivateJson(file: string, value: unknown): void {
   ensurePrivateDirectory(dirname(file));
-  writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600, flag: 'w' });
-  ensurePrivateFile(file);
+  writePrivateFile(file, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+/**
+ * Desktop permission scope.
+ * Recursively tighten only the application data directory (dirname of the
+ * config). A database in that same directory is covered by the recursion.
+ * A database outside it gets mode 0600 on the database file and its `-wal`
+ * and `-shm` sidecars only. The external parent is not created, chmodded, or walked.
+ */
+export function protectDesktopScope(configPath: string | null, databasePath: string | null): void {
+  if (configPath) {
+    const configDir = dirname(resolve(configPath));
+    ensurePrivateDirectory(configDir);
+    ensurePrivateFile(resolve(configPath));
+    protectDataDirectory(configDir);
+  }
+  if (!databasePath || databasePath === ':memory:') return;
+  const resolvedDb = resolve(databasePath);
+  ensurePrivateFile(resolvedDb);
+  ensurePrivateFile(`${resolvedDb}-wal`);
+  ensurePrivateFile(`${resolvedDb}-shm`);
 }

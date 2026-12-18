@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isBlockedIp, resolveWebhook, WebhookUrlError } from '../src/ssrf.js';
+import { isBlockedIp, isLoopbackIp, parseLocalAllowEntry, resolveWebhook, WebhookUrlError } from '../src/ssrf.js';
 
 describe('webhook URL guard', () => {
   it('classifies private, loopback, link-local, and public addresses', () => {
@@ -49,6 +49,53 @@ describe('webhook URL guard', () => {
     });
     expect(resolved.addresses).toEqual(['1.1.1.1']);
     expect(resolved.url.hostname).toBe('hooks.example.com');
+  });
+
+  it('allows an explicit loopback URL from the local allow-list and still blocks everything else', async () => {
+    const hermes = 'http://127.0.0.1:8644/webhooks/botswitchboard';
+    const openclaw = 'http://127.0.0.1:18789/hooks/agent';
+    const allow = [hermes, openclaw, 'http://[::1]:8644/webhooks/botswitchboard'];
+    const resolved = await resolveWebhook(hermes, { allowPrivate: false, localAllowlist: allow });
+    expect(resolved.addresses).toEqual(['127.0.0.1']);
+    const v6 = await resolveWebhook('http://[::1]:8644/webhooks/botswitchboard', { allowPrivate: false, localAllowlist: allow });
+    expect(v6.addresses).toEqual(['::1']);
+    const child = await resolveWebhook('http://127.0.0.1:18789/hooks/agent/run', { allowPrivate: false, localAllowlist: allow });
+    expect(child.url.pathname).toBe('/hooks/agent/run');
+
+    await expect(resolveWebhook('http://127.0.0.1:8644/webhooks/other', { allowPrivate: false, localAllowlist: allow })).rejects.toMatchObject({
+      code: 'webhook_url_blocked',
+    });
+    await expect(resolveWebhook('http://127.0.0.1/hook', { allowPrivate: false, localAllowlist: allow })).rejects.toMatchObject({
+      code: 'webhook_url_blocked',
+    });
+    await expect(resolveWebhook('http://169.254.169.254/latest/meta-data/', { allowPrivate: false, localAllowlist: ['http://169.254.169.254:80/latest'] })).rejects.toMatchObject({
+      code: 'webhook_url_blocked',
+    });
+    await expect(resolveWebhook('http://10.0.0.8:8644/hook', { allowPrivate: false, localAllowlist: ['http://10.0.0.8:8644/hook'] })).rejects.toMatchObject({
+      code: 'webhook_url_blocked',
+    });
+    await expect(
+      resolveWebhook('http://localhost:8644/webhooks/botswitchboard', {
+        allowPrivate: false,
+        localAllowlist: ['http://localhost:8644/webhooks/botswitchboard'],
+        lookupImpl: async () => ['127.0.0.1'],
+      }),
+    ).resolves.toMatchObject({ addresses: ['127.0.0.1'] });
+    await expect(
+      resolveWebhook('http://localhost:8644/webhooks/botswitchboard', {
+        allowPrivate: false,
+        localAllowlist: ['http://localhost:8644/webhooks/botswitchboard'],
+        lookupImpl: async () => ['127.0.0.1', '169.254.169.254'],
+      }),
+    ).rejects.toMatchObject({ code: 'webhook_url_blocked' });
+
+    expect(parseLocalAllowEntry('http://169.254.169.254:80/latest')).toBeNull();
+    expect(parseLocalAllowEntry('http://127.0.0.1/webhooks/botswitchboard')).toBeNull();
+    expect(parseLocalAllowEntry('http://user:pass@127.0.0.1:8644/webhooks/botswitchboard')).toBeNull();
+    expect(isLoopbackIp('127.0.0.1')).toBe(true);
+    expect(isLoopbackIp('::1')).toBe(true);
+    expect(isLoopbackIp('169.254.169.254')).toBe(false);
+    expect(isLoopbackIp('10.0.0.8')).toBe(false);
   });
 
   it('allows loopback only when the operator opts in, and still rejects credentials and other schemes', async () => {

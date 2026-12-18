@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { buildInitialConfig, defaultConfigPath, loadConfig, syncBots, writeConfig, type BotFile } from './config.js';
 import { createSecret, createToken, redactSecrets } from './crypto.js';
-import { ensurePrivateDirectory, ensurePrivateFile, protectDataDirectory } from './permissions.js';
+import { ensurePrivateDirectory, protectDesktopScope } from './permissions.js';
 import {
   isDesktopManaged,
   isLoopbackForced,
@@ -16,7 +16,7 @@ import { seedDemo, DEMO_ADMIN_TOKEN, DEMO_TOKENS } from './seed.js';
 import { createApp, listen } from './server.js';
 import { Switchboard } from './service.js';
 import { Store } from './store.js';
-import { DEFAULT_CIRCUIT, type Vendor, type WakeMode } from './types.js';
+import { DEFAULT_CIRCUIT, VENDORS, type Vendor, type WakeMode } from './types.js';
 import { VERSION } from './version.js';
 
 if (isLoopbackForced()) process.umask(0o077);
@@ -62,25 +62,14 @@ Usage:
   botswitchboard demo [--port 3737] [--host 127.0.0.1]
   botswitchboard add-bot --id <id> --name <name> --vendor <vendor> [--wake-mode poll]
 
-Vendors: grok, anthropic, openai, meta, custom
+Vendors: ${VENDORS.join(', ')}
 Wake modes: webhook, poll, email_webhook
 `);
 }
 
 function protectDesktopFiles(configPath: string | null, databasePath: string | null): void {
   if (!isDesktopManaged()) return;
-  if (configPath) {
-    ensurePrivateDirectory(dirname(configPath));
-    ensurePrivateFile(configPath);
-    protectDataDirectory(dirname(configPath));
-  }
-  if (databasePath && databasePath !== ':memory:') {
-    ensurePrivateDirectory(dirname(databasePath));
-    ensurePrivateFile(databasePath);
-    ensurePrivateFile(`${databasePath}-wal`);
-    ensurePrivateFile(`${databasePath}-shm`);
-    protectDataDirectory(dirname(databasePath));
-  }
+  protectDesktopScope(configPath, databasePath);
 }
 
 function printIssued(file: ReturnType<typeof buildInitialConfig>, configPath: string): void {
@@ -134,6 +123,7 @@ async function start(flags: Map<string, string | true>): Promise<void> {
     store,
     circuit: loaded.circuit,
     allowPrivateWebhooks: loaded.allowPrivateWebhooks,
+    localWebhookAllowlist: loaded.localWebhookAllowlist,
     publicUrl: resolvePublicUrl(loaded.publicUrl, port),
   });
   await serve(board, store, {
@@ -195,8 +185,8 @@ async function addBot(flags: Map<string, string | true>): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  if (!['grok', 'anthropic', 'openai', 'meta', 'custom'].includes(vendor)) {
-    console.error('vendor must be grok, anthropic, openai, meta, or custom');
+  if (!(VENDORS as readonly string[]).includes(vendor)) {
+    console.error(`vendor must be ${VENDORS.join(', ')}`);
     process.exitCode = 1;
     return;
   }
@@ -260,6 +250,7 @@ async function serve(
     port: options.port,
     adminToken: options.adminToken,
     demo: options.demo,
+    configPath: options.configPath,
   });
   let port = options.port;
   try {

@@ -1,19 +1,18 @@
 import { z } from 'zod';
-import type {
-  BotPublic,
-  MemoryEntry,
-  Message,
-  Task,
-  TaskPriority,
-  TaskStatus,
-  Vendor,
-  WakeEvent,
-  WakeMode,
-  WakeReason,
-  WakeStatus,
+import {
+  VENDORS,
+  type BotPublic,
+  type MemoryEntry,
+  type Message,
+  type Task,
+  type TaskPriority,
+  type TaskStatus,
+  type Vendor,
+  type WakeEvent,
+  type WakeMode,
+  type WakeReason,
+  type WakeStatus,
 } from './types.js';
-
-const VENDORS = ['grok', 'anthropic', 'openai', 'meta', 'custom'] as const;
 const WAKE_MODES = ['webhook', 'poll', 'email_webhook'] as const;
 const TASK_STATUSES = ['open', 'in_progress', 'review', 'done', 'blocked'] as const;
 const PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;

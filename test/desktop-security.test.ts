@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { redactSecrets } from '../src/crypto.js';
-import { ensurePrivateDirectory, ensurePrivateFile, protectDataDirectory, writePrivateJson } from '../src/permissions.js';
+import { ensurePrivateDirectory, ensurePrivateFile, protectDataDirectory, protectDesktopScope, writePrivateJson } from '../src/permissions.js';
 import { resolveListenHost, resolvePublicUrl } from '../src/runtime-policy.js';
 import { CONTENT_SECURITY_POLICY, createApp, listen, type AppHandle } from '../src/server.js';
 import { DEMO_TOKENS } from '../src/seed.js';
@@ -135,6 +135,59 @@ describe('private data directories', () => {
 
   it('leaves a missing file alone', () => {
     expect(() => ensurePrivateFile(join(tempDir(), 'missing'))).not.toThrow();
+  });
+
+  it('does not follow a symlink when writing private JSON', () => {
+    const root = tempDir();
+    const target = join(root, 'target.txt');
+    writeFileSync(target, 'original\n', { mode: 0o644 });
+    const link = join(root, 'settings.json');
+    symlinkSync(target, link);
+    expect(() => writePrivateJson(link, { language: 'zh-TW' })).toThrow(/symlink/);
+    expect(readFileSync(target, 'utf8')).toBe('original\n');
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(lstatSync(target).mode & 0o777).toBe(0o644);
+  });
+
+  it('leaves an external database directory, its siblings, and its subdirectories untouched', () => {
+    const root = tempDir();
+    const app = join(root, 'Application Support', 'BotSwitchboard');
+    const external = join(root, 'external-db');
+    mkdirSync(app, { recursive: true });
+    mkdirSync(join(external, 'nested'), { recursive: true });
+    chmodSync(external, 0o755);
+    chmodSync(join(external, 'nested'), 0o755);
+    const configPath = join(app, 'botswitchboard.config.json');
+    writeFileSync(configPath, '{}\n', { mode: 0o644 });
+    writeFileSync(join(app, 'loose.txt'), 'tighten me\n', { mode: 0o644 });
+    const databasePath = join(external, 'board.db');
+    writeFileSync(databasePath, 'db', { mode: 0o644 });
+    writeFileSync(`${databasePath}-wal`, 'wal', { mode: 0o644 });
+    writeFileSync(`${databasePath}-shm`, 'shm', { mode: 0o644 });
+    const neighbor = join(external, 'neighbor.txt');
+    writeFileSync(neighbor, 'leave me\n', { mode: 0o644 });
+    const leaf = join(external, 'nested', 'leaf.txt');
+    writeFileSync(leaf, 'leave me too\n', { mode: 0o644 });
+    const outside = join(root, 'outside.txt');
+    writeFileSync(outside, 'outside\n', { mode: 0o644 });
+    symlinkSync(neighbor, join(external, 'linked'));
+
+    protectDesktopScope(configPath, databasePath);
+
+    expect(lstatSync(app).mode & 0o777).toBe(0o700);
+    expect(lstatSync(configPath).mode & 0o777).toBe(0o600);
+    expect(lstatSync(join(app, 'loose.txt')).mode & 0o777).toBe(0o600);
+    expect(lstatSync(databasePath).mode & 0o777).toBe(0o600);
+    expect(lstatSync(`${databasePath}-wal`).mode & 0o777).toBe(0o600);
+    expect(lstatSync(`${databasePath}-shm`).mode & 0o777).toBe(0o600);
+    expect(lstatSync(external).mode & 0o777).toBe(0o755);
+    expect(lstatSync(join(external, 'nested')).mode & 0o777).toBe(0o755);
+    expect(lstatSync(neighbor).mode & 0o777).toBe(0o644);
+    expect(lstatSync(leaf).mode & 0o777).toBe(0o644);
+    expect(lstatSync(outside).mode & 0o777).toBe(0o644);
+    expect(lstatSync(join(external, 'linked')).isSymbolicLink()).toBe(true);
+    expect(readFileSync(neighbor, 'utf8')).toBe('leave me\n');
+    expect(readFileSync(leaf, 'utf8')).toBe('leave me too\n');
   });
 });
 

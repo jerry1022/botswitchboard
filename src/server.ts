@@ -8,14 +8,17 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { adminFromRequest, bearerFromRequest } from './auth.js';
+import { appendBotConfig } from './config.js';
 import { safeEqual } from './crypto.js';
 import { ServiceError } from './errors.js';
 import { createMcpServer } from './mcp.js';
 import { deriveOffice, parseOfficeSignalLimit } from './office.js';
+import { connectPresets } from './presets.js';
 import type { Switchboard } from './service.js';
 import type { Store } from './store.js';
 import { resolveListenHost } from './runtime-policy.js';
 import { LIMITS } from './types.js';
+import { normalizeBotId } from './validate.js';
 import { VERSION } from './version.js';
 
 export const CONTENT_SECURITY_POLICY =
@@ -29,6 +32,7 @@ export interface RuntimeConfig {
   port: number;
   adminToken: string | null;
   demo: boolean;
+  configPath?: string | null;
 }
 
 interface SessionRecord {
@@ -162,6 +166,54 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     const raw = typeof req.query.limit === 'string' ? Number(req.query.limit) : 30;
     const limit = Number.isInteger(raw) && raw > 0 && raw <= 100 ? raw : 30;
     res.json({ wakes: store.listWakes(limit) });
+  });
+
+  app.get('/api/presets', (req, res) => {
+    const rawId = typeof req.query.botId === 'string' ? req.query.botId : '';
+    let botId: string;
+    try {
+      botId = normalizeBotId(rawId);
+    } catch {
+      res.status(400).json({ error: 'invalid_input' });
+      return;
+    }
+    const bot = store.getBot(botId);
+    if (!bot) {
+      res.status(404).json({ error: 'not_found' });
+      return;
+    }
+    res.setHeader('cache-control', 'no-store');
+    res.json({
+      botId: bot.id,
+      name: bot.name,
+      vendor: bot.vendor,
+      wakeMode: bot.wakeMode,
+      presets: connectPresets({ publicUrl: switchboard.publicUrl, botId: bot.id, token: null, wakeSecret: null }),
+    });
+  });
+
+  app.post('/api/admin/bots', async (req, res, next) => {
+    try {
+      if (!requireAdmin(req, res)) return;
+      const created = await switchboard.registerBot(req.body, (file) => {
+        if (!runtime.configPath) return;
+        appendBotConfig(runtime.configPath, file);
+      });
+      res.setHeader('cache-control', 'no-store');
+      res.status(201).json({
+        bot: {
+          id: created.id,
+          name: created.name,
+          vendor: created.vendor,
+          wakeMode: created.wakeMode,
+        },
+        token: created.token,
+        wakeSecret: created.wakeSecret,
+        presets: created.presets,
+      });
+    } catch (error) {
+      next(error);
+    }
   });
 
   app.get('/api/office', (req, res) => {

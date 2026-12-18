@@ -1,5 +1,7 @@
+import type { BotFile } from './config.js';
 import { createId } from './crypto.js';
 import { ServiceError } from './errors.js';
+import { createRegisteredBot, type RegisteredBot } from './register-bot.js';
 import { createQueue } from './lock.js';
 import type { postPinned } from './http-post.js';
 import type { resolveWebhook } from './ssrf.js';
@@ -118,11 +120,16 @@ export class Switchboard {
     return this.options.circuit.maxHops;
   }
 
+  get publicUrl(): string {
+    return this.options.publicUrl;
+  }
+
   constructor(
     private readonly options: {
       store: Store;
       circuit: CircuitConfig;
       allowPrivateWebhooks: boolean;
+      localWebhookAllowlist?: readonly string[];
       publicUrl: string;
       demo?: boolean;
       clock?: Clock;
@@ -135,6 +142,7 @@ export class Switchboard {
       store: options.store,
       circuit: options.circuit,
       allowPrivateWebhooks: options.allowPrivateWebhooks,
+      localWebhookAllowlist: options.localWebhookAllowlist ?? [],
       publicUrl: options.publicUrl,
       ...(options.clock ? { clock: options.clock } : {}),
       ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
@@ -288,6 +296,21 @@ export class Switchboard {
       const namespace = input.namespace ? normalizeNamespace(input.namespace) : null;
       return this.options.store.searchMemory(query, namespace, clampLimit(input.limit, 20, 50));
     });
+  }
+
+  registerBot(raw: unknown, persist?: (file: BotFile) => void): Promise<RegisteredBot> {
+    return createRegisteredBot(
+      {
+        store: this.options.store,
+        allowPrivateWebhooks: this.options.allowPrivateWebhooks,
+        localWebhookAllowlist: this.options.localWebhookAllowlist ?? [],
+        publicUrl: this.options.publicUrl,
+        runLocked: (fn) => this.enqueue(async () => fn()),
+        ...(this.options.resolve ? { resolve: this.options.resolve } : {}),
+        ...(persist ? { persist } : {}),
+      },
+      raw,
+    );
   }
 
   roster(actorId: string | null, includeDisabled = false): BotPublic[] {
