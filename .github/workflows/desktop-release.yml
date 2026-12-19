@@ -159,7 +159,7 @@ jobs:
         working-directory: desktop
         env:
           ELECTRON_ENABLE_LOGGING: "1"
-        run: xvfb-run --auto-servernum --server-args="-screen 0 1024x768x24" npx electron scripts/sqlite-check.mjs
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1024x768x24" npx electron --no-sandbox scripts/sqlite-check.mjs
       - name: Stage the production server
         run: node desktop/scripts/stage-server.mjs
       - name: Package AppImage and deb

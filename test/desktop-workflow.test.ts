@@ -47,6 +47,7 @@ describe('desktop release workflow', () => {
     expect(workflow).toContain('SHA256SUMS.txt');
     expect(workflow).toContain('xvfb-run');
     expect(workflow).toContain('sqlite-check.mjs');
+    expect(workflow).toContain('--no-sandbox');
     expect(workflow).toContain('--win nsis --x64');
     expect(workflow).toContain('--linux AppImage deb --x64');
     expect(workflow).toContain('BotSwitchboard-*.exe');
