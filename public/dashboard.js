@@ -163,6 +163,16 @@
       duplicateBot: 'That bot id already exists.',
       invalidInput: 'Check the id, name, platform, and wake fields.',
       createdBot: 'Bot created.',
+      presetGroup_local: 'Local Coding Agents',
+      presetGroup_desktop: 'Desktop & IDE Clients',
+      presetGroup_cloud: 'Cloud Assistants & Chat Bots',
+      preset_label_claude_code: 'Claude Code',
+      preset_label_codex: 'Codex',
+      preset_label_cursor: 'Cursor',
+      preset_label_grok: 'Grok Bot',
+      preset_label_orca: 'Orca Bots',
+      preset_label_openclaw: 'OpenClaw',
+      preset_label_hermes: 'Hermes Agent',
       presetNote_claude_code: 'Claude Code: HTTP MCP server plus a bearer header.',
       presetNote_codex: 'Codex: config.toml MCP entry.',
       presetNote_cursor: 'Cursor: .cursor/mcp.json.',
@@ -176,6 +186,32 @@
       presetNote_remote_mcp: 'Any cloud assistant that supports custom Remote MCP over HTTPS with a Bearer token. Paste the HTTPS /mcp URL. Use cloudflared or Tailscale Funnel. Admin routes stay loopback-only.',
       preset_label_webhook_bot: 'Universal Webhook Bot',
       presetNote_webhook_bot: 'Any bot or workflow that can POST JSON to the inbound webhook with a Bearer token or HMAC-SHA256. Outbound wakes stay signed and SSRF-checked.',
+      preset_label_vscode: 'VS Code (GitHub Copilot)',
+      presetNote_vscode: 'VS Code Copilot: ~/.copilot/mcp-config.json or workspace .mcp.json with type http. Legacy .vscode/mcp.json (servers) is deprecated. Wake stays poll.',
+      preset_label_windsurf: 'Windsurf (Cascade)',
+      presetNote_windsurf: 'Windsurf Cascade: open MCP config file (~/.config/devin/mcp_config.json or %AppData%/devin/mcp_config.json). Remote entries use serverUrl plus Authorization. Wake stays poll.',
+      preset_label_cline: 'Cline',
+      presetNote_cline: 'Cline: cline_mcp_settings.json with type streamableHttp, url, and Authorization. Omitting type falls back to SSE. Wake stays poll.',
+      preset_label_roo_code: 'Roo Code',
+      presetNote_roo_code: 'Roo Code: global mcp_settings.json or .roo/mcp.json with hyphenated type streamable-http. Wake stays poll.',
+      preset_label_opencode: 'OpenCode',
+      presetNote_opencode: 'OpenCode V2: opencode.json under mcp.servers, type remote, oauth false, and a Bearer header. Wake stays poll.',
+      preset_label_goose: 'Goose (Block)',
+      presetNote_goose: 'Goose: config.yaml extensions entry with type streamable_http and uri. Wake stays poll.',
+      preset_label_zed: 'Zed',
+      presetNote_zed: 'Zed: settings.json context_servers with url and Authorization. Wake stays poll.',
+      preset_label_kiro: 'Kiro',
+      presetNote_kiro: 'Kiro: ~/.kiro/settings/mcp.json or .kiro/settings/mcp.json with url and headers. No type field. Wake stays poll.',
+      preset_label_continue: 'Continue.dev',
+      presetNote_continue: 'Continue.dev: ~/.continue/config.yaml mcpServers list, type streamable-http, Authorization under requestOptions.headers. Agent mode only. Wake stays poll.',
+      preset_label_junie: 'Junie (JetBrains)',
+      presetNote_junie: 'Junie: .junie/mcp/mcp.json or ~/.junie/mcp/mcp.json with url and headers. Omit type. This is not a JetBrains AI Assistant preset. Wake stays poll.',
+      preset_label_claude_desktop: 'Claude Desktop',
+      presetNote_claude_desktop: 'Claude Desktop local HTTP uses the mcp-remote bridge (Node.js). Cloud Connectors need a public HTTPS URL on port 443. Wake stays poll.',
+      preset_label_n8n: 'n8n (MCP Client Tool + No-Code Relay)',
+      presetNote_n8n: 'n8n MCP Client Tool: HTTP Streamable, /mcp endpoint, Bearer Auth with the raw token. Webhook + HTTP Request can relay chat bots. Not a native n8n integration.',
+      preset_label_chat_relay: 'Chat Bots Relay (Telegram / Slack / Discord / LINE)',
+      presetNote_chat_relay: 'Telegram, Slack, Discord, and LINE need a lightweight relay. Each platform has its own signature and handshake. Map JSON to type, body, and channel. Not native zero-relay support.',
       pausedInbound: 'Inbound webhook rejected because wakes are paused.',
       viewBrain: 'Shared Brain',
       brainTitle: 'Shared Brain',
@@ -389,6 +425,16 @@
       duplicateBot: '這個 Bot id 已經存在。',
       invalidInput: '請檢查 id、名稱、平台與喚醒欄位。',
       createdBot: '已建立機器人。',
+      presetGroup_local: '本機寫程式代理人',
+      presetGroup_desktop: '桌面與 IDE 客戶端',
+      presetGroup_cloud: '雲端助理與聊天機器人',
+      preset_label_claude_code: 'Claude Code',
+      preset_label_codex: 'Codex',
+      preset_label_cursor: 'Cursor',
+      preset_label_grok: 'Grok Bot',
+      preset_label_orca: 'Orca Bots',
+      preset_label_openclaw: 'OpenClaw',
+      preset_label_hermes: 'Hermes Agent',
       presetNote_claude_code: 'Claude Code：HTTP MCP 伺服器，加上 Bearer 標頭。',
       presetNote_codex: 'Codex：config.toml 的 MCP 項目。',
       presetNote_cursor: 'Cursor：.cursor/mcp.json。',
@@ -402,6 +448,32 @@
       presetNote_remote_mcp: '任何支援自訂 Remote MCP（HTTPS + Bearer 權杖）的雲端助理。貼上 HTTPS /mcp 網址。可用 cloudflared 或 Tailscale Funnel。管理路由僅限本機 loopback。',
       preset_label_webhook_bot: '通用 Webhook 機器人',
       presetNote_webhook_bot: '任何能以 Bearer 權杖或 HMAC-SHA256 對傳入 webhook POST JSON 的機器人或工作流。對外喚醒仍會簽章並做 SSRF 檢查。',
+      preset_label_vscode: 'VS Code（GitHub Copilot）',
+      presetNote_vscode: 'VS Code Copilot：~/.copilot/mcp-config.json 或工作區 .mcp.json，type 為 http。舊版 .vscode/mcp.json（servers）已棄用。喚醒維持輪詢。',
+      preset_label_windsurf: 'Windsurf（Cascade）',
+      presetNote_windsurf: 'Windsurf Cascade：用 Open MCP config file 開啟的檔案（~/.config/devin/mcp_config.json 或 %AppData%/devin/mcp_config.json）。遠端項目使用 serverUrl 與 Authorization。喚醒維持輪詢。',
+      preset_label_cline: 'Cline',
+      presetNote_cline: 'Cline：cline_mcp_settings.json，type 必須是 streamableHttp，並加上 url 與 Authorization。省略 type 會退回 SSE。喚醒維持輪詢。',
+      preset_label_roo_code: 'Roo Code',
+      presetNote_roo_code: 'Roo Code：全域 mcp_settings.json 或 .roo/mcp.json，type 必須是帶連字號的 streamable-http。喚醒維持輪詢。',
+      preset_label_opencode: 'OpenCode',
+      presetNote_opencode: 'OpenCode V2：opencode.json 寫在 mcp.servers，type 為 remote，oauth 設 false，並加上 Bearer 標頭。喚醒維持輪詢。',
+      preset_label_goose: 'Goose（Block）',
+      presetNote_goose: 'Goose：config.yaml 的 extensions，type 為 streamable_http，網址欄位是 uri。喚醒維持輪詢。',
+      preset_label_zed: 'Zed',
+      presetNote_zed: 'Zed：settings.json 的 context_servers，填 url 與 Authorization。喚醒維持輪詢。',
+      preset_label_kiro: 'Kiro',
+      presetNote_kiro: 'Kiro：~/.kiro/settings/mcp.json 或 .kiro/settings/mcp.json，使用 url 與 headers，不要加 type。喚醒維持輪詢。',
+      preset_label_continue: 'Continue.dev',
+      presetNote_continue: 'Continue.dev：~/.continue/config.yaml 的 mcpServers 清單，type 為 streamable-http，Authorization 放在 requestOptions.headers。僅 Agent 模式可用。喚醒維持輪詢。',
+      preset_label_junie: 'Junie（JetBrains）',
+      presetNote_junie: 'Junie：.junie/mcp/mcp.json 或 ~/.junie/mcp/mcp.json，使用 url 與 headers，省略 type。這不是 JetBrains AI Assistant 預設。喚醒維持輪詢。',
+      preset_label_claude_desktop: 'Claude Desktop',
+      presetNote_claude_desktop: 'Claude Desktop 本機 HTTP 走 mcp-remote 橋接（需要 Node.js）。雲端 Connectors 需要連接埠 443 的公開 HTTPS 網址。喚醒維持輪詢。',
+      preset_label_n8n: 'n8n（MCP Client Tool 與無程式碼轉送）',
+      presetNote_n8n: 'n8n MCP Client Tool：HTTP Streamable、/mcp 端點、Bearer Auth 只貼原始權杖。Webhook 加 HTTP Request 可轉送聊天機器人。這不是 n8n 原生整合。',
+      preset_label_chat_relay: '聊天機器人轉送（Telegram／Slack／Discord／LINE）',
+      presetNote_chat_relay: 'Telegram、Slack、Discord、LINE 需要輕量轉送。各平台有自己的簽章與握手。JSON 對應 type、body、channel。這不是免轉送的原生支援。',
       pausedInbound: '喚醒已暫停，傳入 webhook 已拒絕。',
       viewBrain: '共用大腦',
       brainTitle: '共用大腦',
@@ -483,6 +555,50 @@
     gemini: 'presetNote_gemini',
     'remote-mcp': 'presetNote_remote_mcp',
     'webhook-bot': 'presetNote_webhook_bot',
+    vscode: 'presetNote_vscode',
+    windsurf: 'presetNote_windsurf',
+    cline: 'presetNote_cline',
+    'roo-code': 'presetNote_roo_code',
+    opencode: 'presetNote_opencode',
+    goose: 'presetNote_goose',
+    zed: 'presetNote_zed',
+    kiro: 'presetNote_kiro',
+    continue: 'presetNote_continue',
+    junie: 'presetNote_junie',
+    'claude-desktop': 'presetNote_claude_desktop',
+    n8n: 'presetNote_n8n',
+    'chat-relay': 'presetNote_chat_relay',
+  };
+  var PRESET_GROUP_ORDER = ['local', 'desktop', 'cloud'];
+  var PRESET_GROUP = {
+    'claude-code': 'local',
+    codex: 'local',
+    gemini: 'local',
+    opencode: 'local',
+    goose: 'local',
+    openclaw: 'local',
+    hermes: 'local',
+    cursor: 'desktop',
+    vscode: 'desktop',
+    windsurf: 'desktop',
+    cline: 'desktop',
+    'roo-code': 'desktop',
+    continue: 'desktop',
+    zed: 'desktop',
+    kiro: 'desktop',
+    junie: 'desktop',
+    'claude-desktop': 'desktop',
+    grok: 'cloud',
+    orca: 'cloud',
+    'remote-mcp': 'cloud',
+    'webhook-bot': 'cloud',
+    n8n: 'cloud',
+    'chat-relay': 'cloud',
+  };
+  var PRESET_GROUP_LABEL = {
+    local: 'presetGroup_local',
+    desktop: 'presetGroup_desktop',
+    cloud: 'presetGroup_cloud',
   };
   var TASK_STATUSES = { open: 1, in_progress: 1, review: 1, done: 1, blocked: 1 };
   var WAKE_STATUSES = { sent: 1, blocked_hop_limit: 1, blocked_cooldown: 1, blocked_budget: 1, failed: 1, skipped_paused: 1 };
@@ -1078,19 +1194,44 @@
     }
     if (!selected && dialogState.presets.length) selected = dialogState.presets[0];
     if (selected) dialogState.selected = selected.id;
+    var grouped = { local: [], desktop: [], cloud: [] };
     for (var n = 0; n < dialogState.presets.length; n += 1) {
       var preset = dialogState.presets[n];
-      var button = document.createElement('button');
-      button.type = 'button';
-      button.setAttribute('role', 'tab');
-      button.id = 'preset-tab-' + preset.id;
-      button.setAttribute('aria-selected', preset.id === dialogState.selected ? 'true' : 'false');
-      button.setAttribute('aria-controls', 'bot-preset-text');
-      var labelKey = 'preset_label_' + String(preset.id).replace(/-/g, '_');
-      var table = I18N[state.lang] || I18N.en;
-      button.textContent = table[labelKey] || I18N.en[labelKey] || preset.label;
-      button.addEventListener('click', selectPreset(preset.id));
-      tabs.appendChild(button);
+      var group = preset.group || PRESET_GROUP[preset.id] || 'local';
+      if (!grouped[group]) grouped[group] = [];
+      grouped[group].push(preset);
+    }
+    var table = I18N[state.lang] || I18N.en;
+    for (var g = 0; g < PRESET_GROUP_ORDER.length; g += 1) {
+      var groupId = PRESET_GROUP_ORDER[g];
+      var items = grouped[groupId] || [];
+      if (!items.length) continue;
+      var section = document.createElement('section');
+      section.className = 'preset-group';
+      section.id = 'preset-group-' + groupId;
+      var heading = document.createElement('h3');
+      heading.className = 'preset-group-label';
+      heading.textContent = t(PRESET_GROUP_LABEL[groupId]);
+      var row = document.createElement('div');
+      row.className = 'tabs';
+      row.setAttribute('role', 'tablist');
+      row.setAttribute('aria-label', t(PRESET_GROUP_LABEL[groupId]));
+      for (var p = 0; p < items.length; p += 1) {
+        var item = items[p];
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('role', 'tab');
+        button.id = 'preset-tab-' + item.id;
+        button.setAttribute('aria-selected', item.id === dialogState.selected ? 'true' : 'false');
+        button.setAttribute('aria-controls', 'bot-preset-text');
+        var labelKey = 'preset_label_' + String(item.id).replace(/-/g, '_');
+        button.textContent = table[labelKey] || I18N.en[labelKey] || item.label;
+        button.addEventListener('click', selectPreset(item.id));
+        row.appendChild(button);
+      }
+      section.appendChild(heading);
+      section.appendChild(row);
+      tabs.appendChild(section);
     }
     if (note) note.textContent = selected && PRESET_NOTES[selected.id] ? t(PRESET_NOTES[selected.id]) : '';
     if (text) text.textContent = selected ? selected.copyText : '';
