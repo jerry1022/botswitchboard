@@ -106,6 +106,8 @@ describe('dashboard Add Bot modal', () => {
     expect(source).toContain("preset_label_remote_mcp: '遠端 MCP（雲端助理）'");
     expect(source).toContain("preset_label_webhook_bot: 'Universal Webhook Bot'");
     expect(source).toContain("preset_label_webhook_bot: '通用 Webhook 機器人'");
+    expect(source).toContain("preset_label_chatgpt_oauth: 'ChatGPT (OAuth 2.1 Remote MCP)'");
+    expect(source).toContain("preset_label_chatgpt_oauth: 'ChatGPT（OAuth 2.1 遠端 MCP）'");
     expect(source).toContain("gemini: 'v-gemini'");
     expect(source).toContain("'gemini', 'custom'");
   });

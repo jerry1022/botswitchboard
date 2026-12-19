@@ -15,6 +15,20 @@ import { ServiceError } from './errors.js';
 import { authenticateInboundWebhook } from './inbound-webhook.js';
 import { adminLocalIsolation } from './isolation.js';
 import { createMcpServer } from './mcp.js';
+import {
+  handleAuthorizeGet,
+  handleAuthorizePost,
+  handleListOauthTokens,
+  handleOauthOptions,
+  handleRegister,
+  handleRevokeOauthToken,
+  handleToken,
+  issuerFrom,
+  sendAuthorizationServerMetadata,
+  sendConsentCss,
+  sendProtectedResourceMetadata,
+  sendUnauthorizedMcp,
+} from './oauth-http.js';
 import { deriveOffice, parseOfficeSignalLimit } from './office.js';
 import { connectPresets } from './presets.js';
 import type { Switchboard } from './service.js';
@@ -85,7 +99,7 @@ function mcpCors(req: Request, res: Response, next: NextFunction): void {
     'Access-Control-Allow-Headers',
     'Content-Type, Accept, Authorization, mcp-session-id, Mcp-Session-Id, Last-Event-ID',
   );
-  res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id');
+  res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, WWW-Authenticate');
   if (req.method === 'OPTIONS') {
     res.status(204).end();
     return;
@@ -106,6 +120,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
       },
     }),
   );
+  app.use(express.urlencoded({ extended: false, limit: LIMITS.jsonBody }));
 
   const sessions = new Map<string, SessionRecord>();
   const started = Date.now();
@@ -121,10 +136,12 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   }, 60_000);
   sweep.unref?.();
 
+  const issuer = issuerFrom(switchboard.publicUrl, runtime);
+
   function authenticate(req: Request): { id: string } | null {
     const token = bearerFromRequest(req.get('authorization'), req.originalUrl);
     if (!token) return null;
-    const bot = store.authenticate(token);
+    const bot = store.authenticate(token) ?? store.authenticateOauthAccessToken(token, new Date().toISOString());
     if (!bot) return null;
     store.touchLastSeen(bot.id, new Date().toISOString());
     return { id: bot.id };
@@ -146,6 +163,31 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   app.get('/health', (_req, res) => {
     res.json({ ok: true, version: VERSION, uptimeSeconds: Math.floor((Date.now() - started) / 1000) });
   });
+
+  const oauthLimiter = rateLimit({
+    windowMs: 60_000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      res.setHeader('cache-control', 'no-store');
+      res.status(429).json({ error: 'rate_limited' });
+    },
+  });
+
+  app.options('/.well-known/oauth-protected-resource', handleOauthOptions);
+  app.options('/.well-known/oauth-protected-resource/mcp', handleOauthOptions);
+  app.options('/.well-known/oauth-authorization-server', handleOauthOptions);
+  app.options('/oauth/register', handleOauthOptions);
+  app.options('/oauth/token', handleOauthOptions);
+  app.get('/.well-known/oauth-protected-resource', (_req, res) => sendProtectedResourceMetadata(issuer, res));
+  app.get('/.well-known/oauth-protected-resource/mcp', (_req, res) => sendProtectedResourceMetadata(issuer, res));
+  app.get('/.well-known/oauth-authorization-server', (_req, res) => sendAuthorizationServerMetadata(issuer, res));
+  app.get('/oauth/consent.css', (_req, res) => sendConsentCss(res));
+  app.post('/oauth/register', oauthLimiter, (req, res) => handleRegister(store, req, res));
+  app.get('/oauth/authorize', (req, res) => handleAuthorizeGet(store, issuer, req, res));
+  app.post('/oauth/authorize', (req, res) => handleAuthorizePost(store, issuer, runtime, req, res));
+  app.post('/oauth/token', oauthLimiter, (req, res) => handleToken(store, issuer, req, res));
 
   app.get('/api/overview', (_req, res) => {
     res.setHeader('cache-control', 'no-store');
@@ -441,6 +483,19 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     }
   });
 
+  app.get('/api/admin/oauth/tokens', (req, res) => {
+    res.setHeader('cache-control', 'no-store');
+    if (!requireAdmin(req, res)) return;
+    handleListOauthTokens(store, res);
+  });
+
+  app.delete('/api/admin/oauth/tokens/:id', (req, res) => {
+    res.setHeader('cache-control', 'no-store');
+    if (!requireAdmin(req, res)) return;
+    const id = typeof req.params.id === 'string' ? req.params.id : '';
+    handleRevokeOauthToken(store, id, res);
+  });
+
   app.delete('/api/admin/memory', async (req, res, next) => {
     try {
       res.setHeader('cache-control', 'no-store');
@@ -666,7 +721,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   app.post('/mcp', async (req, res) => {
     const bot = authenticate(req);
     if (!bot) {
-      res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'Unauthorized' }, id: null });
+      sendUnauthorizedMcp(res, issuer);
       return;
     }
     const sessionHeader = req.get('mcp-session-id');
@@ -724,7 +779,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   const sessionRequest = async (req: Request, res: Response) => {
     const bot = authenticate(req);
     if (!bot) {
-      res.status(401).json({ jsonrpc: '2.0', error: { code: -32001, message: 'Unauthorized' }, id: null });
+      sendUnauthorizedMcp(res, issuer);
       return;
     }
     const sessionHeader = req.get('mcp-session-id');

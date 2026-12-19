@@ -11,6 +11,7 @@ import {
   type ContextSlug,
 } from './context-docs.js';
 import { dummyTokenHash, hashToken, safeEqualHex } from './crypto.js';
+import type { OauthAuthCode, OauthClient, OauthGrant, OauthGrantPublic, TokenEndpointAuthMethod } from './oauth.js';
 import { likePattern } from './validate.js';
 import type {
   Approval,
@@ -133,6 +134,39 @@ interface ApprovalRow {
   decided_by: string | null;
   created_at: string;
   decided_at: string | null;
+}
+
+interface OauthClientRow {
+  client_id: string;
+  client_name: string;
+  redirect_uris: string;
+  token_endpoint_auth_method: string;
+  client_secret_hash: string | null;
+  created_at: string;
+}
+
+interface OauthCodeRow {
+  code_hash: string;
+  client_id: string;
+  redirect_uri: string;
+  bot_id: string;
+  code_challenge: string;
+  resource: string;
+  expires_at: string;
+  consumed: number;
+}
+
+interface OauthGrantRow {
+  id: string;
+  client_id: string;
+  bot_id: string;
+  access_token_hash: string;
+  refresh_token_hash: string;
+  access_expires_at: string;
+  refresh_expires_at: string;
+  revoked: number;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface UpsertBotInput {
@@ -331,6 +365,53 @@ CREATE INDEX IF NOT EXISTS idx_wakes_created ON wake_events(created_at);
 CREATE INDEX IF NOT EXISTS idx_wakes_dedupe ON wake_events(bot_id, event_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_approvals_status_created ON approvals(status, created_at);
 CREATE INDEX IF NOT EXISTS idx_approvals_bot_created ON approvals(bot_id, created_at);
+
+CREATE TABLE IF NOT EXISTS oauth_clients (
+  client_id TEXT PRIMARY KEY,
+  client_name TEXT NOT NULL,
+  redirect_uris TEXT NOT NULL,
+  token_endpoint_auth_method TEXT NOT NULL CHECK (token_endpoint_auth_method IN ('none', 'client_secret_post')),
+  client_secret_hash TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS oauth_codes (
+  code_hash TEXT PRIMARY KEY,
+  client_id TEXT NOT NULL,
+  redirect_uri TEXT NOT NULL,
+  bot_id TEXT NOT NULL,
+  code_challenge TEXT NOT NULL,
+  resource TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  consumed INTEGER NOT NULL DEFAULT 0 CHECK (consumed IN (0, 1)),
+  FOREIGN KEY (client_id) REFERENCES oauth_clients(client_id),
+  FOREIGN KEY (bot_id) REFERENCES bots(id)
+);
+
+CREATE TABLE IF NOT EXISTS oauth_grants (
+  id TEXT PRIMARY KEY,
+  client_id TEXT NOT NULL,
+  bot_id TEXT NOT NULL,
+  access_token_hash TEXT NOT NULL UNIQUE,
+  refresh_token_hash TEXT NOT NULL UNIQUE,
+  access_expires_at TEXT NOT NULL,
+  refresh_expires_at TEXT NOT NULL,
+  revoked INTEGER NOT NULL DEFAULT 0 CHECK (revoked IN (0, 1)),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (client_id) REFERENCES oauth_clients(client_id),
+  FOREIGN KEY (bot_id) REFERENCES bots(id)
+);
+
+CREATE TABLE IF NOT EXISTS oauth_csrf (
+  csrf_hash TEXT PRIMARY KEY,
+  payload TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_oauth_codes_expires ON oauth_codes(expires_at);
+CREATE INDEX IF NOT EXISTS idx_oauth_grants_bot ON oauth_grants(bot_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_oauth_csrf_expires ON oauth_csrf(expires_at);
 `;
 
 function asObject<T>(value: unknown): T | undefined {
@@ -503,7 +584,14 @@ export class Store {
     const version = asObject<{ value: string }>(
       this.db.prepare(`SELECT value FROM schema_meta WHERE key = 'version'`).get(),
     );
-    if (version && version.value !== '1' && version.value !== '2' && version.value !== '3' && version.value !== '4') {
+    if (
+      version &&
+      version.value !== '1' &&
+      version.value !== '2' &&
+      version.value !== '3' &&
+      version.value !== '4' &&
+      version.value !== '5'
+    ) {
       throw new Error(`Unsupported database schema version ${version.value}`);
     }
     if (!this.columnNames('messages').includes('seq')) {
@@ -573,11 +661,65 @@ export class Store {
       this.rebuildWakeEvents();
     }
     this.ensureKillSwitchRow();
+    this.ensureOauthTables();
     if (!version) {
-      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '4')`).run();
-    } else if (version.value !== '4') {
-      this.db.prepare(`UPDATE schema_meta SET value = '4' WHERE key = 'version'`).run();
+      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '5')`).run();
+    } else if (version.value !== '5') {
+      this.db.prepare(`UPDATE schema_meta SET value = '5' WHERE key = 'version'`).run();
     }
+  }
+
+  private ensureOauthTables(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS oauth_clients (
+        client_id TEXT PRIMARY KEY,
+        client_name TEXT NOT NULL,
+        redirect_uris TEXT NOT NULL,
+        token_endpoint_auth_method TEXT NOT NULL CHECK (token_endpoint_auth_method IN ('none', 'client_secret_post')),
+        client_secret_hash TEXT,
+        created_at TEXT NOT NULL
+      )
+    `);
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS oauth_codes (
+        code_hash TEXT PRIMARY KEY,
+        client_id TEXT NOT NULL,
+        redirect_uri TEXT NOT NULL,
+        bot_id TEXT NOT NULL,
+        code_challenge TEXT NOT NULL,
+        resource TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        consumed INTEGER NOT NULL DEFAULT 0 CHECK (consumed IN (0, 1)),
+        FOREIGN KEY (client_id) REFERENCES oauth_clients(client_id),
+        FOREIGN KEY (bot_id) REFERENCES bots(id)
+      )
+    `);
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS oauth_grants (
+        id TEXT PRIMARY KEY,
+        client_id TEXT NOT NULL,
+        bot_id TEXT NOT NULL,
+        access_token_hash TEXT NOT NULL UNIQUE,
+        refresh_token_hash TEXT NOT NULL UNIQUE,
+        access_expires_at TEXT NOT NULL,
+        refresh_expires_at TEXT NOT NULL,
+        revoked INTEGER NOT NULL DEFAULT 0 CHECK (revoked IN (0, 1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (client_id) REFERENCES oauth_clients(client_id),
+        FOREIGN KEY (bot_id) REFERENCES bots(id)
+      )
+    `);
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS oauth_csrf (
+        csrf_hash TEXT PRIMARY KEY,
+        payload TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+      )
+    `);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_oauth_codes_expires ON oauth_codes(expires_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_oauth_grants_bot ON oauth_grants(bot_id, created_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_oauth_csrf_expires ON oauth_csrf(expires_at)`);
   }
 
   private wakeEventsAllowPaused(): boolean {
@@ -1325,6 +1467,219 @@ export class Store {
     return approval;
   }
 
+  countOauthClients(): number {
+    const row = asObject<{ n: number }>(this.db.prepare(`SELECT COUNT(*) AS n FROM oauth_clients`).get());
+    return Number(row?.n ?? 0);
+  }
+
+  insertOauthClient(input: {
+    clientId: string;
+    clientName: string;
+    redirectUris: string[];
+    tokenEndpointAuthMethod: TokenEndpointAuthMethod;
+    clientSecretHash: string | null;
+    createdAt: string;
+  }): OauthClient {
+    this.db
+      .prepare(
+        `INSERT INTO oauth_clients (client_id, client_name, redirect_uris, token_endpoint_auth_method, client_secret_hash, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.clientId,
+        input.clientName,
+        JSON.stringify(input.redirectUris),
+        input.tokenEndpointAuthMethod,
+        input.clientSecretHash,
+        input.createdAt,
+      );
+    const client = this.getOauthClient(input.clientId);
+    if (!client) throw new Error('oauth client insert failed');
+    return client;
+  }
+
+  getOauthClient(clientId: string): OauthClient | null {
+    const row = asObject<OauthClientRow>(this.db.prepare(`SELECT * FROM oauth_clients WHERE client_id = ?`).get(clientId));
+    return row ? mapOauthClient(row) : null;
+  }
+
+  insertOauthCsrf(csrfHash: string, payload: string, expiresAt: string): void {
+    this.purgeExpiredOauthCsrf(new Date().toISOString());
+    this.db.prepare(`INSERT INTO oauth_csrf (csrf_hash, payload, expires_at) VALUES (?, ?, ?)`).run(csrfHash, payload, expiresAt);
+  }
+
+  takeOauthCsrf(csrfHash: string, nowIso: string): string | null {
+    return this.transaction(() => {
+      const row = asObject<{ payload: string; expires_at: string }>(
+        this.db.prepare(`SELECT payload, expires_at FROM oauth_csrf WHERE csrf_hash = ?`).get(csrfHash),
+      );
+      this.db.prepare(`DELETE FROM oauth_csrf WHERE csrf_hash = ?`).run(csrfHash);
+      if (!row || row.expires_at <= nowIso) return null;
+      return row.payload;
+    });
+  }
+
+  insertOauthCode(input: {
+    codeHash: string;
+    clientId: string;
+    redirectUri: string;
+    botId: string;
+    codeChallenge: string;
+    resource: string;
+    expiresAt: string;
+  }): void {
+    this.db
+      .prepare(
+        `INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, bot_id, code_challenge, resource, expires_at, consumed)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
+      )
+      .run(input.codeHash, input.clientId, input.redirectUri, input.botId, input.codeChallenge, input.resource, input.expiresAt);
+  }
+
+  getOauthCode(codeHash: string): OauthAuthCode | null {
+    const row = asObject<OauthCodeRow>(this.db.prepare(`SELECT * FROM oauth_codes WHERE code_hash = ?`).get(codeHash));
+    return row ? mapOauthCode(row) : null;
+  }
+
+  consumeOauthCode(codeHash: string, nowIso: string): OauthAuthCode | null {
+    return this.transaction(() => {
+      const row = asObject<OauthCodeRow>(this.db.prepare(`SELECT * FROM oauth_codes WHERE code_hash = ?`).get(codeHash));
+      if (!row || row.consumed === 1 || row.expires_at <= nowIso) return null;
+      const result = this.db
+        .prepare(`UPDATE oauth_codes SET consumed = 1 WHERE code_hash = ? AND consumed = 0 AND expires_at > ?`)
+        .run(codeHash, nowIso);
+      if (Number(result.changes) !== 1) return null;
+      return mapOauthCode({ ...row, consumed: 1 });
+    });
+  }
+
+  insertOauthGrant(input: {
+    id: string;
+    clientId: string;
+    botId: string;
+    accessTokenHash: string;
+    refreshTokenHash: string;
+    accessExpiresAt: string;
+    refreshExpiresAt: string;
+    createdAt: string;
+  }): OauthGrant {
+    this.db
+      .prepare(
+        `INSERT INTO oauth_grants (
+          id, client_id, bot_id, access_token_hash, refresh_token_hash, access_expires_at, refresh_expires_at, revoked, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+      )
+      .run(
+        input.id,
+        input.clientId,
+        input.botId,
+        input.accessTokenHash,
+        input.refreshTokenHash,
+        input.accessExpiresAt,
+        input.refreshExpiresAt,
+        input.createdAt,
+        input.createdAt,
+      );
+    const grant = this.getOauthGrant(input.id);
+    if (!grant) throw new Error('oauth grant insert failed');
+    return grant;
+  }
+
+  getOauthGrant(id: string): OauthGrant | null {
+    const row = asObject<OauthGrantRow>(this.db.prepare(`SELECT * FROM oauth_grants WHERE id = ?`).get(id));
+    return row ? mapOauthGrant(row) : null;
+  }
+
+  authenticateOauthAccessToken(token: string, nowIso: string): Bot | null {
+    const usable = token.length >= 8 && token.length <= 512;
+    const presented = usable ? hashToken(token) : dummyTokenHash();
+    const row = asObject<OauthGrantRow>(
+      this.db.prepare(`SELECT * FROM oauth_grants WHERE access_token_hash = ?`).get(presented),
+    );
+    if (!row || !usable) {
+      safeEqualHex(presented, dummyTokenHash());
+      return null;
+    }
+    if (row.revoked === 1 || row.access_expires_at <= nowIso) return null;
+    const bot = this.getBot(row.bot_id);
+    if (!bot || !bot.enabled) return null;
+    return bot;
+  }
+
+  findOauthGrantByRefreshHash(refreshHash: string): OauthGrant | null {
+    const row = asObject<OauthGrantRow>(
+      this.db.prepare(`SELECT * FROM oauth_grants WHERE refresh_token_hash = ?`).get(refreshHash),
+    );
+    return row ? mapOauthGrant(row) : null;
+  }
+
+  rotateOauthGrant(input: {
+    id: string;
+    previousRefreshHash: string;
+    accessTokenHash: string;
+    refreshTokenHash: string;
+    accessExpiresAt: string;
+    refreshExpiresAt: string;
+    updatedAt: string;
+    nowIso: string;
+  }): OauthGrant | null {
+    return this.transaction(() => {
+      const row = asObject<OauthGrantRow>(this.db.prepare(`SELECT * FROM oauth_grants WHERE id = ?`).get(input.id));
+      if (!row || row.revoked === 1 || row.refresh_expires_at <= input.nowIso) return null;
+      if (!safeEqualHex(row.refresh_token_hash, input.previousRefreshHash)) return null;
+      const result = this.db
+        .prepare(
+          `UPDATE oauth_grants
+           SET access_token_hash = ?, refresh_token_hash = ?, access_expires_at = ?, refresh_expires_at = ?, updated_at = ?
+           WHERE id = ? AND revoked = 0 AND refresh_token_hash = ?`,
+        )
+        .run(
+          input.accessTokenHash,
+          input.refreshTokenHash,
+          input.accessExpiresAt,
+          input.refreshExpiresAt,
+          input.updatedAt,
+          input.id,
+          input.previousRefreshHash,
+        );
+      if (Number(result.changes) !== 1) return null;
+      return this.getOauthGrant(input.id);
+    });
+  }
+
+  listOauthGrants(): OauthGrantPublic[] {
+    const rows = this.db
+      .prepare(
+        `SELECT g.*, c.client_name AS client_name
+         FROM oauth_grants g
+         LEFT JOIN oauth_clients c ON c.client_id = g.client_id
+         ORDER BY g.created_at DESC`,
+      )
+      .all() as unknown as Array<OauthGrantRow & { client_name: string | null }>;
+    return rows.map((row) => ({
+      id: row.id,
+      clientId: row.client_id,
+      clientName: row.client_name,
+      botId: row.bot_id,
+      accessExpiresAt: row.access_expires_at,
+      refreshExpiresAt: row.refresh_expires_at,
+      revoked: row.revoked === 1,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
+  }
+
+  revokeOauthGrant(id: string, at: string): boolean {
+    const result = this.db
+      .prepare(`UPDATE oauth_grants SET revoked = 1, updated_at = ? WHERE id = ? AND revoked = 0`)
+      .run(at, id);
+    return Number(result.changes) > 0;
+  }
+
+  private purgeExpiredOauthCsrf(nowIso: string): void {
+    this.db.prepare(`DELETE FROM oauth_csrf WHERE expires_at <= ?`).run(nowIso);
+  }
+
   private hydrateTasks(rows: TaskRow[]): Task[] {
     if (rows.length === 0) return [];
     const ids = rows.map((row) => row.id);
@@ -1352,4 +1707,43 @@ export class Store {
       notes: (byTask.get(row.id) ?? []).slice(-10),
     }));
   }
+}
+
+function mapOauthClient(row: OauthClientRow): OauthClient {
+  return {
+    clientId: row.client_id,
+    clientName: row.client_name,
+    redirectUris: parseStringArray(row.redirect_uris),
+    tokenEndpointAuthMethod: row.token_endpoint_auth_method === 'client_secret_post' ? 'client_secret_post' : 'none',
+    clientSecretHash: row.client_secret_hash,
+    createdAt: row.created_at,
+  };
+}
+
+function mapOauthCode(row: OauthCodeRow): OauthAuthCode {
+  return {
+    codeHash: row.code_hash,
+    clientId: row.client_id,
+    redirectUri: row.redirect_uri,
+    botId: row.bot_id,
+    codeChallenge: row.code_challenge,
+    resource: row.resource,
+    expiresAt: row.expires_at,
+    consumed: row.consumed === 1,
+  };
+}
+
+function mapOauthGrant(row: OauthGrantRow): OauthGrant {
+  return {
+    id: row.id,
+    clientId: row.client_id,
+    botId: row.bot_id,
+    accessTokenHash: row.access_token_hash,
+    refreshTokenHash: row.refresh_token_hash,
+    accessExpiresAt: row.access_expires_at,
+    refreshExpiresAt: row.refresh_expires_at,
+    revoked: row.revoked === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
 }
