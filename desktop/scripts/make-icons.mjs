@@ -107,4 +107,6 @@ mkdirSync(assets, { recursive: true });
 mkdirSync(build, { recursive: true });
 writeFileSync(join(assets, 'trayTemplate.png'), template(16));
 writeFileSync(join(assets, 'trayTemplate@2x.png'), template(32));
+writeFileSync(join(assets, 'tray.png'), icon(16));
+writeFileSync(join(assets, 'tray@2x.png'), icon(32));
 writeFileSync(join(build, 'icon.png'), icon(512));

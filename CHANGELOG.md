@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop builds now include an unsigned Windows x64 NSIS installer (`.exe`) and Linux x64 `.AppImage` and `.deb` packages, alongside the existing unsigned macOS `.dmg` images. GitHub Actions builds them on `windows-latest` and `ubuntu-latest`, writes `SHA256SUMS.txt` for every artifact, and the tray uses a template icon on macOS and a colored PNG on Windows and Linux. Gatekeeper and SmartScreen still warn on first launch of the unsigned macOS and Windows builds.
+- 桌面版新增未簽章的 Windows x64 NSIS 安裝程式（`.exe`）以及 Linux x64 `.AppImage` 與 `.deb`，與既有的未簽章 macOS `.dmg` 並列。GitHub Actions 在 `windows-latest` 與 `ubuntu-latest` 建置，並為所有產物寫入 `SHA256SUMS.txt`。系統匣在 macOS 使用範本圖示，在 Windows 與 Linux 使用彩色 PNG。未簽章的 macOS 與 Windows 版本第一次開啟時，Gatekeeper 與 SmartScreen 仍會顯示警告。
 - Glama, npm, and Official MCP Registry readiness: `glama.json` lists maintainer `jerry1022`; `package.json` adds `mcpName` `io.github.jerry1022/botswitchboard`, homepage/bugs/keywords, and a `files` allowlist so `npm pack` ships runtime files only; the Docker image labels `io.modelcontextprotocol.server.name`; all 13 MCP tools declare full annotations and tighter descriptions.
 - Desktop CLI and dashboard Chrome tests wait longer so Intel macOS CI does not time out under parallel load.
 - Shared Brain (`SOUL.md`, `AGENTS.md`, and Shared Memory Hub): SQLite `context_docs` with version and a human read-only lock, MCP tools `context_list`, `context_get`, and `context_set`, pinned core memory, dashboard editing, and one-click export of `SOUL.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, and `MEMORY.md`. Bot writes to a locked document are rejected. Admin endpoints require the admin token, send `Cache-Control: no-store`, and do not return secrets.

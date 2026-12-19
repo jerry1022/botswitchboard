@@ -111,23 +111,48 @@ docker compose up --build
 
 The first boot writes `/data/botswitchboard.config.json` and prints tokens into the container log. Copy them out. That log is a secret.
 
-### macOS desktop app (.dmg) — unsigned build
+### Desktop app — unsigned builds
 
-When a `v*` tag is pushed, GitHub Actions builds two unsigned disk images and attaches them to a **draft** Release, together with `SHA256SUMS.txt`. `BotSwitchboard-<version>-arm64.dmg` is the Apple Silicon build (`macos-26`). `BotSwitchboard-<version>-x64.dmg` is the Intel build (`macos-26-intel`). Open the disk image and drag BotSwitchboard to Applications. A manual `workflow_dispatch` run uploads the same artifacts and does not publish a release.
+When a `v*` tag is pushed, GitHub Actions builds unsigned desktop packages and attaches them to a **draft** Release, together with `SHA256SUMS.txt`. A manual `workflow_dispatch` run uploads the same artifacts and does not publish a release.
 
-The menu bar icon shows whether the local server is stopped, starting, running, or in an error (including a taken port). From that menu you can start or stop the server, open the dashboard, copy the MCP endpoint (`http://127.0.0.1:<port>/mcp`), copy one bot token to the clipboard, open demo mode, switch between English and 繁體中文, and turn on Launch at Login. Launch at Login is off until you enable it. Tokens are copied to the clipboard only. They are not shown in a notification or written to the app log. The dashboard is the same page as the server, including its EN / 繁體中文 switch. The first launch follows the macOS language; a Chinese locale starts in 繁體中文. After that, the menu and the dashboard stay on the same language.
+- `BotSwitchboard-<version>-arm64.dmg` — Apple Silicon (`macos-26`)
+- `BotSwitchboard-<version>-x64.dmg` — Intel Mac (`macos-26-intel`)
+- `BotSwitchboard-<version>-win-x64.exe` — Windows x64 NSIS installer (`windows-latest`)
+- `BotSwitchboard-<version>-linux-x86_64.AppImage` and `BotSwitchboard-<version>-linux-amd64.deb` — Linux x64 (`ubuntu-latest`)
 
-The desktop app always binds its server to `127.0.0.1`. That does not change the command-line or Docker host. Config, the SQLite database, and bot tokens are stored in `~/Library/Application Support/BotSwitchboard/`. The directory is mode `0700`. The config, database, and settings files are mode `0600`.
+The tray or menu bar icon shows whether the local server is stopped, starting, running, or in an error (including a taken port). From that menu you can start or stop the server, open the dashboard, copy the MCP endpoint (`http://127.0.0.1:<port>/mcp`), copy one bot token to the clipboard, open demo mode, switch between English and 繁體中文, and turn on Launch at Login. Launch at Login is off until you enable it. Tokens are copied to the clipboard only. They are not shown in a notification or written to the app log. The dashboard is the same page as the server, including its EN / 繁體中文 switch. The first launch follows the system language; a Chinese locale starts in 繁體中文. After that, the menu and the dashboard stay on the same language.
 
-The macOS app is not signed with an Apple Developer ID and is not notarized, because that requires a paid Apple Developer Program membership. macOS Gatekeeper will warn you the first time you open it. The source is public in this repository, and the disk images are built by GitHub Actions from the tagged commit. Compare your download with `SHA256SUMS.txt` on the release page.
+The desktop app always binds its server to `127.0.0.1`. That does not change the command-line or Docker host. Config, the SQLite database, and bot tokens are stored in:
 
-First launch:
+- macOS: `~/Library/Application Support/BotSwitchboard/`
+- Windows: `%APPDATA%\BotSwitchboard\`
+- Linux: `~/.config/BotSwitchboard/`
+
+On macOS and Linux the directory is mode `0700`. The config, database, and settings files are mode `0600`. Windows uses the user profile ACL instead of POSIX mode bits.
+
+The macOS app is not signed with an Apple Developer ID and is not notarized, because that requires a paid Apple Developer Program membership. macOS Gatekeeper will warn you the first time you open it. The Windows installer is not Authenticode signed, so SmartScreen will warn. The source is public in this repository, and the packages are built by GitHub Actions from the tagged commit. Compare your download with `SHA256SUMS.txt` on the release page.
+
+macOS first launch:
 
 1. Open the `.dmg` and drag BotSwitchboard to Applications.
 2. Open BotSwitchboard once. macOS will block it with a warning.
 3. Open System Settings → Privacy & Security, scroll down, and click **Open Anyway** next to the BotSwitchboard message. Confirm with **Open**.
 
 Do not disable Gatekeeper for every app.
+
+Windows first launch:
+
+1. Run `BotSwitchboard-<version>-win-x64.exe`.
+2. If SmartScreen appears, click **More info**, then **Run anyway**.
+3. The installer lets you choose the install directory.
+
+Linux:
+
+```bash
+chmod +x BotSwitchboard-<version>-linux-x86_64.AppImage
+./BotSwitchboard-<version>-linux-x86_64.AppImage
+sudo dpkg -i BotSwitchboard-<version>-linux-amd64.deb
+```
 
 Prefer not to run an unsigned app? From a checkout of this repository, the `botswitchboard` bin in `package.json` is:
 

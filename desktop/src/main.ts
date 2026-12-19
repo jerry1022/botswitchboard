@@ -24,8 +24,10 @@ import { assertLoopbackPlan, serverForkPlan, type ForkPlan } from './fork-plan.j
 import { menuTemplate, type MenuEntry } from './menu.js';
 import { classifyNavigation, classifyWindowOpen, isDashboardUrl } from './navigation.js';
 import { APP_NAME, dataFiles, resolveServerEntry, userDataPath } from './paths.js';
+import { killProcessHard } from './process-kill.js';
 import { defaultSettings, parseSettings, type DesktopLanguage, type DesktopSettings } from './settings.js';
 import { ServerSupervisor, type ManagedChild } from './supervisor.js';
+import { trayIconSpec } from './tray-icon.js';
 import { dashboardWebPreferences } from './web-preferences.js';
 
 const mainDir = dirname(fileURLToPath(import.meta.url));
@@ -99,7 +101,7 @@ const supervisor = new ServerSupervisor({
     });
   },
   killHard(pid) {
-    process.kill(pid, 'SIGKILL');
+    killProcessHard(pid);
   },
 });
 
@@ -155,7 +157,7 @@ function saveSettings(): void {
 }
 
 function applyLoginItem(): void {
-  if (process.platform !== 'darwin') return;
+  if (process.platform !== 'darwin' && process.platform !== 'win32') return;
   try {
     app.setLoginItemSettings({ openAtLogin: settings.openAtLogin });
   } catch {
@@ -374,10 +376,16 @@ function rebuildTray(): void {
     ),
   );
   if (!tray) {
-    const image = nativeImage.createFromPath(join(mainDir, '..', 'assets', 'trayTemplate.png'));
-    image.setTemplateImage(true);
+    const spec = trayIconSpec(process.platform);
+    const image = nativeImage.createFromPath(join(mainDir, '..', 'assets', spec.file));
+    if (spec.template) image.setTemplateImage(true);
     tray = new Tray(image);
     tray.setToolTip(APP_NAME);
+    if (process.platform !== 'darwin') {
+      tray.on('click', () => {
+        tray?.popUpContextMenu();
+      });
+    }
   }
   tray.setContextMenu(menu);
 }
@@ -389,6 +397,7 @@ async function startApp(): Promise<void> {
   hardenSession();
   applyLoginItem();
   if (process.platform === 'darwin') app.dock?.hide();
+  if (process.platform === 'win32') app.setAppUserModelId('com.botswitchboard.desktop');
   app.on('web-contents-created', (_event, contents) => {
     contents.on('will-attach-webview', (event) => event.preventDefault());
   });

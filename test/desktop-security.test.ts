@@ -39,6 +39,11 @@ function tempDir(): string {
   return dir;
 }
 
+function expectPosixMode(path: string, mode: number): void {
+  if (process.platform === 'win32') return;
+  expect(lstatSync(path).mode & 0o777).toBe(mode);
+}
+
 async function boot(host: string): Promise<{ port: number; address: string }> {
   const store = new Store(':memory:');
   stores.push(store);
@@ -89,7 +94,7 @@ describe('private data directories', () => {
     const root = tempDir();
     const nested = join(root, 'nested');
     ensurePrivateDirectory(nested);
-    expect(lstatSync(nested).mode & 0o777).toBe(0o700);
+    expectPosixMode(nested, 0o700);
     chmodSync(nested, 0o755);
     const file = join(nested, 'botswitchboard.config.json');
     writeFileSync(file, '{"token":"bsb_secret"}\n', { mode: 0o644 });
@@ -97,9 +102,9 @@ describe('private data directories', () => {
     writeFileSync(outside, 'leave me\n', { mode: 0o644 });
     symlinkSync(outside, join(nested, 'linked'));
     protectDataDirectory(nested);
-    expect(lstatSync(nested).mode & 0o777).toBe(0o700);
-    expect(lstatSync(file).mode & 0o777).toBe(0o600);
-    expect(lstatSync(outside).mode & 0o777).toBe(0o644);
+    expectPosixMode(nested, 0o700);
+    expectPosixMode(file, 0o600);
+    expectPosixMode(outside, 0o644);
     expect(lstatSync(join(nested, 'linked')).isSymbolicLink()).toBe(true);
   });
 
@@ -107,8 +112,8 @@ describe('private data directories', () => {
     const root = tempDir();
     const file = join(root, 'settings.json');
     writePrivateJson(file, { language: 'zh-TW', openAtLogin: false });
-    expect(lstatSync(root).mode & 0o777).toBe(0o700);
-    expect(lstatSync(file).mode & 0o777).toBe(0o600);
+    expectPosixMode(root, 0o700);
+    expectPosixMode(file, 0o600);
     expect(JSON.parse(readText(file))).toEqual({ language: 'zh-TW', openAtLogin: false });
   });
 
@@ -125,12 +130,12 @@ describe('private data directories', () => {
   it('matches the desktop copy of the permission helpers', () => {
     const root = tempDir();
     desktopDir(root);
-    expect(lstatSync(root).mode & 0o777).toBe(0o700);
+    expectPosixMode(root, 0o700);
     chmodSync(root, 0o755);
     writeFileSync(join(root, 'botswitchboard.db'), 'x', { mode: 0o644 });
     desktopProtect(root);
-    expect(lstatSync(root).mode & 0o777).toBe(0o700);
-    expect(lstatSync(join(root, 'botswitchboard.db')).mode & 0o777).toBe(0o600);
+    expectPosixMode(root, 0o700);
+    expectPosixMode(join(root, 'botswitchboard.db'), 0o600);
   });
 
   it('leaves a missing file alone', () => {
@@ -146,7 +151,7 @@ describe('private data directories', () => {
     expect(() => writePrivateJson(link, { language: 'zh-TW' })).toThrow(/symlink/);
     expect(readFileSync(target, 'utf8')).toBe('original\n');
     expect(lstatSync(link).isSymbolicLink()).toBe(true);
-    expect(lstatSync(target).mode & 0o777).toBe(0o644);
+    expectPosixMode(target, 0o644);
   });
 
   it('leaves an external database directory, its siblings, and its subdirectories untouched', () => {
@@ -174,17 +179,17 @@ describe('private data directories', () => {
 
     protectDesktopScope(configPath, databasePath);
 
-    expect(lstatSync(app).mode & 0o777).toBe(0o700);
-    expect(lstatSync(configPath).mode & 0o777).toBe(0o600);
-    expect(lstatSync(join(app, 'loose.txt')).mode & 0o777).toBe(0o600);
-    expect(lstatSync(databasePath).mode & 0o777).toBe(0o600);
-    expect(lstatSync(`${databasePath}-wal`).mode & 0o777).toBe(0o600);
-    expect(lstatSync(`${databasePath}-shm`).mode & 0o777).toBe(0o600);
-    expect(lstatSync(external).mode & 0o777).toBe(0o755);
-    expect(lstatSync(join(external, 'nested')).mode & 0o777).toBe(0o755);
-    expect(lstatSync(neighbor).mode & 0o777).toBe(0o644);
-    expect(lstatSync(leaf).mode & 0o777).toBe(0o644);
-    expect(lstatSync(outside).mode & 0o777).toBe(0o644);
+    expectPosixMode(app, 0o700);
+    expectPosixMode(configPath, 0o600);
+    expectPosixMode(join(app, 'loose.txt'), 0o600);
+    expectPosixMode(databasePath, 0o600);
+    expectPosixMode(`${databasePath}-wal`, 0o600);
+    expectPosixMode(`${databasePath}-shm`, 0o600);
+    expectPosixMode(external, 0o755);
+    expectPosixMode(join(external, 'nested'), 0o755);
+    expectPosixMode(neighbor, 0o644);
+    expectPosixMode(leaf, 0o644);
+    expectPosixMode(outside, 0o644);
     expect(lstatSync(join(external, 'linked')).isSymbolicLink()).toBe(true);
     expect(readFileSync(neighbor, 'utf8')).toBe('leave me\n');
     expect(readFileSync(leaf, 'utf8')).toBe('leave me too\n');
@@ -327,24 +332,25 @@ describe('desktop shell configuration', () => {
   });
 
   it('stores macOS data under Application Support/BotSwitchboard', () => {
-    expect(userDataPath('darwin', '/Users/ada')).toBe(`/Users/ada/Library/Application Support/${APP_NAME}`);
-    const resources = '/Applications/BotSwitchboard.app/Contents/Resources';
+    expect(userDataPath('darwin', join('Users', 'ada'))).toBe(join('Users', 'ada', 'Library', 'Application Support', APP_NAME));
+    const resources = join('Applications', 'BotSwitchboard.app', 'Contents', 'Resources');
+    const packaged = join(resources, 'server', 'dist', 'cli.js');
     expect(
       resolveServerEntry({
         packaged: true,
         resourcesPath: resources,
-        devRoot: '/src',
-        exists: (path) => path === `${resources}/server/dist/cli.js`,
+        devRoot: join('src'),
+        exists: (path) => path === packaged,
       }),
-    ).toBe(`${resources}/server/dist/cli.js`);
+    ).toBe(packaged);
     expect(
       resolveServerEntry({
         packaged: false,
         resourcesPath: resources,
-        devRoot: '/src',
+        devRoot: join('src'),
         exists: () => true,
       }),
-    ).toBe('/src/dist/cli.js');
+    ).toBe(join('src', 'dist', 'cli.js'));
   });
 
   it('follows Traditional Chinese locales and keeps login off by default', () => {

@@ -7,6 +7,10 @@ import { fileURLToPath } from 'node:url';
 app.commandLine.appendSwitch('use-mock-keychain');
 app.commandLine.appendSwitch('disable-gpu');
 app.commandLine.appendSwitch('disable-software-rasterizer');
+if (process.platform === 'linux') {
+  app.commandLine.appendSwitch('no-sandbox');
+  app.commandLine.appendSwitch('disable-dev-shm-usage');
+}
 
 const childPath = join(dirname(fileURLToPath(import.meta.url)), 'sqlite-child.mjs');
 

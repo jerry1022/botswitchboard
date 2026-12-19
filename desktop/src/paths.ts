@@ -2,9 +2,10 @@ import { join } from 'node:path';
 
 export const APP_NAME = 'BotSwitchboard';
 
-/** macOS path required by the desktop spec. Other platforms get a local config dir for development. */
+/** Per-user data directory for config, settings, and the SQLite database. */
 export function userDataPath(platform: NodeJS.Platform, home: string): string {
   if (platform === 'darwin') return join(home, 'Library', 'Application Support', APP_NAME);
+  if (platform === 'win32') return join(home, 'AppData', 'Roaming', APP_NAME);
   return join(home, '.config', APP_NAME);
 }
 

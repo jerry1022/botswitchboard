@@ -21,5 +21,15 @@ cpSync(join(repoRoot, 'package-lock.json'), join(vendor, 'package-lock.json'));
 cpSync(join(repoRoot, 'dist'), join(vendor, 'dist'), { recursive: true });
 cpSync(join(repoRoot, 'public'), join(vendor, 'public'), { recursive: true });
 
-const install = spawnSync('npm', ['ci', '--omit=dev'], { cwd: vendor, stdio: 'inherit' });
+const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+const install = spawnSync(npmCmd, ['ci', '--omit=dev'], {
+  cwd: vendor,
+  stdio: 'inherit',
+  shell: process.platform === 'win32',
+  env: process.env,
+});
+if (install.error) {
+  console.error(install.error.message);
+  process.exit(1);
+}
 if (install.status !== 0) process.exit(install.status ?? 1);
