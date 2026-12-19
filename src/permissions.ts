@@ -1,5 +1,18 @@
-import { chmodSync, closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, writeSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import {
+  chmodSync,
+  closeSync,
+  constants,
+  fsyncSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  renameSync,
+  unlinkSync,
+  writeSync,
+} from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 
 function assertRealDirectory(dir: string): void {
   const info = lstatSync(dir);
@@ -49,11 +62,7 @@ function isErrno(error: unknown, code: string): boolean {
   return Boolean(error && typeof error === 'object' && 'code' in error && (error as { code?: string }).code === code);
 }
 
-/**
- * Write a regular file at mode 0600. Refuses to follow a pre-existing symlink
- * (lstat plus O_NOFOLLOW) and refuses to replace a directory.
- */
-export function writePrivateFile(file: string, contents: string): void {
+function assertWritableTarget(file: string): void {
   try {
     const info = lstatSync(file);
     if (info.isSymbolicLink() || !info.isFile()) {
@@ -63,22 +72,84 @@ export function writePrivateFile(file: string, contents: string): void {
     if (error instanceof Error && error.message === 'Refusing to write through a symlink') throw error;
     if (!isErrno(error, 'ENOENT')) throw error;
   }
-  const flags = constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW;
-  let fd: number;
+}
+
+function writeAll(fd: number, contents: string): void {
+  const buffer = Buffer.from(contents, 'utf8');
+  let offset = 0;
+  while (offset < buffer.length) {
+    const written = writeSync(fd, buffer, offset, buffer.length - offset);
+    if (written <= 0) throw new Error('Failed to write private file');
+    offset += written;
+  }
+}
+
+function fsyncDirectory(dir: string): void {
+  let fd: number | undefined;
   try {
-    fd = openSync(file, flags, 0o600);
+    fd = openSync(dir, constants.O_RDONLY);
+    fsyncSync(fd);
+  } catch {
+    // Directory fsync is not available on every platform.
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
+function removeTemp(tempPath: string): void {
+  try {
+    unlinkSync(tempPath);
   } catch (error) {
+    if (!isErrno(error, 'ENOENT')) throw error;
+  }
+}
+
+/**
+ * Write a regular file at mode 0600. The bytes land in a sibling temp file,
+ * are fsynced, then renamed over the target so a crash cannot leave a truncated
+ * config. Refuses to follow a pre-existing symlink and refuses to replace a
+ * directory. A failed write unlinks the temp file.
+ */
+export function writePrivateFile(file: string, contents: string): void {
+  const absolute = resolve(file);
+  assertWritableTarget(absolute);
+  const dir = dirname(absolute);
+  const tempPath = join(dir, `.${basename(absolute)}.${randomBytes(8).toString('hex')}.tmp`);
+  const flags = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW;
+  let fd: number | undefined;
+  let renamed = false;
+  try {
+    fd = openSync(tempPath, flags, 0o600);
+    writeAll(fd, contents);
+    fsyncSync(fd);
+    closeSync(fd);
+    fd = undefined;
+    chmodSync(tempPath, 0o600);
+    assertWritableTarget(absolute);
+    renameSync(tempPath, absolute);
+    renamed = true;
+    ensurePrivateFile(absolute);
+    fsyncDirectory(dir);
+  } catch (error) {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {
+        // The descriptor may already be closed.
+      }
+    }
+    if (!renamed) {
+      try {
+        removeTemp(tempPath);
+      } catch {
+        // Best-effort cleanup; the original error is the one to surface.
+      }
+    }
     if (isErrno(error, 'ELOOP') || isErrno(error, 'EEXIST')) {
       throw new Error('Refusing to write through a symlink');
     }
     throw error;
   }
-  try {
-    writeSync(fd, contents);
-  } finally {
-    closeSync(fd);
-  }
-  ensurePrivateFile(file);
 }
 
 export function writePrivateJson(file: string, value: unknown): void {
