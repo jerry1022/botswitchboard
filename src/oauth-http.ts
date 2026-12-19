@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { createId, createToken, hashToken, safeEqual, safeEqualHex } from './crypto.js';
+import { createId, createToken, hashClientSecret, hashToken, safeEqual, verifyClientSecret } from './crypto.js';
 import {
   ACCESS_TOKEN_TTL_MS,
   AUTH_CODE_TTL_MS,
@@ -10,8 +10,9 @@ import {
   REFRESH_TOKEN_TTL_MS,
   appendRedirectParams,
   authorizationServerMetadata,
-  createOauthSecret,
-  hashOauthSecret,
+  createAuthCode,
+  createClientSecret,
+  createOpaqueToken,
   isAllowedRedirectUri,
   isPkceChallenge,
   mcpResource,
@@ -111,14 +112,14 @@ export function handleRegister(store: Store, req: Request, res: Response): void 
     return;
   }
   const clientId = createId('cli');
-  const clientSecret = method === 'client_secret_post' ? createOauthSecret() : null;
+  const clientSecret = method === 'client_secret_post' ? createClientSecret() : null;
   const createdAt = new Date().toISOString();
   store.insertOauthClient({
     clientId,
     clientName,
     redirectUris,
     tokenEndpointAuthMethod: method,
-    clientSecretHash: clientSecret ? hashOauthSecret(clientSecret) : null,
+    clientSecretHash: clientSecret ? hashClientSecret(clientSecret) : null,
     createdAt,
   });
   res.status(201).json({
@@ -181,8 +182,8 @@ function consentHtml(
   parsed: { request: AuthorizeRequest; clientName: string },
   error?: string | null,
 ): string {
-  const csrf = createOauthSecret();
-  store.insertOauthCsrf(hashToken(csrf), JSON.stringify(parsed.request), isoAfter(CSRF_TTL_MS));
+  const csrf = createOpaqueToken();
+  store.insertOauthCsrf(store.hashOauthOpaque(csrf), JSON.stringify(parsed.request), isoAfter(CSRF_TTL_MS));
   const bots = store.listBots().filter((bot) => bot.enabled).map((bot) => ({ id: bot.id, name: bot.name }));
   return renderConsentPage({
     clientName: parsed.clientName,
@@ -241,7 +242,7 @@ export function handleAuthorizePost(
   noStore(res);
   const body = asRecord(req.body);
   const csrf = bodyString(body, 'csrf');
-  const payload = csrf ? store.takeOauthCsrf(hashToken(csrf), new Date().toISOString()) : null;
+  const payload = csrf ? store.takeOauthCsrf(store.hashOauthOpaque(csrf), new Date().toISOString()) : null;
   if (!payload) {
     res.status(400).type('html').send(renderOauthErrorPage('CSRF token is missing or expired.'));
     return;
@@ -304,9 +305,9 @@ export function handleAuthorizePost(
     res.status(200).type('html').send(consentHtml(store, parsed, 'Select an enabled bot. / 請選擇已啟用的機器人。'));
     return;
   }
-  const code = createOauthSecret();
+  const code = createAuthCode();
   store.insertOauthCode({
-    codeHash: hashToken(code),
+    codeHash: store.hashOauthOpaque(code),
     clientId: parsed.request.clientId,
     redirectUri: parsed.request.redirectUri,
     botId: bot.id,
@@ -328,7 +329,7 @@ function clientAuthOk(store: Store, clientId: string, clientSecret: string): boo
   if (!client) return false;
   if (client.tokenEndpointAuthMethod === 'none') return true;
   if (!client.clientSecretHash || !clientSecret) return false;
-  return safeEqualHex(hashOauthSecret(clientSecret), client.clientSecretHash);
+  return verifyClientSecret(clientSecret, client.clientSecretHash);
 }
 
 function issueTokens(store: Store, clientId: string, botId: string): {
@@ -340,13 +341,13 @@ function issueTokens(store: Store, clientId: string, botId: string): {
 } {
   const now = Date.now();
   const access = createToken();
-  const refresh = createOauthSecret();
+  const refresh = createOpaqueToken();
   store.insertOauthGrant({
     id: createId('ogr'),
     clientId,
     botId,
     accessTokenHash: hashToken(access),
-    refreshTokenHash: hashToken(refresh),
+    refreshTokenHash: store.hashOauthOpaque(refresh),
     accessExpiresAt: isoAfter(ACCESS_TOKEN_TTL_MS, now),
     refreshExpiresAt: isoAfter(REFRESH_TOKEN_TTL_MS, now),
     createdAt: new Date(now).toISOString(),
@@ -385,7 +386,7 @@ export function handleToken(store: Store, issuer: string, req: Request, res: Res
       res.status(400).json({ error: 'invalid_target' });
       return;
     }
-    const consumed = store.consumeOauthCode(hashToken(code), new Date().toISOString());
+    const consumed = store.consumeOauthCode(store.hashOauthOpaque(code), new Date().toISOString());
     if (!consumed || consumed.clientId !== clientId || consumed.redirectUri !== redirectUri) {
       res.status(400).json({ error: 'invalid_grant' });
       return;
@@ -409,7 +410,7 @@ export function handleToken(store: Store, issuer: string, req: Request, res: Res
       res.status(400).json({ error: 'invalid_request' });
       return;
     }
-    const grant = store.findOauthGrantByRefreshHash(hashToken(refresh));
+    const grant = store.findOauthGrantByRefreshHash(store.hashOauthOpaque(refresh));
     const nowIso = new Date().toISOString();
     if (!grant || grant.clientId !== clientId || grant.revoked || grant.refreshExpiresAt <= nowIso) {
       res.status(400).json({ error: 'invalid_grant' });
@@ -421,12 +422,12 @@ export function handleToken(store: Store, issuer: string, req: Request, res: Res
       return;
     }
     const access = createToken();
-    const nextRefresh = createOauthSecret();
+    const nextRefresh = createOpaqueToken();
     const rotated = store.rotateOauthGrant({
       id: grant.id,
       previousRefreshHash: grant.refreshTokenHash,
       accessTokenHash: hashToken(access),
-      refreshTokenHash: hashToken(nextRefresh),
+      refreshTokenHash: store.hashOauthOpaque(nextRefresh),
       accessExpiresAt: isoAfter(ACCESS_TOKEN_TTL_MS),
       refreshExpiresAt: isoAfter(REFRESH_TOKEN_TTL_MS),
       updatedAt: nowIso,

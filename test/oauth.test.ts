@@ -454,6 +454,25 @@ describe('oauth security negatives', () => {
     expect(token.status).toBe(401);
   });
 
+  it('rate-limits OAuth registration attempts', async () => {
+    const { base } = await boot();
+    let lastStatus = 0;
+    for (let i = 0; i < 61; i += 1) {
+      const response = await fetch(`${base}/oauth/register`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ client_name: 'Probe', redirect_uris: ['javascript:alert(1)'] }),
+      });
+      lastStatus = response.status;
+      if (response.status === 429) {
+        expect(response.headers.get('cache-control')).toBe('no-store');
+        expect(await response.json()).toMatchObject({ error: 'rate_limited' });
+        break;
+      }
+    }
+    expect(lastStatus).toBe(429);
+  });
+
   it('escapes consent HTML and keeps oauth sources free of DOM XSS sinks', async () => {
     const { base } = await boot();
     const registered = await fetch(`${base}/oauth/register`, {

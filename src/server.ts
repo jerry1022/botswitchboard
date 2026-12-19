@@ -166,7 +166,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
 
   const oauthLimiter = rateLimit({
     windowMs: 60_000,
-    max: 60,
+    max: LIMITS.oauthPerMinute,
     standardHeaders: true,
     legacyHeaders: false,
     handler: (_req, res) => {
@@ -175,18 +175,20 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     },
   });
 
-  app.options('/.well-known/oauth-protected-resource', handleOauthOptions);
-  app.options('/.well-known/oauth-protected-resource/mcp', handleOauthOptions);
-  app.options('/.well-known/oauth-authorization-server', handleOauthOptions);
-  app.options('/oauth/register', handleOauthOptions);
-  app.options('/oauth/token', handleOauthOptions);
-  app.get('/.well-known/oauth-protected-resource', (_req, res) => sendProtectedResourceMetadata(issuer, res));
-  app.get('/.well-known/oauth-protected-resource/mcp', (_req, res) => sendProtectedResourceMetadata(issuer, res));
-  app.get('/.well-known/oauth-authorization-server', (_req, res) => sendAuthorizationServerMetadata(issuer, res));
-  app.get('/oauth/consent.css', (_req, res) => sendConsentCss(res));
+  app.options('/.well-known/oauth-protected-resource', oauthLimiter, handleOauthOptions);
+  app.options('/.well-known/oauth-protected-resource/mcp', oauthLimiter, handleOauthOptions);
+  app.options('/.well-known/oauth-authorization-server', oauthLimiter, handleOauthOptions);
+  app.options('/oauth/register', oauthLimiter, handleOauthOptions);
+  app.options('/oauth/token', oauthLimiter, handleOauthOptions);
+  app.get('/.well-known/oauth-protected-resource', oauthLimiter, (_req, res) => sendProtectedResourceMetadata(issuer, res));
+  app.get('/.well-known/oauth-protected-resource/mcp', oauthLimiter, (_req, res) => sendProtectedResourceMetadata(issuer, res));
+  app.get('/.well-known/oauth-authorization-server', oauthLimiter, (_req, res) =>
+    sendAuthorizationServerMetadata(issuer, res),
+  );
+  app.get('/oauth/consent.css', oauthLimiter, (_req, res) => sendConsentCss(res));
   app.post('/oauth/register', oauthLimiter, (req, res) => handleRegister(store, req, res));
-  app.get('/oauth/authorize', (req, res) => handleAuthorizeGet(store, issuer, req, res));
-  app.post('/oauth/authorize', (req, res) => handleAuthorizePost(store, issuer, runtime, req, res));
+  app.get('/oauth/authorize', oauthLimiter, (req, res) => handleAuthorizeGet(store, issuer, req, res));
+  app.post('/oauth/authorize', oauthLimiter, (req, res) => handleAuthorizePost(store, issuer, runtime, req, res));
   app.post('/oauth/token', oauthLimiter, (req, res) => handleToken(store, issuer, req, res));
 
   app.get('/api/overview', (_req, res) => {
@@ -483,13 +485,13 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     }
   });
 
-  app.get('/api/admin/oauth/tokens', (req, res) => {
+  app.get('/api/admin/oauth/tokens', oauthLimiter, (req, res) => {
     res.setHeader('cache-control', 'no-store');
     if (!requireAdmin(req, res)) return;
     handleListOauthTokens(store, res);
   });
 
-  app.delete('/api/admin/oauth/tokens/:id', (req, res) => {
+  app.delete('/api/admin/oauth/tokens/:id', oauthLimiter, (req, res) => {
     res.setHeader('cache-control', 'no-store');
     if (!requireAdmin(req, res)) return;
     const id = typeof req.params.id === 'string' ? req.params.id : '';

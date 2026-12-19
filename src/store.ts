@@ -1,4 +1,5 @@
 import './quiet.js';
+import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
@@ -10,7 +11,7 @@ import {
   type ContextDocSummary,
   type ContextSlug,
 } from './context-docs.js';
-import { dummyTokenHash, hashToken, safeEqualHex } from './crypto.js';
+import { dummyTokenHash, hashOpaqueToken, hashToken, safeEqualHex } from './crypto.js';
 import type { OauthAuthCode, OauthClient, OauthGrant, OauthGrantPublic, TokenEndpointAuthMethod } from './oauth.js';
 import { likePattern } from './validate.js';
 import type {
@@ -567,6 +568,7 @@ function mapApproval(row: ApprovalRow): Approval {
 
 export class Store {
   private readonly db: DatabaseSync;
+  private readonly oauthHmacKey: string;
 
   constructor(path: string) {
     if (path !== ':memory:') {
@@ -576,7 +578,22 @@ export class Store {
     this.db.exec(SCHEMA);
     this.migrate();
     this.ensureDefaultContextDocs();
+    this.oauthHmacKey = this.loadOrCreateOauthHmacKey();
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_channel_seq ON messages(channel, seq)`);
+  }
+
+  hashOauthOpaque(value: string): string {
+    return hashOpaqueToken(value, this.oauthHmacKey);
+  }
+
+  private loadOrCreateOauthHmacKey(): string {
+    const row = asObject<{ value: string }>(
+      this.db.prepare(`SELECT value FROM schema_meta WHERE key = 'oauth_hmac_key'`).get(),
+    );
+    if (row?.value) return row.value;
+    const key = randomBytes(32).toString('base64url');
+    this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('oauth_hmac_key', ?)`).run(key);
+    return key;
   }
 
   /** Upgrade databases created before message seq cursors, pinned memory, shared context docs, kill switch, and approvals. */

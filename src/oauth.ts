@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { hashToken, safeEqual } from './crypto.js';
+import { safeEqual } from './crypto.js';
 
 export const OAUTH_SCOPE = 'mcp';
 export const AUTH_CODE_TTL_MS = 120_000;
@@ -116,7 +116,15 @@ export function wwwAuthenticateHeader(issuer: string): string {
   return `Bearer resource_metadata="${issuer.replace(/\/$/, '')}/.well-known/oauth-protected-resource"`;
 }
 
-export function createOauthSecret(): string {
+export function createOpaqueToken(): string {
+  return randomBytes(32).toString('base64url');
+}
+
+export function createAuthCode(): string {
+  return randomBytes(32).toString('base64url');
+}
+
+export function createClientSecret(): string {
   return randomBytes(32).toString('base64url');
 }
 
@@ -194,10 +202,6 @@ export function resourceMatches(resource: string | null | undefined, issuer: str
   const expected = mcpResource(issuer);
   const trimmed = resource.trim().replace(/\/$/, '');
   return trimmed === expected || trimmed === issuer.replace(/\/$/, '');
-}
-
-export function hashOauthSecret(value: string): string {
-  return hashToken(value);
 }
 
 export const CONSENT_CSS = `body{margin:0;font-family:ui-sans-serif,system-ui,sans-serif;background:#10141c;color:#e8edf5}
