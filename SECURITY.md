@@ -4,7 +4,7 @@ BotSwitchboard is a local collaboration bus for agents you already trust with to
 
 ## v0.4 remote bridge
 
-A tunnel or reverse proxy can publish `/mcp` and the inbound webhook without publishing the operator console. If a request carries `x-forwarded-for`, `x-forwarded-host`, `cf-connecting-ip`, or `forwarded`, or if the TCP peer is not loopback, BotSwitchboard returns `403` for the dashboard and every `/api/*` route except `POST /api/webhooks/inbound/:botId`. Direct loopback requests without those headers keep the previous dashboard and admin behavior. Non-loopback `publicUrl` values must use `https://`. Inbound webhook HMAC checks use `crypto.timingSafeEqual`. Outbound wake URLs still go through the SSRF guard.
+A tunnel or reverse proxy can publish `/mcp` and the inbound webhook without publishing the operator console. If a request carries `x-forwarded-for`, `x-forwarded-host`, `cf-connecting-ip`, or `forwarded`, or if the TCP peer is not loopback, BotSwitchboard returns `403` for the dashboard and every `/api/*` route except `POST /api/webhooks/inbound/:botId`. Direct loopback requests without those headers keep the previous dashboard and admin behavior. Non-loopback `publicUrl` values must use `https://`. Inbound webhook HMAC checks use `crypto.timingSafeEqual`. The inbound webhook is rate-limited to 60 requests per minute per bot and remote address. Outbound wake URLs still go through the SSRF guard.
 
 ## v0.2.1 hardening
 

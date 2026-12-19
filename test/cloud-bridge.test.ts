@@ -256,6 +256,25 @@ describe('universal webhook bot inbound', () => {
     expect(reply.wakes[0]?.status).toBe('blocked_hop_limit');
   });
 
+  it('rate-limits inbound webhook authorization attempts', async () => {
+    const { base } = await boot();
+    let lastStatus = 0;
+    for (let i = 0; i < 61; i += 1) {
+      const response = await fetch(`${base}/api/webhooks/inbound/cloud-bot`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer wrong-token' },
+        body: JSON.stringify({ type: 'message', body: 'probe' }),
+      });
+      lastStatus = response.status;
+      if (response.status === 429) {
+        expect(response.headers.get('cache-control')).toBe('no-store');
+        expect(await response.json()).toMatchObject({ error: 'rate_limited' });
+        break;
+      }
+    }
+    expect(lastStatus).toBe(429);
+  });
+
   it('rejects oversized inbound bodies', async () => {
     const { base } = await boot();
     const oversized = await fetch(`${base}/api/webhooks/inbound/cloud-bot`, {

@@ -7,6 +7,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { adminFromRequest, bearerFromRequest } from './auth.js';
 import { appendBotConfig } from './config.js';
 import { safeEqual } from './crypto.js';
@@ -465,7 +466,22 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     }
   });
 
-  app.post('/api/webhooks/inbound/:botId', async (req, res, next) => {
+  const inboundWebhookLimiter = rateLimit({
+    windowMs: 60_000,
+    max: LIMITS.inboundWebhookPerMinute,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+      const botId = typeof req.params.botId === 'string' ? req.params.botId : 'unknown';
+      return `${req.socket.remoteAddress ?? 'unknown'}:${botId}`;
+    },
+    handler: (_req, res) => {
+      res.setHeader('cache-control', 'no-store');
+      res.status(429).json({ error: 'rate_limited' });
+    },
+  });
+
+  app.post('/api/webhooks/inbound/:botId', inboundWebhookLimiter, async (req, res, next) => {
     try {
       res.setHeader('cache-control', 'no-store');
       let botId: string;
