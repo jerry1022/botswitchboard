@@ -814,7 +814,25 @@
     }
   }
 
-  var dialogState = { mode: 'form', presets: [], selected: 'claude-code', opener: null };
+  var dialogState = { mode: 'form', presets: [], selected: 'claude-code', opener: null, requestId: 0, abort: null };
+
+  function beginDialogRequest() {
+    dialogState.requestId += 1;
+    if (dialogState.abort) {
+      try { dialogState.abort.abort(); } catch (error) { /* already settled */ }
+    }
+    dialogState.abort = typeof AbortController === 'function' ? new AbortController() : null;
+    return dialogState.requestId;
+  }
+
+  function dialogRequestCurrent(requestId) {
+    var dialog = document.getElementById('bot-dialog');
+    return requestId === dialogState.requestId && Boolean(dialog) && !dialog.hidden;
+  }
+
+  function isAbortError(error) {
+    return Boolean(error) && (error.name === 'AbortError' || error.code === 20);
+  }
 
   function valueOf(id) {
     var node = document.getElementById(id);
@@ -921,6 +939,7 @@
   }
 
   function closeDialog() {
+    beginDialogRequest();
     clearIssued();
     dialogState.mode = 'form';
     var dialog = document.getElementById('bot-dialog');
@@ -1038,6 +1057,7 @@
   }
 
   function openAdd() {
+    beginDialogRequest();
     clearIssued();
     dialogState.mode = 'form';
     var form = document.getElementById('bot-form');
@@ -1051,6 +1071,7 @@
   }
 
   function openConnect(botId) {
+    var requestId = beginDialogRequest();
     clearIssued();
     dialogState.mode = 'connect';
     var form = document.getElementById('bot-form');
@@ -1059,12 +1080,16 @@
     if (issued) issued.hidden = false;
     refreshDialogLabels();
     openDialog(document.activeElement);
-    fetch('/api/presets?botId=' + encodeURIComponent(botId), { headers: { accept: 'application/json' } }).then(function (response) {
+    var init = { headers: { accept: 'application/json' } };
+    if (dialogState.abort) init.signal = dialogState.abort.signal;
+    fetch('/api/presets?botId=' + encodeURIComponent(botId), init).then(function (response) {
       if (!response.ok) throw new Error('status');
       return response.json();
     }).then(function (body) {
+      if (!dialogRequestCurrent(requestId)) return;
       showPresets(body.presets || [], { token: '', wakeSecret: '' });
-    }).catch(function () {
+    }).catch(function (error) {
+      if (!dialogRequestCurrent(requestId) || isAbortError(error)) return;
       var note = document.getElementById('bot-preset-note');
       if (note) note.textContent = t('writeFailed');
     });
@@ -1111,11 +1136,14 @@
       if (wakeSecret) payload.wakeSecret = wakeSecret;
       if (wakeAuthorization) payload.wakeAuthorization = wakeAuthorization;
       if (email) payload.email = email;
-      fetch('/api/admin/bots', {
+      var requestId = beginDialogRequest();
+      var init = {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json', 'x-admin-token': adminToken },
         body: JSON.stringify(payload),
-      }).then(function (response) {
+      };
+      if (dialogState.abort) init.signal = dialogState.abort.signal;
+      fetch('/api/admin/bots', init).then(function (response) {
         return response.json().catch(function () { return {}; }).then(function (body) {
           if (!response.ok) {
             var failure = body || {};
@@ -1125,6 +1153,7 @@
           return body;
         });
       }).then(function (body) {
+        if (!dialogRequestCurrent(requestId)) return;
         if (result) result.textContent = '';
         var secretInput = document.getElementById('bot-wake-secret');
         if (secretInput) secretInput.value = '';
@@ -1133,6 +1162,7 @@
         showPresets(body.presets || [], { token: body.token || '', wakeSecret: body.wakeSecret || '' });
         return refresh();
       }).catch(function (body) {
+        if (!dialogRequestCurrent(requestId) || isAbortError(body)) return;
         if (result) result.textContent = errorText(body && body.error);
       });
     });

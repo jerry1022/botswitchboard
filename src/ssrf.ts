@@ -39,7 +39,8 @@ const BLOCKED_HOSTS = new Set([
 const loopV4 = new BlockList();
 loopV4.addSubnet('127.0.0.0', 8, 'ipv4');
 
-const LOOPBACK_NAMES = new Set(['localhost', '127.0.0.1', '::1']);
+const loopV6 = new BlockList();
+loopV6.addAddress('::1', 'ipv6');
 
 export type LookupAddresses = (hostname: string) => Promise<string[]>;
 
@@ -128,13 +129,34 @@ export function isBlockedIp(raw: string): boolean {
   return true;
 }
 
-/** True only for 127.0.0.0/8, ::1, and IPv6 forms that embed a loopback IPv4 address. */
+function isIpv6LoopbackLiteral(ip: string): boolean {
+  if (loopV6.check(ip, 'ipv6')) return true;
+  const parts = expandIpv6(ip);
+  if (!parts || parts.length !== 8) return false;
+  return parts.slice(0, 7).every((part) => part === 0) && parts[7] === 1;
+}
+
+/**
+ * Canonical host for the local allow-list: localhost, 127.0.0.1, or ::1.
+ * Expanded IPv6 loopback and bracketed literals collapse to ::1.
+ * IPv4-mapped loopback stays off the allow-list host set; mapped private
+ * and metadata addresses are never accepted here.
+ */
+export function canonicalLoopbackAllowHost(hostname: string): string | null {
+  const host = stripIpBrackets(hostname.trim().toLowerCase());
+  if (host === 'localhost') return 'localhost';
+  if (host === '127.0.0.1') return '127.0.0.1';
+  if (isIP(host) === 6 && isIpv6LoopbackLiteral(host)) return '::1';
+  return null;
+}
+
+/** True only for 127.0.0.0/8, ::1 (including expanded forms), and IPv6 forms that embed a loopback IPv4 address. */
 export function isLoopbackIp(raw: string): boolean {
   const ip = stripIpBrackets(raw.trim().toLowerCase());
   const family = isIP(ip);
   if (family === 4) return loopV4.check(ip, 'ipv4');
   if (family === 6) {
-    if (ip === '::1') return true;
+    if (isIpv6LoopbackLiteral(ip)) return true;
     const embedded = embeddedIpv4(ip);
     if (embedded && isIP(embedded) === 4) return loopV4.check(embedded, 'ipv4');
     return false;
@@ -164,8 +186,8 @@ export function parseLocalAllowEntry(raw: string): LocalAllowEntry | null {
   }
   if (url.username || url.password || url.search || url.hash) return null;
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
-  const hostname = stripIpBrackets(url.hostname).toLowerCase();
-  if (!LOOPBACK_NAMES.has(hostname) || !url.port) return null;
+  const hostname = canonicalLoopbackAllowHost(url.hostname);
+  if (!hostname || !url.port) return null;
   return {
     protocol: url.protocol,
     hostname,
@@ -184,8 +206,8 @@ function pathMatches(entryPath: string, targetPath: string): boolean {
 
 /** True when the target URL is covered by a parsed loopback allow-list entry. */
 export function matchesLocalAllowlist(target: URL, allowlist: readonly string[]): boolean {
-  const hostname = stripIpBrackets(target.hostname).toLowerCase();
-  if (!LOOPBACK_NAMES.has(hostname) || !target.port) return false;
+  const hostname = canonicalLoopbackAllowHost(target.hostname);
+  if (!hostname || !target.port) return false;
   const path = target.pathname || '/';
   for (const raw of allowlist) {
     const entry = parseLocalAllowEntry(raw);

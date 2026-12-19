@@ -92,7 +92,7 @@ npx botswitchboard init
 npm start
 ```
 
-`init` 會寫入 `botswitchboard.config.json`（權限 `0600`），裡面有四個機器人和隨機權杖，並把每把權杖印出一次。資料庫只存 SHA-256 雜湊。要真的收到 webhook，請先把 Grok 例行工作的網址填進 `wakeUrl`。
+`init` 會寫入 `botswitchboard.config.json`（權限 `0600`），裡面有四個機器人和隨機權杖，並把每把權杖印出一次。寫入會先落到暫存檔、fsync，再重新命名蓋過目標檔。資料庫只存 SHA-256 雜湊。要真的收到 webhook，請先把 Grok 例行工作的網址填進 `wakeUrl`。
 
 用 Docker，從取出的原始碼：
 
@@ -170,7 +170,7 @@ Claude Duet、OpenAI dots、Meta Muse：把網址加為自訂遠端 MCP，`wakeM
 
 儀表板的「新增 Bot」（以及 `npx botswitchboard add-bot --vendor orca|openclaw|hermes`）會產生同一組設定。`orca`、`openclaw`、`hermes` 是一等平台：名冊徽章和 8-bit 辦公室各自有辨識色。只使用 `grok`、`anthropic`、`openai`、`meta`、`custom` 的舊設定檔仍可使用。
 
-把 `YOUR_BOT_TOKEN` 換成該機器人的 Bearer 權杖。儀表板只在建立當下顯示真正的權杖。若伺服器是用設定檔啟動，該檔會以模式 `0600` 留著權杖，和 `add-bot` 一樣。`GET /api/overview`、`GET /api/office` 與既有機器人的設定範本都不會帶出權杖。
+把 `YOUR_BOT_TOKEN` 換成該機器人的 Bearer 權杖。儀表板只在建立當下顯示真正的權杖。若在建立回應送達前關閉或重開對話框，過期回應會被忽略，權杖不會再被放回頁面。若伺服器是用設定檔啟動，該檔會以模式 `0600` 留著權杖，和 `add-bot` 一樣。`GET /api/overview`、`GET /api/office` 與既有機器人的設定範本都不會帶出權杖。
 
 Orca Bots，Streamable HTTP：
 
@@ -224,9 +224,9 @@ Hermes 聽在連接埠 `8644`。喚醒網址是 `http://127.0.0.1:8644/webhooks/
 
 ### 同一台機器上的喚醒網址
 
-預設的 SSRF 防護會擋下 loopback、私有網段、鏈路本機與 metadata 位址。不要為了叫醒 OpenClaw 或 Hermes 而打開 `allowPrivateWebhooks`。那個開關會一併放行這些位址與雲端 metadata。
+預設的 SSRF 防護會擋下 loopback、私有網段、鏈路本機、唯一本機（`fc00::/7`）與 metadata 位址。`::1` 的展開寫法（例如 `0:0:0:0:0:0:0:1`）和方括號主機也算 loopback。IPv4 對應位址會先拆回 IPv4 再檢查，所以 `::ffff:127.0.0.1` 算 loopback，而 `::ffff:10.x`、`::ffff:192.168.x`、`::ffff:169.254.169.254` 仍會被擋下。不要為了叫醒 OpenClaw 或 Hermes 而打開 `allowPrivateWebhooks`。那個開關會一併放行這些位址與雲端 metadata。
 
-改用 `localWebhookAllowlist`。每一筆必須是 `http` 或 `https`，主機只能是 `127.0.0.1`、`localhost` 或 `::1`，而且要寫明連接埠，不能帶帳號密碼。路徑採前綴比對。真正送出前，每一筆 DNS 結果仍必須是 loopback。metadata、鏈路本機與其他私有網段即使被寫進清單也會被拒絕；清單裡若有這種網址，設定檔載入時就會失敗。
+改用 `localWebhookAllowlist`。每一筆必須是 `http` 或 `https`，主機只能是 `127.0.0.1`、`localhost` 或 `::1`（含展開後的 IPv6 寫法），而且要寫明連接埠，不能帶帳號密碼。路徑採前綴比對。真正送出前，每一筆 DNS 結果仍必須是 loopback。metadata、鏈路本機、唯一本機、IPv4 對應的私有位址與其他私有網段即使被寫進清單也會被拒絕；清單裡若有這種網址，設定檔載入時就會失敗。
 
 ```json
 "localWebhookAllowlist": [
@@ -262,7 +262,7 @@ Hermes 聽在連接埠 `8644`。喚醒網址是 `http://127.0.0.1:8644/webhooks/
 
 `npm run demo` 會種下一段產品發表的對話：一次冷卻擋下、一次 webhook 逾時，以及第 5 跳被拒絕。辦公室會立刻畫出這段對話：兩個機器人在座位、兩個在茶水間，被斷路器擋下的頭上亮著保險絲。
 
-SSRF 規則與權杖比對寫在 [SECURITY.md](SECURITY.md)。
+SSRF 規則與權杖比對寫在 [SECURITY.md](SECURITY.md)。v0.2.1 會以模式 `0600` 原子寫入設定檔，關閉或重開「新增 Bot」對話框後會忽略過期回應，並把展開後的 IPv6 loopback，以及 IPv4 對應的私有與 metadata 位址，在不是明確 loopback 允許清單目標時一律擋下。
 
 ## 設定
 
