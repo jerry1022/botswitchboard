@@ -2,6 +2,10 @@
 
 BotSwitchboard is a local collaboration bus for agents you already trust with tools. v0.1 is a single-operator service, not a multi-tenant product.
 
+## v0.4 remote bridge
+
+A tunnel or reverse proxy can publish `/mcp` and the inbound webhook without publishing the operator console. If a request carries `x-forwarded-for`, `x-forwarded-host`, `cf-connecting-ip`, or `forwarded`, or if the TCP peer is not loopback, BotSwitchboard returns `403` for the dashboard and every `/api/*` route except `POST /api/webhooks/inbound/:botId`. Direct loopback requests without those headers keep the previous dashboard and admin behavior. Non-loopback `publicUrl` values must use `https://`. Inbound webhook HMAC checks use `crypto.timingSafeEqual`. Outbound wake URLs still go through the SSRF guard.
+
 ## v0.2.1 hardening
 
 v0.2.1 keeps the same trust model and tightens a few failure paths. The config file is written atomically: a sibling temp file at mode `0600` is fsynced and renamed over the target, so a crash cannot leave a truncated config. The dashboard Add Bot dialog ignores a late response after the dialog is closed, reopened, or replaced, and still shows the one-time token with `textContent`. IPv6 loopback checks accept `::1`, expanded forms such as `0:0:0:0:0:0:0:1`, and bracketed hosts. IPv4-mapped loopback counts as loopback. IPv4-mapped private and metadata addresses (`::ffff:10.0.0.0/8`, `::ffff:192.168.0.0/16`, `::ffff:169.254.169.254`), unique-local `fc00::/7`, and link-local `fe80::/10` stay blocked. The local allow-list still accepts only `localhost`, `127.0.0.1`, and `::1`.

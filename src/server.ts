@@ -11,6 +11,8 @@ import { adminFromRequest, bearerFromRequest } from './auth.js';
 import { appendBotConfig } from './config.js';
 import { safeEqual } from './crypto.js';
 import { ServiceError } from './errors.js';
+import { authenticateInboundWebhook } from './inbound-webhook.js';
+import { adminLocalIsolation } from './isolation.js';
 import { createMcpServer } from './mcp.js';
 import { deriveOffice, parseOfficeSignalLimit } from './office.js';
 import { connectPresets } from './presets.js';
@@ -47,6 +49,8 @@ export interface AppHandle {
   server: Server | null;
   close: () => Promise<void>;
 }
+
+type RequestWithRawBody = Request & { rawBody?: string };
 
 function publicDir(): string {
   const here = dirname(fileURLToPath(import.meta.url));
@@ -92,7 +96,15 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   const app = express();
   app.disable('x-powered-by');
   app.use(securityHeaders);
-  app.use(express.json({ limit: LIMITS.jsonBody }));
+  app.use(adminLocalIsolation);
+  app.use(
+    express.json({
+      limit: LIMITS.jsonBody,
+      verify: (req, _res, buf) => {
+        (req as RequestWithRawBody).rawBody = buf.toString('utf8');
+      },
+    }),
+  );
 
   const sessions = new Map<string, SessionRecord>();
   const started = Date.now();
@@ -448,6 +460,79 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
       const result = await switchboard.adminDeleteMemory(namespace, key);
       res.setHeader('cache-control', 'no-store');
       res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/webhooks/inbound/:botId', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      let botId: string;
+      try {
+        botId = normalizeBotId(typeof req.params.botId === 'string' ? req.params.botId : '');
+      } catch {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const rawBody = (req as RequestWithRawBody).rawBody ?? '';
+      const auth = authenticateInboundWebhook({
+        store,
+        botId,
+        authorization: req.get('authorization'),
+        originalUrl: req.originalUrl,
+        signature: req.get('x-botswitchboard-signature'),
+        timestamp: req.get('x-botswitchboard-timestamp'),
+        rawBody,
+      });
+      const killSwitch = store.getKillSwitch();
+      if (killSwitch.wakesPaused || auth.bot.paused) {
+        res.status(503).json({
+          error: 'paused',
+          message: killSwitch.wakesPaused ? 'Global kill switch is paused' : 'Bot is paused',
+        });
+        return;
+      }
+      const body = req.body as Record<string, unknown> | undefined;
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const kind =
+        body.type === 'task' || (body.type === undefined && typeof body.title === 'string' && typeof body.body !== 'string')
+          ? 'task'
+          : 'message';
+      if (kind === 'task') {
+        if (typeof body.title !== 'string') {
+          res.status(400).json({ error: 'invalid_input' });
+          return;
+        }
+        const result = await switchboard.createTask(auth.bot.id, {
+          title: body.title,
+          ...(typeof body.description === 'string' ? { description: body.description } : {}),
+          ...(typeof body.assignee === 'string' ? { assignee: body.assignee } : {}),
+          ...(body.priority === 'low' || body.priority === 'normal' || body.priority === 'high' || body.priority === 'urgent'
+            ? { priority: body.priority }
+            : {}),
+          ...(Array.isArray(body.tags) ? { tags: body.tags.filter((tag): tag is string => typeof tag === 'string') } : {}),
+        });
+        res.status(201).json(result);
+        return;
+      }
+      if (typeof body.body !== 'string') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const result = await switchboard.postMessage(auth.bot.id, {
+        body: body.body,
+        ...(typeof body.channel === 'string' ? { channel: body.channel } : {}),
+        ...(Array.isArray(body.mentions)
+          ? { mentions: body.mentions.filter((mention): mention is string => typeof mention === 'string') }
+          : {}),
+        ...(Array.isArray(body.tags) ? { tags: body.tags.filter((tag): tag is string => typeof tag === 'string') } : {}),
+        ...(typeof body.replyTo === 'string' ? { replyTo: body.replyTo } : {}),
+      });
+      res.status(201).json(result);
     } catch (error) {
       next(error);
     }

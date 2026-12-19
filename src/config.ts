@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { createSecret, createToken, hashToken } from './crypto.js';
 import { ServiceError } from './errors.js';
 import { writePrivateFile } from './permissions.js';
+import { PublicUrlError, resolveConfiguredPublicUrl } from './public-url.js';
 import { parseLocalAllowEntry } from './ssrf.js';
 import type { Store } from './store.js';
 import { DEFAULT_CIRCUIT, VENDORS, type CircuitConfig, type Vendor, type WakeMode } from './types.js';
@@ -158,6 +159,17 @@ export function loadConfig(configPath: string, overrides?: { host?: string; port
     ...DEFAULT_CIRCUIT,
     ...cleanCircuit(file.circuitBreaker),
   };
+  const fallbackPublicUrl = `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}`;
+  let publicUrl: string;
+  try {
+    publicUrl = resolveConfiguredPublicUrl({
+      fileUrl: file.publicUrl ?? null,
+      fallback: fallbackPublicUrl,
+    });
+  } catch (error) {
+    if (error instanceof PublicUrlError) throw new Error(error.message);
+    throw error;
+  }
   return {
     file,
     configPath: absolute,
@@ -165,7 +177,7 @@ export function loadConfig(configPath: string, overrides?: { host?: string; port
     host,
     port,
     adminToken: file.adminToken ?? null,
-    publicUrl: file.publicUrl || `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}`,
+    publicUrl,
     allowPrivateWebhooks: file.allowPrivateWebhooks === true,
     localWebhookAllowlist,
     circuit,

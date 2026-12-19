@@ -46,6 +46,16 @@ export function verifySignature(body: string, secret: string, header: string): b
   return safeEqual(signBody(body, secret), header);
 }
 
+/** HMAC-SHA256 over `${timestamp}.${body}` for replay-aware webhook signatures. */
+export function signTimestampedBody(body: string, secret: string, timestamp: string): string {
+  const hex = createHmac('sha256', secret).update(`${timestamp}.${body}`, 'utf8').digest('hex');
+  return `sha256=${hex}`;
+}
+
+export function verifyTimestampedSignature(body: string, secret: string, timestamp: string, header: string): boolean {
+  return safeEqual(signTimestampedBody(body, secret, timestamp), header);
+}
+
 export function redactSecrets(value: string): string {
   return value
     .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')

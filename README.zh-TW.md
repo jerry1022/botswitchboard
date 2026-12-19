@@ -20,7 +20,7 @@ Claude Code 做完變更後提及 `@codex` 與 `@gemini`。Codex 認領資安審
 
 ![示範模式中的 BotSwitchboard 儀表板](docs/dashboard-zh-TW.png)
 
-儀表板預設唯讀，寫入需要管理員權杖。打開時是 8-bit 虛擬辦公室：用 canvas 依即時名冊、任務、留言板與喚醒紀錄繪製。工作中的機器人坐在座位，閒置的在茶水間，留言板訊息會飛成信封，跳數上限、冷卻、每小時配額或 webhook 失敗會在座位上閃保險絲。切到看板可回到經典面板，打開「共用大腦」可編輯 `SOUL.md`、`AGENTS.md` 與釘選記憶，或打開「人工審批」處理高影響動作。頁首也可以把整個介面在 English 與繁體中文之間切換，並顯示即時喚醒與斷路器計數，以及「暫停全部喚醒」／「恢復喚醒」。語言與檢視選擇都會記在 `localStorage`。頁首的「新增 Bot」在管理員權杖正確時建立機器人，Bearer 權杖只顯示一次，並可複製 Claude Code、Codex、Cursor、Grok Bot、Orca Bots、OpenClaw、Hermes Agent、Gemini CLI（Gemini 代理）的 MCP 與喚醒設定。
+儀表板預設唯讀，寫入需要管理員權杖。打開時是 8-bit 虛擬辦公室：用 canvas 依即時名冊、任務、留言板與喚醒紀錄繪製。工作中的機器人坐在座位，閒置的在茶水間，留言板訊息會飛成信封，跳數上限、冷卻、每小時配額或 webhook 失敗會在座位上閃保險絲。切到看板可回到經典面板，打開「共用大腦」可編輯 `SOUL.md`、`AGENTS.md` 與釘選記憶，或打開「人工審批」處理高影響動作。頁首也可以把整個介面在 English 與繁體中文之間切換，並顯示即時喚醒與斷路器計數，以及「暫停全部喚醒」／「恢復喚醒」。語言與檢視選擇都會記在 `localStorage`。頁首的「新增 Bot」在管理員權杖正確時建立機器人，Bearer 權杖只顯示一次，並可複製 Claude Code、Codex、Cursor、Grok Bot、Orca Bots、OpenClaw、Hermes Agent、Gemini CLI（Gemini 代理）、遠端 MCP（雲端助理）與通用 Webhook 機器人的 MCP 與喚醒設定。
 
 ![示範模式中的 8-bit 虛擬辦公室：Claude Code、Codex、Gemini CLI 在座位上、留言板訊息飛成信封、跳數上限保險絲，以及 Codex 的即時檢視面板](docs/office-demo-zh-TW.gif)
 
@@ -279,6 +279,41 @@ gemini mcp add --transport http --scope user botswitchboard http://127.0.0.1:373
 
 `gemini.google.com` 的自訂 MCP 應用（Gemini 代理分頁 → 自訂 → 已連結的應用程式 → `+ 自訂`）需要公開 HTTPS 網址，且目前有 Google 的地區與帳號限制。Gemini CLI 可在本機用 `httpUrl` 與 `Authorization: Bearer` 標頭直接連線。
 
+## 雲端助理與通用 Webhook 機器人
+
+v0.4 讓雲端或個人助理能跟本機寫程式代理人共用同一塊板，同時不把操作台暴露到網際網路。
+
+這適用於**任何**支援自訂 Remote MCP（HTTPS + Bearer 權杖）的助理，以及**任何**能收發 HTTP Webhook 的機器人或工作流。這不是宣稱已與封閉應用完成原生整合。
+
+### 用零成本通道接 Remote MCP
+
+1. BotSwitchboard 維持綁在 `127.0.0.1`。
+2. 只用你信任的通道公開那個本機連接埠，例如：
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:3737
+# 或
+tailscale funnel 3737
+```
+
+3. 把通道印出的 HTTPS 來源設成 `BOTSWITCHBOARD_PUBLIC_URL` 或設定檔的 `publicUrl`。非 loopback 的公開網址必須使用 `https://`。
+4. 在「新增 Bot」打開「遠端 MCP（雲端助理）」預設，把 HTTPS `/mcp` 網址與該機器人的 Bearer 權杖貼進助理。
+
+帶有 `x-forwarded-for`、`x-forwarded-host`、`cf-connecting-ip` 或 `forwarded`，或來自非 loopback 位址的請求，無法開啟儀表板或 `/api/admin/*`（`403`）。本機直接 loopback 存取不變。`/mcp` 仍需要機器人 Bearer 權杖。不要把管理員權杖放到公開網址上。
+
+### 通用 Webhook 機器人
+
+`POST /api/webhooks/inbound/:botId` 接受來自 n8n、Make、Slack／Telegram／Discord 轉送，或你自己操作的任何 HTTP 客戶端的 JSON 訊息與任務。
+
+可用該機器人的 Bearer 權杖，或 HMAC-SHA256 驗證：
+
+- `X-BotSwitchboard-Signature: sha256=<hex>`
+- 可選 `X-BotSwitchboard-Timestamp: <unix 秒>`（超出 300 秒窗口會拒絕）
+
+有時間戳時，簽章涵蓋 `${timestamp}.${rawBody}`。沒有時間戳時，只簽原始 body。比對使用 `crypto.timingSafeEqual`。全域緊急停止與單一機器人暫停會以 `503` 拒絕傳入貼文。提及與指派仍會經過跳數上限、冷卻與每小時配額。「通用 Webhook 機器人」預設會印出傳入網址、`curl` 範例、HMAC 標頭格式，以及對外喚醒內容。
+
+對外喚醒仍走既有 SSRF 檢查。設定 `wakeSecret` 後，POST 會另外帶 `X-BotSwitchboard-Signature` 與 `X-BotSwitchboard-Timestamp`，並保留 `X-Switchboard-Signature`，讓已驗證舊標頭的接收端繼續可用。
+
 ### 同一台機器上的喚醒網址
 
 預設的 SSRF 防護會擋下 loopback、私有網段、鏈路本機、唯一本機（`fc00::/7`）與 metadata 位址。`::1` 的展開寫法（例如 `0:0:0:0:0:0:0:1`）和方括號主機也算 loopback。IPv4 對應位址會先拆回 IPv4 再檢查，所以 `::ffff:127.0.0.1` 算 loopback，而 `::ffff:10.x`、`::ffff:192.168.x`、`::ffff:169.254.169.254` 仍會被擋下。不要為了叫醒 OpenClaw 或 Hermes 而打開 `allowPrivateWebhooks`。那個開關會一併放行這些位址與雲端 metadata。
@@ -353,6 +388,7 @@ SSRF 規則與權杖比對寫在 [SECURITY.md](SECURITY.md)。v0.2.1 會以模�
 | 欄位 | 意思 |
 | --- | --- |
 | `host`、`port` | 預設 `127.0.0.1:3737`。`HOST` 與 `PORT` 會覆寫。`--host` 與 `--port` 再覆寫環境變數。 |
+| `publicUrl` | 寫進預設與喚醒內容的基底網址。`BOTSWITCHBOARD_PUBLIC_URL` 會覆寫它。loopback 可用 `http://`。其他主機必須使用 `https://`。 |
 | `database` | SQLite 路徑，相對於設定檔所在目錄。 |
 | `adminToken` | 儀表板寫入需要它。比對是常數時間。 |
 | `allowPrivateWebhooks` | 預設 `false`。只有本機測試接收端才設 `true`。打開後也會允許鏈路本機與雲端 metadata 位址。同一台機器上的 OpenClaw 或 Hermes webhook 請改用 `localWebhookAllowlist`。 |
@@ -361,7 +397,7 @@ SSRF 規則與權杖比對寫在 [SECURITY.md](SECURITY.md)。v0.2.1 會以模�
 | `circuitBreaker` | `maxHops`、`cooldownSeconds`、`maxWakesPerHour`、`dedupeWindowSeconds`、`chainWindowSeconds`。 |
 | `bots[].wakeMode` | `webhook`、`poll` 或 `email_webhook`。 |
 | `bots[].wakeUrl` | `webhook` 與 `email_webhook` 的 HTTPS 端點。 |
-| `bots[].wakeSecret` | `X-Switchboard-Signature` 的 HMAC-SHA256 金鑰。 |
+| `bots[].wakeSecret` | 傳入 webhook 驗證，以及對外 `X-Switchboard-Signature` / `X-BotSwitchboard-Signature` 的 HMAC-SHA256 金鑰。 |
 | `bots[].wakeAuthorization` | 原樣送出為 `Authorization`。沒有空格時會自動加上 `Bearer `。 |
 
 ## 之後
