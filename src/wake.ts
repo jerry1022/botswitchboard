@@ -1,4 +1,4 @@
-import { createId, signBody } from './crypto.js';
+import { createId, signBody, signTimestampedBody } from './crypto.js';
 import { createQueue } from './lock.js';
 import { decideWake } from './circuit.js';
 import { postPinned } from './http-post.js';
@@ -214,7 +214,12 @@ export class WakeDispatcher {
       'user-agent': `BotSwitchboard/${VERSION}`,
       'x-switchboard-event': request.eventId,
     };
-    if (target.wakeSecret) headers['x-switchboard-signature'] = signBody(body, target.wakeSecret);
+    if (target.wakeSecret) {
+      const timestamp = String(Math.floor(now.getTime() / 1000));
+      headers['x-switchboard-signature'] = signBody(body, target.wakeSecret);
+      headers['x-botswitchboard-timestamp'] = timestamp;
+      headers['x-botswitchboard-signature'] = signTimestampedBody(body, target.wakeSecret, timestamp);
+    }
     if (target.wakeAuthorization) headers.authorization = authorizationHeader(target.wakeAuthorization);
 
     try {

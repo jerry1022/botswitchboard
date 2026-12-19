@@ -12,6 +12,7 @@ import {
   resolveListenHost,
   resolvePublicUrl,
 } from './runtime-policy.js';
+import { PUBLIC_URL_ENV, validatePublicUrl } from './public-url.js';
 import { seedDemo, DEMO_ADMIN_TOKEN, DEMO_TOKENS } from './seed.js';
 import { createApp, listen } from './server.js';
 import { Switchboard } from './service.js';
@@ -144,7 +145,9 @@ async function demo(flags: Map<string, string | true>): Promise<void> {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('--port must be an integer');
   const publicUrl = isLoopbackForced()
     ? resolvePublicUrl('', port)
-    : `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}`;
+    : process.env[PUBLIC_URL_ENV]?.trim()
+      ? validatePublicUrl(process.env[PUBLIC_URL_ENV]!.trim())
+      : `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}`;
   const store = new Store(':memory:');
   await seedDemo(store, publicUrl);
   const board = new Switchboard({

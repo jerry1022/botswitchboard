@@ -102,6 +102,10 @@ describe('dashboard Add Bot modal', () => {
     expect(source).toContain("vendor_gemini: 'Gemini CLI（Gemini 代理）'");
     expect(source).toContain("preset_label_gemini: 'Gemini CLI (Gemini Agent)'");
     expect(source).toContain("preset_label_gemini: 'Gemini CLI（Gemini 代理）'");
+    expect(source).toContain("preset_label_remote_mcp: 'Remote MCP (Cloud Assistant)'");
+    expect(source).toContain("preset_label_remote_mcp: '遠端 MCP（雲端助理）'");
+    expect(source).toContain("preset_label_webhook_bot: 'Universal Webhook Bot'");
+    expect(source).toContain("preset_label_webhook_bot: '通用 Webhook 機器人'");
     expect(source).toContain("gemini: 'v-gemini'");
     expect(source).toContain("'gemini', 'custom'");
   });

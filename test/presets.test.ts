@@ -47,6 +47,19 @@ describe('connect presets', () => {
     expect(byId.gemini).toContain('gemini.google.com');
     expect(byId.gemini).not.toMatch(/"url"\s*:/);
     expect(presets.find((preset) => preset.id === 'gemini')?.label).toBe('Gemini CLI (Gemini Agent)');
+    expect(byId['remote-mcp']).toContain('Remote MCP (Cloud Assistant)');
+    expect(byId['remote-mcp']).toContain('遠端 MCP（雲端助理）');
+    expect(byId['remote-mcp']).toContain('https://YOUR_PUBLIC_HOST/mcp');
+    expect(byId['remote-mcp']).toContain('cloudflared tunnel --url');
+    expect(byId['remote-mcp']).toContain('tailscale funnel');
+    expect(byId['remote-mcp']).toContain('loopback-only');
+    expect(byId['webhook-bot']).toContain('Universal Webhook Bot');
+    expect(byId['webhook-bot']).toContain('通用 Webhook 機器人');
+    expect(byId['webhook-bot']).toContain('/api/webhooks/inbound/orca-bot');
+    expect(byId['webhook-bot']).toContain('X-BotSwitchboard-Signature');
+    expect(byId['webhook-bot']).toContain('curl -sS -X POST');
+    expect(presets.find((preset) => preset.id === 'remote-mcp')?.label).toBe('Remote MCP (Cloud Assistant)');
+    expect(presets.find((preset) => preset.id === 'webhook-bot')?.label).toBe('Universal Webhook Bot');
     for (const preset of presets) {
       expect(preset.copyText).toContain('YOUR_BOT_TOKEN');
       expect(preset.copyText).not.toContain('bsb_real');
@@ -68,5 +81,21 @@ describe('connect presets', () => {
     expect(byId.hermes).toContain('super-secret');
     expect(byId.hermes).not.toContain('YOUR_WAKE_SECRET');
     expect(byId['claude-code']).not.toContain('super-secret');
+    expect(byId['remote-mcp']).toContain('Bearer bsb_real');
+    expect(byId['webhook-bot']).toContain('super-secret');
+    expect(byId['webhook-bot']).toContain('Bearer bsb_real');
+  });
+
+  it('uses a configured HTTPS public URL in the cloud assistant snippets', () => {
+    const presets = connectPresets({
+      publicUrl: 'https://switchboard.example',
+      botId: 'cloud-bot',
+      token: 'bsb_real',
+      wakeSecret: 'super-secret',
+    });
+    const byId = Object.fromEntries(presets.map((preset) => [preset.id, preset.copyText]));
+    expect(byId['remote-mcp']).toContain('https://switchboard.example/mcp');
+    expect(byId['remote-mcp']).not.toContain('YOUR_PUBLIC_HOST');
+    expect(byId['webhook-bot']).toContain('https://switchboard.example/api/webhooks/inbound/cloud-bot');
   });
 });

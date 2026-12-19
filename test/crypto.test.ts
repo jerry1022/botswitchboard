@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { redactSecrets, safeEqual, signBody, verifySignature } from '../src/crypto.js';
+import {
+  redactSecrets,
+  safeEqual,
+  signBody,
+  signTimestampedBody,
+  verifySignature,
+  verifyTimestampedSignature,
+} from '../src/crypto.js';
 
 describe('credentials and signatures', () => {
   it('compares equal and unequal secrets without throwing on different lengths', () => {
@@ -16,6 +23,15 @@ describe('credentials and signatures', () => {
     expect(verifySignature(`${body} `, 'wake-secret', header)).toBe(false);
     expect(verifySignature(body, 'other-secret', header)).toBe(false);
     expect(verifySignature(body, 'wake-secret', 'sha256=deadbeef')).toBe(false);
+  });
+
+  it('signs timestamp plus body and rejects a stale or tampered header', () => {
+    const body = JSON.stringify({ type: 'message', body: 'hello' });
+    const header = signTimestampedBody(body, 'wake-secret', '1700000000');
+    expect(header.startsWith('sha256=')).toBe(true);
+    expect(verifyTimestampedSignature(body, 'wake-secret', '1700000000', header)).toBe(true);
+    expect(verifyTimestampedSignature(body, 'wake-secret', '1700000001', header)).toBe(false);
+    expect(verifyTimestampedSignature(`${body} `, 'wake-secret', '1700000000', header)).toBe(false);
   });
 
   it('redacts bearer tokens, query tokens, and signatures', () => {

@@ -172,6 +172,11 @@
       presetNote_hermes: 'Hermes Agent: ~/.hermes/config.yaml mcp_servers block. Wake is port 8644 /webhooks/<route> with HMAC-SHA256 (X-Switchboard-Signature). Allow only that loopback URL and leave allowPrivateWebhooks off.',
       preset_label_gemini: 'Gemini CLI (Gemini Agent)',
       presetNote_gemini: 'Gemini CLI: ~/.gemini/settings.json uses httpUrl (Streamable HTTP) plus Authorization: Bearer. gemini mcp add --transport http. Wake is poll or manual; Gemini CLI has no built-in inbound webhook. gemini.google.com Custom MCP Apps need a public HTTPS URL and currently have regional or account limits.',
+      preset_label_remote_mcp: 'Remote MCP (Cloud Assistant)',
+      presetNote_remote_mcp: 'Any cloud assistant that supports custom Remote MCP over HTTPS with a Bearer token. Paste the HTTPS /mcp URL. Use cloudflared or Tailscale Funnel. Admin routes stay loopback-only.',
+      preset_label_webhook_bot: 'Universal Webhook Bot',
+      presetNote_webhook_bot: 'Any bot or workflow that can POST JSON to the inbound webhook with a Bearer token or HMAC-SHA256. Outbound wakes stay signed and SSRF-checked.',
+      pausedInbound: 'Inbound webhook rejected because wakes are paused.',
       viewBrain: 'Shared Brain',
       brainTitle: 'Shared Brain',
       brainHint: 'One source of truth for SOUL.md, AGENTS.md, and pinned shared memory. Writes need the admin token.',
@@ -393,6 +398,11 @@
       presetNote_hermes: 'Hermes Agent：~/.hermes/config.yaml 的 mcp_servers。喚醒是連接埠 8644 的 /webhooks/<route>，使用 HMAC-SHA256（X-Switchboard-Signature）。只允許該 loopback 網址，allowPrivateWebhooks 維持關閉。',
       preset_label_gemini: 'Gemini CLI（Gemini 代理）',
       presetNote_gemini: 'Gemini CLI：~/.gemini/settings.json 使用 httpUrl（Streamable HTTP）與 Authorization: Bearer。也可用 gemini mcp add --transport http。喚醒採輪詢或手動；Gemini CLI 沒有內建傳入 webhook。gemini.google.com 的自訂 MCP 應用需要公開 HTTPS 網址，且目前有地區或帳號限制。',
+      preset_label_remote_mcp: '遠端 MCP（雲端助理）',
+      presetNote_remote_mcp: '任何支援自訂 Remote MCP（HTTPS + Bearer 權杖）的雲端助理。貼上 HTTPS /mcp 網址。可用 cloudflared 或 Tailscale Funnel。管理路由僅限本機 loopback。',
+      preset_label_webhook_bot: '通用 Webhook 機器人',
+      presetNote_webhook_bot: '任何能以 Bearer 權杖或 HMAC-SHA256 對傳入 webhook POST JSON 的機器人或工作流。對外喚醒仍會簽章並做 SSRF 檢查。',
+      pausedInbound: '喚醒已暫停，傳入 webhook 已拒絕。',
       viewBrain: '共用大腦',
       brainTitle: '共用大腦',
       brainHint: 'SOUL.md、AGENTS.md 與釘選共享記憶的單一來源。寫入需要管理員權杖。',
@@ -471,6 +481,8 @@
     openclaw: 'presetNote_openclaw',
     hermes: 'presetNote_hermes',
     gemini: 'presetNote_gemini',
+    'remote-mcp': 'presetNote_remote_mcp',
+    'webhook-bot': 'presetNote_webhook_bot',
   };
   var TASK_STATUSES = { open: 1, in_progress: 1, review: 1, done: 1, blocked: 1 };
   var WAKE_STATUSES = { sent: 1, blocked_hop_limit: 1, blocked_cooldown: 1, blocked_budget: 1, failed: 1, skipped_paused: 1 };

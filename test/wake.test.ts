@@ -1,7 +1,6 @@
 import { createServer } from 'node:http';
 import { describe, expect, it } from 'vitest';
-import { verifySignature } from '../src/crypto.js';
-import { hashToken } from '../src/crypto.js';
+import { hashToken, verifySignature, verifyTimestampedSignature } from '../src/crypto.js';
 import type { PinnedPostInput } from '../src/http-post.js';
 import { Store } from '../src/store.js';
 import { DEFAULT_CIRCUIT } from '../src/types.js';
@@ -100,7 +99,13 @@ describe('wake dispatcher', () => {
 
   it('signs the webhook body and does not follow redirects', async () => {
     const store = new Store(':memory:');
-    const seen: { body: string; signature: string | undefined; authorization: string | undefined }[] = [];
+    const seen: {
+      body: string;
+      signature: string | undefined;
+      bridgeSignature: string | undefined;
+      timestamp: string | undefined;
+      authorization: string | undefined;
+    }[] = [];
     bot(store, 'grok-bot', {
       wakeMode: 'webhook',
       wakeUrl: 'https://hooks.example.com/grok',
@@ -113,6 +118,8 @@ describe('wake dispatcher', () => {
         seen.push({
           body: input.body,
           signature: input.headers['x-switchboard-signature'],
+          bridgeSignature: input.headers['x-botswitchboard-signature'],
+          timestamp: input.headers['x-botswitchboard-timestamp'],
           authorization: input.headers.authorization,
         });
         return { status: 302 };
@@ -123,6 +130,10 @@ describe('wake dispatcher', () => {
     expect(wake.detail).toMatchObject({ error: 'redirect_blocked' });
     expect(seen).toHaveLength(1);
     expect(verifySignature(seen[0]!.body, 'wake-secret', seen[0]!.signature ?? '')).toBe(true);
+    expect(seen[0]!.timestamp).toMatch(/^\d+$/);
+    expect(
+      verifyTimestampedSignature(seen[0]!.body, 'wake-secret', seen[0]!.timestamp ?? '', seen[0]!.bridgeSignature ?? ''),
+    ).toBe(true);
     expect(seen[0]!.authorization).toBe('Bearer routine-key');
     expect(seen[0]!.body).not.toContain('wake-secret');
     store.close();
