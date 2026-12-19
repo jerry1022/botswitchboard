@@ -106,7 +106,7 @@ describe('dashboard Add Bot modal', () => {
     expect(source).toContain("'gemini', 'custom'");
   });
 
-  it.skipIf(!chrome)('lists Gemini CLI in the Add Bot platform selector and preset tabs', async () => {
+  it.skipIf(!chrome)('lists Gemini CLI in the Add Bot platform selector and preset tabs', { timeout: 45000 }, async () => {
     const { base, adminToken } = await boot();
     const page = await openDashboard(base);
     await page.click('#add-bot');
@@ -136,7 +136,7 @@ describe('dashboard Add Bot modal', () => {
     expect(zhOptions.some((option) => option.value === 'gemini' && option.label === 'Gemini CLI（Gemini 代理）')).toBe(true);
   });
 
-  it.skipIf(!chrome)('shows a newly issued token once on the successful path', async () => {
+  it.skipIf(!chrome)('shows a newly issued token once on the successful path', { timeout: 45000 }, async () => {
     const { base, adminToken } = await boot();
     const page = await openDashboard(base);
     await fillCreateForm(page, adminToken, 'fresh-bot');
@@ -149,7 +149,7 @@ describe('dashboard Add Bot modal', () => {
     expect(await page.textContent('#bot-token-value')).toBe('');
   });
 
-  it.skipIf(!chrome)('does not render a late token after the modal is closed and reopened', async () => {
+  it.skipIf(!chrome)('does not render a late token after the modal is closed and reopened', { timeout: 45000 }, async () => {
     const { base, adminToken } = await boot();
     const page = await openDashboard(base);
     let release: (() => void) | undefined;

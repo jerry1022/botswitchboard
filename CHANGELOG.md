@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Glama, npm, and Official MCP Registry readiness: `glama.json` lists maintainer `jerry1022`; `package.json` adds `mcpName` `io.github.jerry1022/botswitchboard`, homepage/bugs/keywords, and a `files` allowlist so `npm pack` ships runtime files only; the Docker image labels `io.modelcontextprotocol.server.name`; all 13 MCP tools declare full annotations and tighter descriptions.
+- Desktop CLI and dashboard Chrome tests wait longer so Intel macOS CI does not time out under parallel load.
 - Shared Brain (`SOUL.md`, `AGENTS.md`, and Shared Memory Hub): SQLite `context_docs` with version and a human read-only lock, MCP tools `context_list`, `context_get`, and `context_set`, pinned core memory, dashboard editing, and one-click export of `SOUL.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, and `MEMORY.md`. Bot writes to a locked document are rejected. Admin endpoints require the admin token, send `Cache-Control: no-store`, and do not return secrets.
 - 共用大腦（`SOUL.md`、`AGENTS.md` 與共享記憶中樞）：SQLite `context_docs` 含版本與人類唯讀鎖，MCP 工具 `context_list`、`context_get`、`context_set`，可釘選核心記憶，儀表板可編輯，並能一鍵匯出 `SOUL.md`、`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`MEMORY.md`。文件上鎖後機器人寫入會被拒絕。管理端點需要管理員權杖，加上 `Cache-Control: no-store`，且不會回傳密鑰。
 - Gemini CLI (Gemini Agent) is a first-class vendor and connect preset. Streamable HTTP follows Google's official Gemini CLI docs: `httpUrl` plus `Authorization: Bearer`, and `gemini mcp add --transport http`. Wake stays poll or manual because Gemini CLI has no built-in inbound webhook receiver.

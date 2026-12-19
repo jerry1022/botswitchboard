@@ -44,7 +44,7 @@ function run(args: string[], env: NodeJS.ProcessEnv): ChildProcess & { output: {
   return child;
 }
 
-function waitForExit(child: ChildProcess, timeoutMs = 8000): Promise<number | null> {
+function waitForExit(child: ChildProcess, timeoutMs = 25000): Promise<number | null> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('cli timed out')), timeoutMs);
     child.once('exit', (code) => {
@@ -84,7 +84,7 @@ function lanAddress(): string | null {
 }
 
 describe('desktop-managed CLI', () => {
-  it('writes an initial config without printing tokens', async () => {
+  it('writes an initial config without printing tokens', { timeout: 30000 }, async () => {
     const dir = tempDir();
     const configPath = join(dir, 'botswitchboard.config.json');
     const child = run(['init', '--config', configPath], { BOTSWITCHBOARD_DESKTOP: '1' });
@@ -96,7 +96,7 @@ describe('desktop-managed CLI', () => {
     expect(lstatSync(configPath).mode & 0o777).toBe(0o600);
   });
 
-  it('adds hermes, openclaw, orca, and gemini bots and rejects an unknown vendor', async () => {
+  it('adds hermes, openclaw, orca, and gemini bots and rejects an unknown vendor', { timeout: 60000 }, async () => {
     const dir = tempDir();
     const configPath = join(dir, 'botswitchboard.config.json');
     writeConfig(configPath, buildInitialConfig());
@@ -122,7 +122,7 @@ describe('desktop-managed CLI', () => {
     expect(rejected.output.stderr).toContain('gemini');
   });
 
-  it('still prints a new token once for a normal init', async () => {
+  it('still prints a new token once for a normal init', { timeout: 30000 }, async () => {
     const dir = tempDir();
     const configPath = join(dir, 'botswitchboard.config.json');
     const child = run(['init', '--config', configPath], {});
@@ -132,7 +132,7 @@ describe('desktop-managed CLI', () => {
     expect(child.output.stdout).toContain(file.bots[0]?.token);
   });
 
-  it('binds 127.0.0.1 when the config asks for 0.0.0.0 and shuts down on SIGTERM', async () => {
+  it('binds 127.0.0.1 when the config asks for 0.0.0.0 and shuts down on SIGTERM', { timeout: 30000 }, async () => {
     const dir = tempDir();
     const configPath = join(dir, 'botswitchboard.config.json');
     const file = buildInitialConfig();
@@ -175,7 +175,7 @@ describe('desktop-managed CLI', () => {
     expect(await waitForExit(child)).toBe(0);
   });
 
-  it('exits with a port conflict and no ready line', async () => {
+  it('exits with a port conflict and no ready line', { timeout: 30000 }, async () => {
     const dir = tempDir();
     const configPath = join(dir, 'botswitchboard.config.json');
     writeConfig(configPath, buildInitialConfig());
