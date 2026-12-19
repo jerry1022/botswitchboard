@@ -135,6 +135,7 @@
       vendor_orca: 'Orca Bots',
       vendor_openclaw: 'OpenClaw',
       vendor_hermes: 'Hermes Agent',
+      vendor_gemini: 'Gemini CLI (Gemini Agent)',
       addBot: 'Add Bot',
       createBot: 'Create',
       close: 'Close',
@@ -168,6 +169,8 @@
       presetNote_orca: 'Orca Bots: mcpServers JSON, Streamable HTTP URL, and Authorization: Bearer. Webhook wake uses the same signed POST.',
       presetNote_openclaw: 'OpenClaw: openclaw mcp add … --transport streamable-http. Wake via /hooks/agent or /hooks/wake. Allow only that loopback URL in localWebhookAllowlist and leave allowPrivateWebhooks off.',
       presetNote_hermes: 'Hermes Agent: ~/.hermes/config.yaml mcp_servers block. Wake is port 8644 /webhooks/<route> with HMAC-SHA256 (X-Switchboard-Signature). Allow only that loopback URL and leave allowPrivateWebhooks off.',
+      preset_label_gemini: 'Gemini CLI (Gemini Agent)',
+      presetNote_gemini: 'Gemini CLI: ~/.gemini/settings.json uses httpUrl (Streamable HTTP) plus Authorization: Bearer. gemini mcp add --transport http. Wake is poll or manual; Gemini CLI has no built-in inbound webhook. gemini.google.com Custom MCP Apps need a public HTTPS URL and currently have regional or account limits.',
       none: 'None',
     },
     'zh-TW': {
@@ -300,6 +303,7 @@
       vendor_orca: 'Orca Bots',
       vendor_openclaw: 'OpenClaw',
       vendor_hermes: 'Hermes Agent',
+      vendor_gemini: 'Gemini CLI（Gemini 代理）',
       addBot: '新增 Bot',
       createBot: '建立',
       close: '關閉',
@@ -333,6 +337,8 @@
       presetNote_orca: 'Orca Bots：mcpServers JSON、Streamable HTTP 網址，以及 Authorization: Bearer。Webhook 喚醒沿用同一組簽章 POST。',
       presetNote_openclaw: 'OpenClaw：openclaw mcp add … --transport streamable-http。喚醒走 /hooks/agent 或 /hooks/wake。只把那個 loopback 網址放進 localWebhookAllowlist，allowPrivateWebhooks 維持關閉。',
       presetNote_hermes: 'Hermes Agent：~/.hermes/config.yaml 的 mcp_servers。喚醒是連接埠 8644 的 /webhooks/<route>，使用 HMAC-SHA256（X-Switchboard-Signature）。只允許該 loopback 網址，allowPrivateWebhooks 維持關閉。',
+      preset_label_gemini: 'Gemini CLI（Gemini 代理）',
+      presetNote_gemini: 'Gemini CLI：~/.gemini/settings.json 使用 httpUrl（Streamable HTTP）與 Authorization: Bearer。也可用 gemini mcp add --transport http。喚醒採輪詢或手動；Gemini CLI 沒有內建傳入 webhook。gemini.google.com 的自訂 MCP 應用需要公開 HTTPS 網址，且目前有地區或帳號限制。',
       none: '無',
     },
   };
@@ -346,8 +352,9 @@
     orca: 'v-orca',
     openclaw: 'v-openclaw',
     hermes: 'v-hermes',
+    gemini: 'v-gemini',
   };
-  var VENDOR_ORDER = ['grok', 'anthropic', 'openai', 'meta', 'orca', 'openclaw', 'hermes', 'custom'];
+  var VENDOR_ORDER = ['grok', 'anthropic', 'openai', 'meta', 'orca', 'openclaw', 'hermes', 'gemini', 'custom'];
   var WAKE_MODES = ['poll', 'webhook', 'email_webhook'];
   var PRESET_NOTES = {
     'claude-code': 'presetNote_claude_code',
@@ -357,6 +364,7 @@
     orca: 'presetNote_orca',
     openclaw: 'presetNote_openclaw',
     hermes: 'presetNote_hermes',
+    gemini: 'presetNote_gemini',
   };
   var TASK_STATUSES = { open: 1, in_progress: 1, review: 1, done: 1, blocked: 1 };
   var WAKE_STATUSES = { sent: 1, blocked_hop_limit: 1, blocked_cooldown: 1, blocked_budget: 1, failed: 1 };
@@ -886,7 +894,9 @@
       button.id = 'preset-tab-' + preset.id;
       button.setAttribute('aria-selected', preset.id === dialogState.selected ? 'true' : 'false');
       button.setAttribute('aria-controls', 'bot-preset-text');
-      button.textContent = preset.label;
+      var labelKey = 'preset_label_' + String(preset.id).replace(/-/g, '_');
+      var table = I18N[state.lang] || I18N.en;
+      button.textContent = table[labelKey] || I18N.en[labelKey] || preset.label;
       button.addEventListener('click', selectPreset(preset.id));
       tabs.appendChild(button);
     }

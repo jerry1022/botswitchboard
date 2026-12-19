@@ -27,6 +27,7 @@
     orca: 'v-orca',
     openclaw: 'v-openclaw',
     hermes: 'v-hermes',
+    gemini: 'v-gemini',
   };
   var STAND = [
     '..hhhhhh....',
@@ -89,6 +90,7 @@
       orca: { hair: '#08343a', shirt: '#14828c', badge: '#d7fbff', pants: '#062428', accent: '#2ee6f0' },
       openclaw: { hair: '#3a1d12', shirt: '#c24a1e', badge: '#ffe1d4', pants: '#2a120c', accent: '#ff7a45' },
       hermes: { hair: '#241838', shirt: '#6e4cb3', badge: '#ffe7a3', pants: '#1a1028', accent: '#c9a4ff' },
+      gemini: { hair: '#1a2744', shirt: '#2b6de8', badge: '#d2e3fc', pants: '#12203a', accent: '#4285F4' },
     };
     return map[vendor] || map.custom;
   }

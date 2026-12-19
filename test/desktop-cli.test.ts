@@ -96,11 +96,11 @@ describe('desktop-managed CLI', () => {
     expect(lstatSync(configPath).mode & 0o777).toBe(0o600);
   });
 
-  it('adds hermes, openclaw, and orca bots and rejects an unknown vendor', async () => {
+  it('adds hermes, openclaw, orca, and gemini bots and rejects an unknown vendor', async () => {
     const dir = tempDir();
     const configPath = join(dir, 'botswitchboard.config.json');
     writeConfig(configPath, buildInitialConfig());
-    for (const vendor of ['hermes', 'openclaw', 'orca'] as const) {
+    for (const vendor of ['hermes', 'openclaw', 'orca', 'gemini'] as const) {
       const child = run(
         ['add-bot', '--config', configPath, '--id', `${vendor}-bot`, '--name', vendor, '--vendor', vendor, '--wake-mode', 'poll'],
         {},
@@ -119,6 +119,7 @@ describe('desktop-managed CLI', () => {
     expect(rejected.output.stderr).toContain('orca');
     expect(rejected.output.stderr).toContain('openclaw');
     expect(rejected.output.stderr).toContain('hermes');
+    expect(rejected.output.stderr).toContain('gemini');
   });
 
   it('still prints a new token once for a normal init', async () => {

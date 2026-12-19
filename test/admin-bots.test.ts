@@ -65,7 +65,12 @@ async function createBot(base: string, adminToken: string | null, body: unknown)
     body: JSON.stringify(body),
   });
   const text = await response.text();
-  return { status: response.status, text, json: text ? (JSON.parse(text) as Record<string, unknown>) : {} };
+  return {
+    status: response.status,
+    text,
+    cacheControl: response.headers.get('cache-control'),
+    json: text ? (JSON.parse(text) as Record<string, unknown>) : {},
+  };
 }
 
 describe('config vendors and local allow-list', () => {
@@ -87,11 +92,19 @@ describe('config vendors and local allow-list', () => {
       token: 'bsb_openclaw_token_value',
       wakeMode: 'poll',
     });
+    file.bots.push({
+      id: 'gemini-cli',
+      name: 'Gemini',
+      vendor: 'gemini',
+      token: 'bsb_gemini_token_value',
+      wakeMode: 'poll',
+    });
     writeConfig(path, file);
     const loaded = loadConfig(path);
     expect(loaded.localWebhookAllowlist).toEqual([]);
     expect(loaded.file.bots.map((bot) => bot.vendor)).toContain('hermes');
     expect(loaded.file.bots.map((bot) => bot.vendor)).toContain('openclaw');
+    expect(loaded.file.bots.map((bot) => bot.vendor)).toContain('gemini');
     chmodSync(path, 0o644);
     writeConfig(path, { ...file, localWebhookAllowlist: ['http://169.254.169.254:80/latest'] });
     expect(() => loadConfig(path)).toThrow(/invalid/);
@@ -136,6 +149,7 @@ describe('POST /api/admin/bots', () => {
 
       const ok = await createBot(base, adminToken, { id: 'orca-bot', name: 'Orca', vendor: 'orca', wakeMode: 'poll' });
       expect(ok.status).toBe(201);
+      expect(ok.cacheControl).toBe('no-store');
       expect(ok.json.bot).toMatchObject({ id: 'orca-bot', name: 'Orca', vendor: 'orca', wakeMode: 'poll' });
       const token = String(ok.json.token);
       expect(token.startsWith('bsb_')).toBe(true);
@@ -144,6 +158,11 @@ describe('POST /api/admin/bots', () => {
       expect(presets.map((preset) => preset.id)).toContain('orca');
       expect(presets.find((preset) => preset.id === 'openclaw')?.copyText).toContain(
         'openclaw mcp add botswitchboard --url http://127.0.0.1:3737/mcp --transport streamable-http',
+      );
+      expect(presets.map((preset) => preset.id)).toContain('gemini');
+      expect(presets.find((preset) => preset.id === 'gemini')?.copyText).toContain('"httpUrl"');
+      expect(presets.find((preset) => preset.id === 'gemini')?.copyText).toContain(
+        'gemini mcp add --transport http --scope user botswitchboard',
       );
       expect(presets.find((preset) => preset.id === 'cursor')?.copyText).toContain(token);
       expect(store.authenticate(token)?.id).toBe('orca-bot');
@@ -216,5 +235,45 @@ describe('POST /api/admin/bots', () => {
     const overview = await (await fetch(`${base}/api/overview`)).text();
     expect(overview).not.toContain(secret);
     expect(overview).not.toContain(String(allowed.json.token));
+  });
+
+  it('creates a gemini bot with an httpUrl preset and never leaks the token afterwards', async () => {
+    const { base, adminToken, store } = await boot();
+    const created = await createBot(base, adminToken, {
+      id: 'gemini-bot',
+      name: 'Gemini',
+      vendor: 'gemini',
+      wakeMode: 'poll',
+    });
+    expect(created.status).toBe(201);
+    expect(created.cacheControl).toBe('no-store');
+    expect(created.json.bot).toMatchObject({ id: 'gemini-bot', name: 'Gemini', vendor: 'gemini', wakeMode: 'poll' });
+    const token = String(created.json.token);
+    expect(token.startsWith('bsb_')).toBe(true);
+    const gemini = (created.json.presets as { id: string; copyText: string }[]).find((preset) => preset.id === 'gemini');
+    expect(gemini?.copyText).toContain('"httpUrl"');
+    expect(gemini?.copyText).toContain(`Bearer ${token}`);
+    expect(gemini?.copyText).toContain('gemini mcp add --transport http --scope user botswitchboard');
+    expect(gemini?.copyText).not.toMatch(/"url"\s*:/);
+    expect(store.authenticate(token)?.id).toBe('gemini-bot');
+
+    const overview = await fetch(`${base}/api/overview`);
+    const office = await fetch(`${base}/api/office`);
+    const presets = await fetch(`${base}/api/presets?botId=gemini-bot`);
+    expect(presets.headers.get('cache-control')).toBe('no-store');
+    const overviewText = await overview.text();
+    const officeText = await office.text();
+    const presetJson = (await presets.json()) as {
+      vendor: string;
+      presets: { id: string; copyText: string }[];
+    };
+    const listedGemini = presetJson.presets.find((preset) => preset.id === 'gemini');
+    expect(overviewText).not.toContain(token);
+    expect(officeText).not.toContain(token);
+    expect(JSON.stringify(presetJson)).not.toContain(token);
+    expect(listedGemini?.copyText).toContain('YOUR_BOT_TOKEN');
+    expect(presetJson.vendor).toBe('gemini');
+    expect(listedGemini?.copyText).toContain('"httpUrl"');
+    expect(listedGemini?.copyText).not.toMatch(/"url"\s*:/);
   });
 });

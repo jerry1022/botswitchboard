@@ -98,6 +98,42 @@ describe('dashboard Add Bot modal', () => {
     for (const banned of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write']) {
       expect(source.includes(banned), banned).toBe(false);
     }
+    expect(source).toContain("vendor_gemini: 'Gemini CLI (Gemini Agent)'");
+    expect(source).toContain("vendor_gemini: 'Gemini CLI（Gemini 代理）'");
+    expect(source).toContain("preset_label_gemini: 'Gemini CLI (Gemini Agent)'");
+    expect(source).toContain("preset_label_gemini: 'Gemini CLI（Gemini 代理）'");
+    expect(source).toContain("gemini: 'v-gemini'");
+    expect(source).toContain("'gemini', 'custom'");
+  });
+
+  it.skipIf(!chrome)('lists Gemini CLI in the Add Bot platform selector and preset tabs', async () => {
+    const { base, adminToken } = await boot();
+    const page = await openDashboard(base);
+    await page.click('#add-bot');
+    const options = await page.$$eval('#bot-vendor option', (nodes) =>
+      nodes.map((node) => ({ value: (node as HTMLOptionElement).value, label: node.textContent })),
+    );
+    expect(options.some((option) => option.value === 'gemini' && option.label === 'Gemini CLI (Gemini Agent)')).toBe(true);
+    await page.fill('#bot-admin-token', adminToken);
+    await page.fill('#bot-id', 'gemini-dash');
+    await page.fill('#bot-name', 'Gemini Dash');
+    await page.selectOption('#bot-vendor', 'gemini');
+    await page.selectOption('#bot-wake-mode', 'poll');
+    await page.click('#bot-form button[type="submit"]');
+    await page.waitForSelector('#bot-issued:not([hidden])');
+    await page.click('#preset-tab-gemini');
+    const snippet = await page.textContent('#bot-preset-text');
+    expect(snippet).toContain('"httpUrl"');
+    expect(snippet).toContain('gemini mcp add --transport http --scope user botswitchboard');
+    expect(snippet).not.toMatch(/"url"\s*:/);
+    expect(await page.textContent('#preset-tab-gemini')).toBe('Gemini CLI (Gemini Agent)');
+    await page.click('#bot-dialog-close');
+    await page.click('#lang-zh');
+    await page.click('#add-bot');
+    const zhOptions = await page.$$eval('#bot-vendor option', (nodes) =>
+      nodes.map((node) => ({ value: (node as HTMLOptionElement).value, label: node.textContent })),
+    );
+    expect(zhOptions.some((option) => option.value === 'gemini' && option.label === 'Gemini CLI（Gemini 代理）')).toBe(true);
   });
 
   it.skipIf(!chrome)('shows a newly issued token once on the successful path', async () => {
