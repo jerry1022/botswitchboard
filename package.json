@@ -1,6 +1,6 @@
 {
   "name": "botswitchboard",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Self-hosted Remote MCP switchboard for multi-vendor AI agents.",
   "license": "MIT",
   "type": "module",

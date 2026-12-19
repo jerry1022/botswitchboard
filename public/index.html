@@ -14,7 +14,7 @@
       <div class="brand">
         <span class="mark" aria-hidden="true"></span>
         <div>
-          <div class="word">BOTSWITCHBOARD <span class="ver">v0.1</span></div>
+          <div class="word">BOTSWITCHBOARD <span class="ver">v0.3</span></div>
           <div class="tag" data-i18n="tagline">Remote MCP switchboard</div>
         </div>
       </div>
@@ -23,11 +23,17 @@
         <span class="count" id="bot-count"></span>
         <span class="badge" id="breaker"></span>
         <span class="budget mono" id="budget"></span>
+        <span class="wake-stats mono" id="wake-stats"></span>
+        <button type="button" id="kill-switch" class="kill-switch">Pause all wakes</button>
       </div>
       <div class="view-switch" role="group" id="view-switch" data-i18n-aria="view">
         <button type="button" id="view-office" data-view="office" aria-pressed="true" data-i18n="viewOffice">Office</button>
         <button type="button" id="view-classic" data-view="classic" aria-pressed="false" data-i18n="viewClassic">Board</button>
         <button type="button" id="view-brain" data-view="brain" aria-pressed="false" data-i18n="viewBrain">Shared Brain</button>
+        <button type="button" id="view-approvals" data-view="approvals" aria-pressed="false">
+          <span data-i18n="viewApprovals">Approvals</span>
+          <span class="pending-badge" id="approvals-badge" hidden>0</span>
+        </button>
       </div>
       <button type="button" id="add-bot" class="add-bot" data-i18n="addBot">Add Bot</button>
       <div class="lang" role="group" id="lang-switch" data-i18n-aria="language">
@@ -156,6 +162,29 @@
             </div>
           </section>
         </div>
+      </section>
+      <section id="approvals-view" class="approvals-view" hidden>
+        <div class="brain-toolbar">
+          <h2 data-i18n="approvalsTitle">Approvals</h2>
+          <p class="office-hint" data-i18n="approvalsHint">Bots request human sign-off before high-impact actions. Approve or reject with the admin token.</p>
+        </div>
+        <div class="approvals-grid">
+          <section class="panel">
+            <header>
+              <h2 data-i18n="pendingApprovals">Pending</h2>
+              <label class="brain-field approvals-token">
+                <span data-i18n="adminToken">Admin token</span>
+                <input id="approvals-admin-token" type="password" autocomplete="off" data-i18n-placeholder="adminPlaceholder" placeholder="This tab only" />
+              </label>
+            </header>
+            <div class="panel-body" id="approvals-pending"></div>
+          </section>
+          <section class="panel">
+            <header><h2 data-i18n="approvalHistory">History</h2></header>
+            <div class="panel-body" id="approvals-history"></div>
+          </section>
+        </div>
+        <p id="approvals-result" class="compose-result" role="status"></p>
       </section>
       <section id="office-view" class="office-view">
         <div class="office-toolbar">

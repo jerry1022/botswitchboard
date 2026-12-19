@@ -19,25 +19,34 @@ import type { Store } from './store.js';
 import {
   LIMITS,
   breakerHealth,
+  type Approval,
+  type ApprovalStatus,
   type BotPublic,
   type CircuitConfig,
+  type KillSwitchSnapshot,
   type MemoryEntry,
   type Message,
   type Task,
   type TaskPriority,
   type TaskStatus,
   type WakeEvent,
+  type WakeStats,
 } from './types.js';
 import {
   assertContextContent,
   assertText,
   clampLimit,
+  normalizeApprovalAction,
+  normalizeApprovalDetails,
+  normalizeApprovalId,
+  normalizeApprovalNote,
   normalizeBotId,
   normalizeChannel,
   normalizeContextSlug,
   normalizeMemoryKey,
   normalizeMentions,
   normalizeNamespace,
+  normalizePauseReason,
   normalizeTags,
   parseSince,
 } from './validate.js';
@@ -93,12 +102,16 @@ export interface Overview {
     blockedLastHour: number;
     status: BotPublic['circuit']['status'];
   };
+  killSwitch: KillSwitchSnapshot;
+  wakeStats: WakeStats;
+  pendingApprovals: number;
   bots: BotPublic[];
   channels: string[];
   messages: Message[];
   tasks: Task[];
   memory: MemoryEntry[];
   wakes: WakeEvent[];
+  approvals: Approval[];
 }
 
 export function describeWakes(wakes: WakeEvent[], maxHops: number): string {
@@ -117,6 +130,10 @@ export function describeWakes(wakes: WakeEvent[], maxHops: number): string {
       if (wake.status === 'failed') {
         const reason = typeof wake.detail?.error === 'string' ? wake.detail.error : 'error';
         return `Wake for ${wake.botId} failed (${reason}).`;
+      }
+      if (wake.status === 'skipped_paused') {
+        const scope = wake.detail?.reason === 'bot_pause' ? 'bot pause' : 'global kill switch';
+        return `Wake for ${wake.botId} skipped_paused (${scope}). Do not retry while wakes are paused.`;
       }
       const delivery = typeof wake.detail?.delivery === 'string' ? wake.detail.delivery : 'webhook';
       return `Wake for ${wake.botId} sent via ${delivery}.`;
@@ -466,13 +483,123 @@ export class Switchboard {
           maxWakesPerHour: this.options.circuit.maxWakesPerHour,
         }),
       },
+      killSwitch: this.killSwitchSnapshot(),
+      wakeStats: this.options.store.wakeStats(),
+      pendingApprovals: this.options.store.countPendingApprovals(),
       bots: this.buildRoster(false),
       channels: this.options.store.listChannels(),
       messages: this.options.store.listRecentMessages(80),
       tasks: this.options.store.listTasks({ status: null, assigneeId: null, unassigned: false, limit: 50 }),
       memory: this.options.store.listMemory(50),
       wakes: this.options.store.listWakes(30),
+      approvals: this.options.store.listApprovals({ status: null, botId: null, limit: 50 }),
     };
+  }
+
+  killSwitchSnapshot(): KillSwitchSnapshot {
+    const state = this.options.store.getKillSwitch();
+    return {
+      ...state,
+      pausedBots: this.options.store.listPausedBots(),
+    };
+  }
+
+  wakeLog(limit: number): { wakes: WakeEvent[]; stats: WakeStats; killSwitch: KillSwitchSnapshot } {
+    return {
+      wakes: this.options.store.listWakes(limit),
+      stats: this.options.store.wakeStats(),
+      killSwitch: this.killSwitchSnapshot(),
+    };
+  }
+
+  setKillSwitch(input: { paused: boolean; reason?: unknown }): KillSwitchSnapshot {
+    const reason = normalizePauseReason(input.reason);
+    const now = this.now().toISOString();
+    this.options.store.setKillSwitch(input.paused, reason, input.paused ? now : null);
+    return this.killSwitchSnapshot();
+  }
+
+  setBotPause(botId: string, input: { paused: boolean; reason?: unknown }): BotPublic {
+    const id = normalizeBotId(botId);
+    const bot = this.options.store.getBot(id);
+    if (!bot) throw new ServiceError('not_found', 'Bot was not found', 404);
+    const reason = normalizePauseReason(input.reason);
+    const now = this.now().toISOString();
+    this.options.store.setBotPause(id, input.paused, reason, input.paused ? now : null);
+    const roster = this.buildRoster(true).find((entry) => entry.id === id);
+    if (!roster) throw new ServiceError('not_found', 'Bot was not found', 404);
+    return roster;
+  }
+
+  requestApproval(
+    botId: string,
+    input: { action: string; summary: string; details?: unknown },
+  ): Promise<Approval> {
+    return this.enqueue(async () => {
+      this.requireBot(botId);
+      const action = normalizeApprovalAction(input.action);
+      const summary = assertText(input.summary, LIMITS.approvalSummary, 'summary');
+      const details = normalizeApprovalDetails(input.details);
+      return this.options.store.insertApproval({
+        id: createId('appr'),
+        botId,
+        action,
+        summary,
+        details,
+        createdAt: this.now().toISOString(),
+      });
+    });
+  }
+
+  listApprovals(
+    actorId: string | null,
+    input: { status?: ApprovalStatus; botId?: string; limit?: number },
+  ): Promise<Approval[]> {
+    return this.enqueue(async () => {
+      if (actorId) this.requireBot(actorId);
+      if (input.status && input.status !== 'pending' && input.status !== 'approved' && input.status !== 'rejected') {
+        throw new ServiceError('invalid_status', 'Status must be pending, approved, or rejected');
+      }
+      const botId = input.botId?.trim() ? normalizeBotId(input.botId) : null;
+      return this.options.store.listApprovals({
+        status: input.status ?? null,
+        botId,
+        limit: clampLimit(input.limit, 50, 100),
+      });
+    });
+  }
+
+  getApproval(actorId: string | null, id: string): Promise<Approval> {
+    return this.enqueue(async () => {
+      if (actorId) this.requireBot(actorId);
+      const approval = this.options.store.getApproval(normalizeApprovalId(id));
+      if (!approval) throw new ServiceError('not_found', 'Approval was not found', 404);
+      return approval;
+    });
+  }
+
+  decideApproval(
+    id: string,
+    input: { decision: unknown; note?: unknown },
+  ): Promise<Approval> {
+    return this.enqueue(async () => {
+      if (input.decision !== 'approved' && input.decision !== 'rejected') {
+        throw new ServiceError('invalid_input', 'decision must be approved or rejected');
+      }
+      const note = normalizeApprovalNote(input.note);
+      const result = this.options.store.decideApproval({
+        id: normalizeApprovalId(id),
+        decision: input.decision,
+        note,
+        decidedBy: 'admin',
+        decidedAt: this.now().toISOString(),
+      });
+      if (result === 'missing') throw new ServiceError('not_found', 'Approval was not found', 404);
+      if (result === 'already_decided') {
+        throw new ServiceError('already_decided', 'Approval was already decided', 409);
+      }
+      return result;
+    });
   }
 
   private async postMessageLocked(authorId: string, input: PostMessageInput): Promise<PostMessageResult> {
@@ -617,6 +744,9 @@ export class Switchboard {
           wakeMode: bot.wakeMode,
           lastSeenAt: bot.lastSeenAt,
           enabled: bot.enabled,
+          paused: bot.paused,
+          pausedReason: bot.pausedReason,
+          pausedAt: bot.pausedAt,
           circuit: {
             wakesLastHour: sent,
             blockedLastHour: blockedBudget + blockedGuard,

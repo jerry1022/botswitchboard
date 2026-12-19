@@ -70,6 +70,24 @@ export class WakeDispatcher {
       });
     }
 
+    const killSwitch = this.deps.store.getKillSwitch();
+    if (killSwitch.wakesPaused || target.paused) {
+      const scope = killSwitch.wakesPaused ? 'global' : 'bot';
+      const pausedReason = killSwitch.wakesPaused ? killSwitch.pausedReason : target.pausedReason;
+      return this.record({
+        botId: target.id,
+        eventId: request.eventId,
+        reason: request.reason,
+        status: 'skipped_paused',
+        hopCount: request.hopCount,
+        detail: {
+          reason: scope === 'global' ? 'global_pause' : 'bot_pause',
+          pausedReason,
+        },
+        createdAt: nowIso,
+      });
+    }
+
     const duplicate = this.deps.store.findRecentWake(target.id, request.eventId, dedupeSince);
     const lastSent = this.deps.store.latestSentWake(target.id);
     const decision = decideWake({

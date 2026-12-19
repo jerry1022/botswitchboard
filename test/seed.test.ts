@@ -53,6 +53,14 @@ describe('demo seed', () => {
     expect(store.getContextDoc('SOUL.md')?.content).toContain('cross-model review');
     expect(store.getContextDoc('AGENTS.md')?.content).toContain('context_get');
     expect(store.listMemory(10)[0]?.pinned).toBe(true);
+    const pending = store.listApprovals({ status: 'pending', botId: null, limit: 10 });
+    const approved = store.listApprovals({ status: 'approved', botId: null, limit: 10 });
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({ botId: 'codex', action: 'release', status: 'pending' });
+    expect(pending[0]?.summary).toContain('v0.3.0');
+    expect(approved).toHaveLength(1);
+    expect(approved[0]).toMatchObject({ botId: 'gemini', action: 'external_post', status: 'approved' });
+    expect(store.getKillSwitch().wakesPaused).toBe(false);
 
     const messages = store.listRecentMessages(20);
     const request = messages.find((message) => message.authorId === 'claude' && message.mentions.includes('codex') && message.mentions.includes('gemini'));
