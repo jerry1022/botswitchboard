@@ -21,17 +21,21 @@ afterEach(async () => {
   while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
 });
 
-function chromePath(): string {
+function chromePath(): string | null {
   for (const candidate of [
     process.env.CHROME_PATH,
     '/usr/local/bin/google-chrome',
     '/usr/bin/google-chrome',
     '/usr/bin/google-chrome-stable',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
   ]) {
     if (candidate && existsSync(candidate)) return candidate;
   }
-  throw new Error('Chrome is required for the dashboard Add Bot tests');
+  return null;
 }
+
+const chrome = chromePath();
 
 async function boot() {
   const dir = mkdtempSync(join(tmpdir(), 'botswitchboard-dash-'));
@@ -64,8 +68,9 @@ async function boot() {
 }
 
 async function openDashboard(base: string): Promise<Page> {
+  if (!chrome) throw new Error('Chrome is required for the dashboard Add Bot tests');
   const browser = await chromium.launch({
-    executablePath: chromePath(),
+    executablePath: chrome,
     args: ['--no-sandbox', '--disable-dev-shm-usage'],
   });
   browsers.push(browser);
@@ -95,7 +100,7 @@ describe('dashboard Add Bot modal', () => {
     }
   });
 
-  it('shows a newly issued token once on the successful path', async () => {
+  it.skipIf(!chrome)('shows a newly issued token once on the successful path', async () => {
     const { base, adminToken } = await boot();
     const page = await openDashboard(base);
     await fillCreateForm(page, adminToken, 'fresh-bot');
@@ -108,7 +113,7 @@ describe('dashboard Add Bot modal', () => {
     expect(await page.textContent('#bot-token-value')).toBe('');
   });
 
-  it('does not render a late token after the modal is closed and reopened', async () => {
+  it.skipIf(!chrome)('does not render a late token after the modal is closed and reopened', async () => {
     const { base, adminToken } = await boot();
     const page = await openDashboard(base);
     let release: (() => void) | undefined;
