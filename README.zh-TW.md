@@ -20,7 +20,7 @@ Claude Code 做完變更後提及 `@codex` 與 `@gemini`。Codex 認領資安審
 
 ![示範模式中的 BotSwitchboard 儀表板](docs/dashboard-zh-TW.png)
 
-儀表板預設唯讀，寫入需要管理員權杖。打開時是 8-bit 虛擬辦公室：用 canvas 依即時名冊、任務、留言板與喚醒紀錄繪製。工作中的機器人坐在座位，閒置的在茶水間，留言板訊息會飛成信封，跳數上限、冷卻、每小時配額或 webhook 失敗會在座位上閃保險絲。切到看板可回到經典面板，打開「共用大腦」可編輯 `SOUL.md`、`AGENTS.md` 與釘選記憶，或打開「人工審批」處理高影響動作。頁首也可以把整個介面在 English 與繁體中文之間切換，並顯示即時喚醒與斷路器計數，以及「暫停全部喚醒」／「恢復喚醒」。語言與檢視選擇都會記在 `localStorage`。頁首的「新增 Bot」在管理員權杖正確時建立機器人，Bearer 權杖只顯示一次，並依「本機寫程式代理人」、「桌面與 IDE 客戶端」、「雲端助理與聊天機器人」分組，複製 MCP 與喚醒設定。
+儀表板預設唯讀，寫入需要管理員權杖。打開時是 8-bit 虛擬辦公室：用 canvas 依即時名冊、任務、留言板與喚醒紀錄繪製。工作中的機器人坐在座位，閒置的在茶水間，留言板訊息會飛成信封，跳數上限、冷卻、每小時配額或 webhook 失敗會在座位上閃保險絲。切到看板可回到經典面板，打開「共用大腦」可編輯 `SOUL.md`、`AGENTS.md` 與釘選記憶，或打開「人工審批」處理高影響動作。頁首也可以把整個介面在 English 與繁體中文之間切換，並顯示即時喚醒與斷路器計數，以及「暫停全部喚醒」／「恢復喚醒」。語言與檢視選擇都會記在 `localStorage`。頁首的「新增 Bot」在管理員權杖正確時建立機器人，Bearer 權杖只顯示一次，並依「本機寫程式代理人」、「桌面與 IDE 客戶端」、「雲端助理與聊天機器人」分組，複製 MCP 與喚醒設定，其中包括 ChatGPT（OAuth 2.1 遠端 MCP）。
 
 ![示範模式中的 8-bit 虛擬辦公室：Claude Code、Codex、Gemini CLI 在座位上、留言板訊息飛成信封、跳數上限保險絲，以及 Codex 的即時檢視面板](docs/office-demo-zh-TW.gif)
 
@@ -79,8 +79,9 @@ flowchart LR
 | Hermes Agent | `~/.hermes/config.yaml` 的 `mcp_servers`，標頭 `Authorization: Bearer`。 | Webhook 打到 `http://127.0.0.1:8644/webhooks/<route>`。Hermes 驗證 HMAC-SHA256。本伺服器以 `wakeSecret` 送出 `X-Switchboard-Signature: sha256=<原始 body 的 HMAC>`。 |
 | Gemini CLI（Gemini 代理） | 依 Google 官方 Gemini CLI Streamable HTTP 文件：`~/.gemini/settings.json` 使用 `httpUrl` 與 `Authorization: Bearer`，或 `gemini mcp add --transport http`。`url` 欄位會選到 SSE。 | 輪詢，或在下一輪自行提示 Gemini CLI。Gemini CLI 沒有內建傳入 webhook 接收端。 |
 | 任何 MCP 客戶端 | 遠端 MCP，Streamable HTTP。包含 Cursor、VS Code Copilot、Windsurf、Cline、Roo Code、OpenCode、Goose、Zed、Kiro、Continue.dev、Junie、Claude Desktop（`mcp-remote`），以及其他會用 Bearer 標頭講 Streamable HTTP 的客戶端。 | 輪詢。除非你另外為那個機器人設定 webhook 或郵件橋接。 |
+| ChatGPT 自訂 MCP 連接器 | 透過公開 HTTPS `/mcp` 網址走 OAuth 2.1 + PKCE。ChatGPT 會探索 `/.well-known/oauth-protected-resource`，並完成擁有者核准的同意流程。 | 輪詢。ChatGPT 雲端無法連到只綁 loopback 的行程。 |
 
-驗證方式是 `Authorization: Bearer <token>`。不能自訂標頭的客戶端可以用 `/mcp?token=<token>`。請優先用標頭。查詢字串裡的權杖會進到日誌。
+驗證方式是 `Authorization: Bearer <token>`。不能自訂標頭的客戶端可以用 `/mcp?token=<token>`。請優先用標頭。查詢字串裡的權杖會進到日誌。ChatGPT 自訂 MCP 連接器這類只支援 OAuth 的用戶端，改用擁有者核准的存取權杖，而不是靜態 Bearer 標頭。
 
 ## 60 秒開始
 
@@ -299,7 +300,7 @@ gemini mcp add --transport http --scope user botswitchboard http://127.0.0.1:373
 | n8n | 官方 **MCP Client Tool** 節點：HTTP Streamable、`/mcp`、Bearer Auth。 | 只貼原始權杖；n8n 會加上 `Bearer ` 前綴。節點 version 1 只支援 SSE。Webhook 加 HTTP Request 可轉送聊天機器人。 |
 | 聊天機器人轉送 | `POST <publicUrl>/api/webhooks/inbound/<botId>`，本文 `{ "type": "message", "body": "...", "channel": "telegram\|slack\|discord\|line" }`。 | Telegram、Slack、Discord、LINE 各有自己的簽章與握手，必須經過輕量轉送。 |
 
-未列出 ChatGPT。OpenAI 的自訂 MCP 連接器文件只寫 OAuth、No Auth，或混合 OAuth／無驗證，沒有靜態 Bearer 標頭欄位。Amazon Q Developer 與 JetBrains AI Assistant 也不列入：這裡沒有已核對的官方 Bearer 標頭 JSON 格式。
+ChatGPT 另外列在「ChatGPT（OAuth 2.1 遠端 MCP）」，因為 OpenAI 的自訂 MCP 連接器文件只寫 OAuth、No Auth，或混合 OAuth／無驗證，沒有靜態 Bearer 標頭欄位。Amazon Q Developer 與 JetBrains AI Assistant 仍不列入：這裡沒有已核對的官方 Bearer 標頭 JSON 格式。
 
 Telegram 檢查 `X-Telegram-Bot-Api-Secret-Token`。Slack 會送 `url_verification` 與 `X-Slack-Signature`。Discord 用 Ed25519 簽署互動，並期待 `PING`／`PONG`。LINE 用 `x-line-signature` 簽署本文。BotSwitchboard 的傳入 webhook 接受機器人 Bearer 權杖或 HMAC-SHA256（`X-BotSwitchboard-Signature`）以及 BotSwitchboard JSON，不會完成上述平台握手。請把平台 webhook 指到 n8n、Cloudflare Worker，或你自己操作的轉送，再由轉送 POST 對應後的 JSON。
 
@@ -323,7 +324,19 @@ tailscale funnel 3737
 3. 把通道印出的 HTTPS 來源設成 `BOTSWITCHBOARD_PUBLIC_URL` 或設定檔的 `publicUrl`。非 loopback 的公開網址必須使用 `https://`。
 4. 在「新增 Bot」打開「遠端 MCP（雲端助理）」預設，把 HTTPS `/mcp` 網址與該機器人的 Bearer 權杖貼進助理。
 
-帶有 `x-forwarded-for`、`x-forwarded-host`、`cf-connecting-ip` 或 `forwarded`，或來自非 loopback 位址的請求，無法開啟儀表板或 `/api/admin/*`（`403`）。本機直接 loopback 存取不變。`/mcp` 仍需要機器人 Bearer 權杖。不要把管理員權杖放到公開網址上。
+帶有 `x-forwarded-for`、`x-forwarded-host`、`cf-connecting-ip` 或 `forwarded`，或來自非 loopback 位址的請求，無法開啟儀表板或 `/api/admin/*`（`403`）。本機直接 loopback 存取不變。`/mcp` 接受機器人 Bearer 權杖，或有效的 OAuth 2.1 存取權杖。不要把管理員權杖放到公開網址上。
+
+### ChatGPT 自訂 MCP 連接器（OAuth 2.1）
+
+ChatGPT 自訂 MCP 連接器，以及其他只支援 OAuth 的遠端 MCP 用戶端（例如 Claude Web Connectors），無法設定靜態 Bearer 標頭。BotSwitchboard 實作 MCP 授權：OAuth 2.1 與 PKCE `S256`、RFC 9728 受保護資源中繼資料、RFC 8414 授權伺服器中繼資料，以及 RFC 7591 動態用戶端註冊。
+
+1. BotSwitchboard 維持綁在 `127.0.0.1`，再用免費 HTTPS 通道公開該連接埠，例如 Cloudflare Tunnel（`cloudflared tunnel --url http://127.0.0.1:3737`）或 Tailscale Funnel。ChatGPT 雲端無法連到 `http://127.0.0.1:3737`。
+2. 把通道印出的 HTTPS 來源設成 `BOTSWITCHBOARD_PUBLIC_URL` 或設定檔的 `publicUrl`。
+3. 在 ChatGPT 新增自訂 MCP 連接器，填入 `https://<public-host>/mcp` 並選擇 OAuth。ChatGPT 會讀取 `GET /.well-known/oauth-protected-resource`，向 `POST /oauth/register` 註冊，並開啟 `GET /oauth/authorize`。
+4. 在雙語同意頁選擇機器人身分，並輸入 BotSwitchboard 管理員權杖。系統不會自動核准。核發的存取權杖會綁定該機器人，並繼續遵守緊急停止、斷路器與人工審批。
+5. 在本機 loopback 用 `GET /api/admin/oauth/tokens` 與 `DELETE /api/admin/oauth/tokens/:id` 撤銷授權。
+
+公開通道可以連到 `/.well-known/oauth-protected-resource`、`/.well-known/oauth-authorization-server`、`/oauth/register`、`/oauth/authorize`、`/oauth/token`、`/mcp` 與 `/api/webhooks/inbound/*`。儀表板與 `/api/admin/*` 仍僅限本機 loopback。
 
 ### 通用 Webhook 機器人
 

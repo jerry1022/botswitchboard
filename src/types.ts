@@ -53,6 +53,7 @@ export const LIMITS = {
   approvalId: 80,
   jsonBody: '256kb',
   inboundWebhookPerMinute: 60,
+  oauthPerMinute: 60,
   webhookTimeoutMs: 5000,
   webhookBodyBytes: 64 * 1024,
   tokenMin: 8,

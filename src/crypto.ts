@@ -1,7 +1,45 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 export function hashToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex');
+}
+
+/** HMAC-SHA256 for high-entropy opaque OAuth codes, CSRF values, and refresh tokens. */
+export function hashOpaqueToken(token: string, hmacKey: string): string {
+  return createHmac('sha256', hmacKey).update(token, 'utf8').digest('hex');
+}
+
+const SCRYPT_N = 16384;
+const SCRYPT_R = 8;
+const SCRYPT_P = 1;
+const SCRYPT_KEYLEN = 32;
+
+/** Store an OAuth client secret with scrypt and a random salt. */
+export function hashClientSecret(secret: string): string {
+  const salt = randomBytes(16);
+  const hash = scryptSync(secret, salt, SCRYPT_KEYLEN, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P });
+  return `scrypt$${SCRYPT_N}$${SCRYPT_R}$${SCRYPT_P}$${salt.toString('base64url')}$${hash.toString('base64url')}`;
+}
+
+export function verifyClientSecret(secret: string, stored: string): boolean {
+  const parts = stored.split('$');
+  if (parts.length !== 6 || parts[0] !== 'scrypt') return false;
+  const n = Number(parts[1]);
+  const r = Number(parts[2]);
+  const p = Number(parts[3]);
+  if (n !== SCRYPT_N || r !== SCRYPT_R || p !== SCRYPT_P) return false;
+  let salt: Buffer;
+  let expected: Buffer;
+  try {
+    salt = Buffer.from(parts[4] ?? '', 'base64url');
+    expected = Buffer.from(parts[5] ?? '', 'base64url');
+  } catch {
+    return false;
+  }
+  if (salt.length < 16 || expected.length !== SCRYPT_KEYLEN) return false;
+  const actual = scryptSync(secret, salt, expected.length, { N: n, r, p });
+  if (actual.length !== expected.length) return false;
+  return timingSafeEqual(actual, expected);
 }
 
 /** Constant-time string compare. Hashes both sides so length cannot short-circuit. */

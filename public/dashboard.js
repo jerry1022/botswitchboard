@@ -186,6 +186,8 @@
       presetNote_remote_mcp: 'Any cloud assistant that supports custom Remote MCP over HTTPS with a Bearer token. Paste the HTTPS /mcp URL. Use cloudflared or Tailscale Funnel. Admin routes stay loopback-only.',
       preset_label_webhook_bot: 'Universal Webhook Bot',
       presetNote_webhook_bot: 'Any bot or workflow that can POST JSON to the inbound webhook with a Bearer token or HMAC-SHA256. Outbound wakes stay signed and SSRF-checked.',
+      preset_label_chatgpt_oauth: 'ChatGPT (OAuth 2.1 Remote MCP)',
+      presetNote_chatgpt_oauth: 'ChatGPT Custom MCP Connectors use OAuth 2.1 with PKCE. A public HTTPS tunnel is required. The owner must approve with the admin token.',
       preset_label_vscode: 'VS Code (GitHub Copilot)',
       presetNote_vscode: 'VS Code Copilot: ~/.copilot/mcp-config.json or workspace .mcp.json with type http. Legacy .vscode/mcp.json (servers) is deprecated. Wake stays poll.',
       preset_label_windsurf: 'Windsurf (Cascade)',
@@ -448,6 +450,8 @@
       presetNote_remote_mcp: '任何支援自訂 Remote MCP（HTTPS + Bearer 權杖）的雲端助理。貼上 HTTPS /mcp 網址。可用 cloudflared 或 Tailscale Funnel。管理路由僅限本機 loopback。',
       preset_label_webhook_bot: '通用 Webhook 機器人',
       presetNote_webhook_bot: '任何能以 Bearer 權杖或 HMAC-SHA256 對傳入 webhook POST JSON 的機器人或工作流。對外喚醒仍會簽章並做 SSRF 檢查。',
+      preset_label_chatgpt_oauth: 'ChatGPT（OAuth 2.1 遠端 MCP）',
+      presetNote_chatgpt_oauth: 'ChatGPT 自訂 MCP 連接器使用 OAuth 2.1 與 PKCE。必須有公開 HTTPS 通道。擁有者須以管理員權杖核准。',
       preset_label_vscode: 'VS Code（GitHub Copilot）',
       presetNote_vscode: 'VS Code Copilot：~/.copilot/mcp-config.json 或工作區 .mcp.json，type 為 http。舊版 .vscode/mcp.json（servers）已棄用。喚醒維持輪詢。',
       preset_label_windsurf: 'Windsurf（Cascade）',
@@ -555,6 +559,7 @@
     gemini: 'presetNote_gemini',
     'remote-mcp': 'presetNote_remote_mcp',
     'webhook-bot': 'presetNote_webhook_bot',
+    'chatgpt-oauth': 'presetNote_chatgpt_oauth',
     vscode: 'presetNote_vscode',
     windsurf: 'presetNote_windsurf',
     cline: 'presetNote_cline',
@@ -594,6 +599,7 @@
     'webhook-bot': 'cloud',
     n8n: 'cloud',
     'chat-relay': 'cloud',
+    'chatgpt-oauth': 'cloud',
   };
   var PRESET_GROUP_LABEL = {
     local: 'presetGroup_local',

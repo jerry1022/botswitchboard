@@ -22,6 +22,7 @@ export const PRESET_IDS = [
   'webhook-bot',
   'n8n',
   'chat-relay',
+  'chatgpt-oauth',
 ] as const;
 export type PresetId = (typeof PRESET_IDS)[number];
 
@@ -52,6 +53,7 @@ export const PRESET_GROUP_BY_ID: Record<PresetId, PresetGroup> = {
   'webhook-bot': 'cloud',
   n8n: 'cloud',
   'chat-relay': 'cloud',
+  'chatgpt-oauth': 'cloud',
 };
 
 export interface ConnectPreset {
@@ -287,7 +289,41 @@ export function connectPresets(input: {
     preset('webhook-bot', 'Universal Webhook Bot', webhookBotCopy(input.publicUrl, input.botId, token, secret)),
     preset('n8n', 'n8n (MCP Client Tool + No-Code Relay)', n8nCopy(input.publicUrl, input.botId, token, secret)),
     preset('chat-relay', 'Chat Bots Relay (Telegram / Slack / Discord / LINE)', chatRelayCopy(input.publicUrl, input.botId, token, secret)),
+    preset('chatgpt-oauth', 'ChatGPT (OAuth 2.1 Remote MCP)', chatgptOauthCopy(input.publicUrl)),
   ];
+}
+
+function chatgptOauthCopy(publicUrl: string): string {
+  const cloud = cloudBaseUrl(publicUrl);
+  const url = mcpEndpoint(cloud);
+  const port = localPort(publicUrl);
+  return [
+    'ChatGPT (OAuth 2.1 Remote MCP) / ChatGPT（OAuth 2.1 遠端 MCP）',
+    '',
+    'ChatGPT Custom MCP Connectors and other OAuth-only remote MCP clients discover BotSwitchboard automatically.',
+    'ChatGPT 自訂 MCP 連接器與其他只支援 OAuth 的遠端 MCP 用戶端會自動探索 BotSwitchboard。',
+    'Do not paste a static Bearer token or a query-string token for this flow.',
+    '此流程不要貼上靜態 Bearer 權杖或查詢字串權杖。',
+    '',
+    `MCP URL: ${url}`,
+    `Protected resource metadata: ${cloud}/.well-known/oauth-protected-resource`,
+    `Authorization server metadata: ${cloud}/.well-known/oauth-authorization-server`,
+    '',
+    'A public HTTPS URL is required. ChatGPT cloud cannot reach a loopback-only BotSwitchboard.',
+    '必須使用公開 HTTPS 網址。ChatGPT 雲端無法連到只綁在 loopback 的 BotSwitchboard。',
+    'Zero-cost tunnel (pick one) / 零成本通道（擇一）：',
+    `  cloudflared tunnel --url http://127.0.0.1:${port}`,
+    `  tailscale funnel ${port}`,
+    'Then set BOTSWITCHBOARD_PUBLIC_URL or config publicUrl to the HTTPS origin the tunnel prints.',
+    '接著把通道印出的 HTTPS 來源設成 BOTSWITCHBOARD_PUBLIC_URL 或設定檔的 publicUrl。',
+    '',
+    'In ChatGPT: Settings → Connectors → add a custom MCP connector with the HTTPS /mcp URL and OAuth.',
+    '在 ChatGPT：設定 → 連接器 → 新增自訂 MCP 連接器，填入 HTTPS /mcp 網址並選擇 OAuth。',
+    'When the consent page opens, choose the bot identity and enter the BotSwitchboard admin token. Approval is never automatic.',
+    '同意頁開啟後，選擇機器人身分並輸入 BotSwitchboard 管理員權杖。系統不會自動核准。',
+    'Admin routes stay loopback-only. The public tunnel may reach /.well-known/*, /oauth/*, /mcp, and inbound webhooks only.',
+    '管理路由僅限本機 loopback。公開通道只能連到 /.well-known/*、/oauth/*、/mcp 與傳入 webhook。',
+  ].join('\n');
 }
 
 function vscodeCopy(url: string, header: string): string {
@@ -594,8 +630,8 @@ function chatRelayCopy(publicUrl: string, botId: string, token: string, secret: 
     '',
     'Outbound wake: set wakeMode to webhook and point wakeUrl at the relay. The relay then calls the platform send-message API.',
     '對外喚醒：wakeMode 設 webhook，wakeUrl 指向轉送服務，再由轉送呼叫各平台的送訊 API。',
-    'ChatGPT custom MCP connectors are not listed: OpenAI documents OAuth, No Auth, or mixed OAuth / no auth, and does not document a static Bearer header.',
-    '未列出 ChatGPT 自訂 MCP：OpenAI 文件只寫 OAuth、No Auth，或混合 OAuth／無驗證，沒有靜態 Bearer 標頭欄位。',
+    'ChatGPT custom MCP connectors use the ChatGPT (OAuth 2.1 Remote MCP) preset, not a static Bearer header.',
+    'ChatGPT 自訂 MCP 連接器請用「ChatGPT（OAuth 2.1 遠端 MCP）」預設，不要用靜態 Bearer 標頭。',
   ].join('\n');
 }
 

@@ -12,7 +12,7 @@ describe('connect presets', () => {
   it('covers every client and keeps secrets out of a token-less template', () => {
     const presets = connectPresets(base);
     expect(presets.map((preset) => preset.id)).toEqual([...PRESET_IDS]);
-    expect(PRESET_IDS).toHaveLength(23);
+    expect(PRESET_IDS).toHaveLength(24);
     const byId = Object.fromEntries(presets.map((preset) => [preset.id, preset.copyText]));
     expect(byId['claude-code']).toContain('claude mcp add --transport http botswitchboard');
     expect(byId['claude-code']).toContain('"mcpServers"');
@@ -61,9 +61,16 @@ describe('connect presets', () => {
     expect(byId['webhook-bot']).toContain('curl -sS -X POST');
     expect(presets.find((preset) => preset.id === 'remote-mcp')?.label).toBe('Remote MCP (Cloud Assistant)');
     expect(presets.find((preset) => preset.id === 'webhook-bot')?.label).toBe('Universal Webhook Bot');
+    expect(byId['chatgpt-oauth']).toContain('ChatGPT (OAuth 2.1 Remote MCP)');
+    expect(byId['chatgpt-oauth']).toContain('ChatGPT（OAuth 2.1 遠端 MCP）');
+    expect(byId['chatgpt-oauth']).toContain('https://YOUR_PUBLIC_HOST/mcp');
+    expect(byId['chatgpt-oauth']).toContain('/.well-known/oauth-protected-resource');
+    expect(byId['chatgpt-oauth']).toContain('cloudflared tunnel --url');
+    expect(byId['chatgpt-oauth']).toContain('admin token');
+    expect(presets.find((preset) => preset.id === 'chatgpt-oauth')?.label).toBe('ChatGPT (OAuth 2.1 Remote MCP)');
     for (const preset of presets) {
       expect(preset.group).toBe(PRESET_GROUP_BY_ID[preset.id]);
-      expect(preset.copyText).toContain('YOUR_BOT_TOKEN');
+      if (preset.id !== 'chatgpt-oauth') expect(preset.copyText).toContain('YOUR_BOT_TOKEN');
       expect(preset.copyText).not.toContain('bsb_real');
       expect(preset.copyText).not.toContain('super-secret');
       expect(preset.copyText).not.toContain('8787');
@@ -211,6 +218,8 @@ describe('connect presets', () => {
     expect(byId['remote-mcp']).toContain('https://switchboard.example/mcp');
     expect(byId['remote-mcp']).not.toContain('YOUR_PUBLIC_HOST');
     expect(byId['webhook-bot']).toContain('https://switchboard.example/api/webhooks/inbound/cloud-bot');
+    expect(byId['chatgpt-oauth']).toContain('https://switchboard.example/mcp');
+    expect(byId['chatgpt-oauth']).not.toContain('YOUR_PUBLIC_HOST');
     expect(byId.n8n).toContain('https://switchboard.example/mcp');
     expect(byId['chat-relay']).toContain('https://switchboard.example/api/webhooks/inbound/cloud-bot');
     expect(byId['claude-desktop']).toContain('https://switchboard.example/mcp');
