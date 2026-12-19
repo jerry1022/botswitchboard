@@ -6,6 +6,8 @@ const CHANNEL = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 const BOT_ID = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const TAG = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 const NS = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
+const APPROVAL_ACTION = /^[a-z][a-z0-9_]{0,31}$/;
+const APPROVAL_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
 
 export function normalizeChannel(value: string | undefined): string {
   const channel = (value ?? 'general').trim().toLowerCase();
@@ -120,4 +122,71 @@ export function clampLimit(value: number | undefined, fallback: number, max: num
 export function likePattern(query: string): string {
   const escaped = query.replace(/[\\%_]/g, (ch) => `\\${ch}`);
   return `%${escaped.toLowerCase()}%`;
+}
+
+export function normalizePauseReason(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') {
+    throw new ServiceError('invalid_input', 'reason must be a string');
+  }
+  const reason = value.trim();
+  if (!reason) return null;
+  if (reason.length > LIMITS.pauseReason) {
+    throw new ServiceError('invalid_input', `reason exceeds ${LIMITS.pauseReason} characters`);
+  }
+  return reason;
+}
+
+export function normalizeApprovalAction(value: string): string {
+  const action = value.trim().toLowerCase();
+  if (!APPROVAL_ACTION.test(action) || action.length > LIMITS.approvalAction) {
+    throw new ServiceError('invalid_action', 'Action must match ^[a-z][a-z0-9_]{0,31}$, such as git_push or release');
+  }
+  return action;
+}
+
+export function normalizeApprovalId(value: string): string {
+  const id = value.trim();
+  if (!APPROVAL_ID.test(id)) {
+    throw new ServiceError('invalid_input', 'Approval id is invalid');
+  }
+  return id;
+}
+
+export function normalizeApprovalDetails(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value === 'string') {
+    const text = value.trim();
+    if (!text) return null;
+    if (text.length > LIMITS.approvalDetails) {
+      throw new ServiceError('invalid_input', `details exceeds ${LIMITS.approvalDetails} characters`);
+    }
+    return text;
+  }
+  if (typeof value === 'object') {
+    let stored: string;
+    try {
+      stored = JSON.stringify(value);
+    } catch {
+      throw new ServiceError('invalid_input', 'details must be text or JSON');
+    }
+    if (stored.length > LIMITS.approvalDetails) {
+      throw new ServiceError('invalid_input', `details exceeds ${LIMITS.approvalDetails} characters`);
+    }
+    return stored;
+  }
+  throw new ServiceError('invalid_input', 'details must be text or JSON');
+}
+
+export function normalizeApprovalNote(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') {
+    throw new ServiceError('invalid_input', 'note must be a string');
+  }
+  const note = value.trim();
+  if (!note) return null;
+  if (note.length > LIMITS.approvalNote) {
+    throw new ServiceError('invalid_input', `note exceeds ${LIMITS.approvalNote} characters`);
+  }
+  return note;
 }

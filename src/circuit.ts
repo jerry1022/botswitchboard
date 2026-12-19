@@ -14,7 +14,7 @@ export interface CircuitDecisionInput {
 
 export type CircuitDecision =
   | { type: 'duplicate'; event: WakeEvent }
-  | { type: 'block'; status: Exclude<WakeStatus, 'sent' | 'failed'>; detail: Record<string, unknown> }
+  | { type: 'block'; status: Exclude<WakeStatus, 'sent' | 'failed' | 'skipped_paused'>; detail: Record<string, unknown> }
   | { type: 'allow' };
 
 /**

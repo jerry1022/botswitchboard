@@ -13,9 +13,13 @@ import {
 import { dummyTokenHash, hashToken, safeEqualHex } from './crypto.js';
 import { likePattern } from './validate.js';
 import type {
+  Approval,
+  ApprovalStatus,
   Bot,
+  KillSwitchState,
   MemoryEntry,
   Message,
+  PausedBotState,
   ReadCursor,
   Task,
   TaskNote,
@@ -25,6 +29,7 @@ import type {
   WakeEvent,
   WakeMode,
   WakeReason,
+  WakeStats,
   WakeStatus,
 } from './types.js';
 
@@ -41,6 +46,9 @@ interface BotRow {
   created_at: string;
   last_seen_at: string | null;
   enabled: number;
+  paused: number;
+  paused_reason: string | null;
+  paused_at: string | null;
 }
 
 interface MessageRow {
@@ -108,6 +116,25 @@ interface WakeRow {
   created_at: string;
 }
 
+interface KillSwitchRow {
+  wakes_paused: number;
+  paused_reason: string | null;
+  paused_at: string | null;
+}
+
+interface ApprovalRow {
+  id: string;
+  bot_id: string;
+  action: string;
+  summary: string;
+  details: string | null;
+  status: string;
+  decision_note: string | null;
+  decided_by: string | null;
+  created_at: string;
+  decided_at: string | null;
+}
+
 export interface UpsertBotInput {
   id: string;
   name: string;
@@ -155,6 +182,15 @@ export interface NewWakeInput {
   createdAt: string;
 }
 
+export interface NewApprovalInput {
+  id: string;
+  botId: string;
+  action: string;
+  summary: string;
+  details: string | null;
+  createdAt: string;
+}
+
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
@@ -177,7 +213,10 @@ CREATE TABLE IF NOT EXISTS bots (
   email TEXT,
   created_at TEXT NOT NULL,
   last_seen_at TEXT,
-  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1))
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  paused INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1)),
+  paused_reason TEXT,
+  paused_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS messages (
@@ -256,10 +295,31 @@ CREATE TABLE IF NOT EXISTS wake_events (
   bot_id TEXT NOT NULL,
   event_id TEXT NOT NULL,
   reason TEXT NOT NULL CHECK (reason IN ('mention', 'assignment')),
-  status TEXT NOT NULL CHECK (status IN ('sent', 'blocked_hop_limit', 'blocked_cooldown', 'blocked_budget', 'failed')),
+  status TEXT NOT NULL CHECK (status IN ('sent', 'blocked_hop_limit', 'blocked_cooldown', 'blocked_budget', 'failed', 'skipped_paused')),
   hop_count INTEGER NOT NULL,
   detail TEXT,
   created_at TEXT NOT NULL,
+  FOREIGN KEY (bot_id) REFERENCES bots(id)
+);
+
+CREATE TABLE IF NOT EXISTS kill_switch (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  wakes_paused INTEGER NOT NULL DEFAULT 0 CHECK (wakes_paused IN (0, 1)),
+  paused_reason TEXT,
+  paused_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS approvals (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  details TEXT,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected')),
+  decision_note TEXT,
+  decided_by TEXT,
+  created_at TEXT NOT NULL,
+  decided_at TEXT,
   FOREIGN KEY (bot_id) REFERENCES bots(id)
 );
 
@@ -269,6 +329,8 @@ CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status, updated_at);
 CREATE INDEX IF NOT EXISTS idx_wakes_bot_created ON wake_events(bot_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_wakes_created ON wake_events(created_at);
 CREATE INDEX IF NOT EXISTS idx_wakes_dedupe ON wake_events(bot_id, event_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_approvals_status_created ON approvals(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_approvals_bot_created ON approvals(bot_id, created_at);
 `;
 
 function asObject<T>(value: unknown): T | undefined {
@@ -311,6 +373,9 @@ function mapBot(row: BotRow): Bot {
     createdAt: row.created_at,
     lastSeenAt: row.last_seen_at,
     enabled: row.enabled === 1,
+    paused: row.paused === 1,
+    pausedReason: row.paused_reason,
+    pausedAt: row.paused_at,
   };
 }
 
@@ -396,6 +461,29 @@ function mapWake(row: WakeRow): WakeEvent {
   };
 }
 
+function mapKillSwitch(row: KillSwitchRow | undefined): KillSwitchState {
+  return {
+    wakesPaused: row?.wakes_paused === 1,
+    pausedReason: row?.paused_reason ?? null,
+    pausedAt: row?.paused_at ?? null,
+  };
+}
+
+function mapApproval(row: ApprovalRow): Approval {
+  return {
+    id: row.id,
+    botId: row.bot_id,
+    action: row.action,
+    summary: row.summary,
+    details: row.details,
+    status: row.status as ApprovalStatus,
+    decisionNote: row.decision_note,
+    decidedBy: row.decided_by,
+    createdAt: row.created_at,
+    decidedAt: row.decided_at,
+  };
+}
+
 export class Store {
   private readonly db: DatabaseSync;
 
@@ -410,12 +498,12 @@ export class Store {
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_channel_seq ON messages(channel, seq)`);
   }
 
-  /** Upgrade databases created before message seq cursors, pinned memory, and shared context docs. */
+  /** Upgrade databases created before message seq cursors, pinned memory, shared context docs, kill switch, and approvals. */
   private migrate(): void {
     const version = asObject<{ value: string }>(
       this.db.prepare(`SELECT value FROM schema_meta WHERE key = 'version'`).get(),
     );
-    if (version && version.value !== '1' && version.value !== '2' && version.value !== '3') {
+    if (version && version.value !== '1' && version.value !== '2' && version.value !== '3' && version.value !== '4') {
       throw new Error(`Unsupported database schema version ${version.value}`);
     }
     if (!this.columnNames('messages').includes('seq')) {
@@ -446,11 +534,106 @@ export class Store {
         updated_at TEXT NOT NULL
       )
     `);
-    if (!version) {
-      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '3')`).run();
-    } else if (version.value !== '3') {
-      this.db.prepare(`UPDATE schema_meta SET value = '3' WHERE key = 'version'`).run();
+    const botColumns = this.columnNames('bots');
+    if (!botColumns.includes('paused')) {
+      this.db.exec(`ALTER TABLE bots ADD COLUMN paused INTEGER NOT NULL DEFAULT 0`);
     }
+    if (!botColumns.includes('paused_reason')) {
+      this.db.exec(`ALTER TABLE bots ADD COLUMN paused_reason TEXT`);
+    }
+    if (!botColumns.includes('paused_at')) {
+      this.db.exec(`ALTER TABLE bots ADD COLUMN paused_at TEXT`);
+    }
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS kill_switch (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        wakes_paused INTEGER NOT NULL DEFAULT 0 CHECK (wakes_paused IN (0, 1)),
+        paused_reason TEXT,
+        paused_at TEXT
+      )
+    `);
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS approvals (
+        id TEXT PRIMARY KEY,
+        bot_id TEXT NOT NULL,
+        action TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        details TEXT,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected')),
+        decision_note TEXT,
+        decided_by TEXT,
+        created_at TEXT NOT NULL,
+        decided_at TEXT,
+        FOREIGN KEY (bot_id) REFERENCES bots(id)
+      )
+    `);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_approvals_status_created ON approvals(status, created_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_approvals_bot_created ON approvals(bot_id, created_at)`);
+    if (!this.wakeEventsAllowPaused()) {
+      this.rebuildWakeEvents();
+    }
+    this.ensureKillSwitchRow();
+    if (!version) {
+      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '4')`).run();
+    } else if (version.value !== '4') {
+      this.db.prepare(`UPDATE schema_meta SET value = '4' WHERE key = 'version'`).run();
+    }
+  }
+
+  private wakeEventsAllowPaused(): boolean {
+    const row = asObject<{ sql: string | null }>(
+      this.db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'wake_events'`).get(),
+    );
+    return Boolean(row?.sql && row.sql.includes('skipped_paused'));
+  }
+
+  private rebuildWakeEvents(): void {
+    this.db.exec('PRAGMA foreign_keys = OFF');
+    this.db.exec('BEGIN');
+    try {
+      this.db.exec(`
+        CREATE TABLE wake_events_v4 (
+          id TEXT PRIMARY KEY,
+          bot_id TEXT NOT NULL,
+          event_id TEXT NOT NULL,
+          reason TEXT NOT NULL CHECK (reason IN ('mention', 'assignment')),
+          status TEXT NOT NULL CHECK (status IN ('sent', 'blocked_hop_limit', 'blocked_cooldown', 'blocked_budget', 'failed', 'skipped_paused')),
+          hop_count INTEGER NOT NULL,
+          detail TEXT,
+          created_at TEXT NOT NULL,
+          FOREIGN KEY (bot_id) REFERENCES bots(id)
+        )
+      `);
+      this.db.exec(`
+        INSERT INTO wake_events_v4 (id, bot_id, event_id, reason, status, hop_count, detail, created_at)
+        SELECT id, bot_id, event_id, reason, status, hop_count, detail, created_at FROM wake_events
+      `);
+      this.db.exec('DROP TABLE wake_events');
+      this.db.exec('ALTER TABLE wake_events_v4 RENAME TO wake_events');
+      this.db.exec('COMMIT');
+    } catch (error) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        /* keep the original error */
+      }
+      this.db.exec('PRAGMA foreign_keys = ON');
+      throw error;
+    }
+    this.db.exec('PRAGMA foreign_keys = ON');
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_wakes_bot_created ON wake_events(bot_id, created_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_wakes_created ON wake_events(created_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_wakes_dedupe ON wake_events(bot_id, event_id, created_at)`);
+  }
+
+  private ensureKillSwitchRow(): void {
+    this.db
+      .prepare(
+        `INSERT INTO kill_switch (id, wakes_paused, paused_reason, paused_at)
+         VALUES (1, 0, NULL, NULL)
+         ON CONFLICT(id) DO NOTHING`,
+      )
+      .run();
   }
 
   private ensureDefaultContextDocs(): void {
@@ -988,6 +1171,158 @@ export class Store {
       .prepare(`SELECT * FROM wake_events ORDER BY created_at DESC LIMIT ?`)
       .all(limit) as unknown as WakeRow[];
     return rows.map(mapWake);
+  }
+
+  getKillSwitch(): KillSwitchState {
+    const row = asObject<KillSwitchRow>(
+      this.db.prepare(`SELECT wakes_paused, paused_reason, paused_at FROM kill_switch WHERE id = 1`).get(),
+    );
+    return mapKillSwitch(row);
+  }
+
+  setKillSwitch(paused: boolean, reason: string | null, at: string | null): KillSwitchState {
+    this.ensureKillSwitchRow();
+    this.db
+      .prepare(`UPDATE kill_switch SET wakes_paused = ?, paused_reason = ?, paused_at = ? WHERE id = 1`)
+      .run(paused ? 1 : 0, paused ? reason : null, paused ? at : null);
+    return this.getKillSwitch();
+  }
+
+  setBotPause(id: string, paused: boolean, reason: string | null, at: string | null): Bot | null {
+    const existing = this.getBot(id);
+    if (!existing) return null;
+    this.db
+      .prepare(`UPDATE bots SET paused = ?, paused_reason = ?, paused_at = ? WHERE id = ?`)
+      .run(paused ? 1 : 0, paused ? reason : null, paused ? at : null, id);
+    return this.getBot(id);
+  }
+
+  listPausedBots(): PausedBotState[] {
+    const rows = this.db
+      .prepare(`SELECT id, name, paused_reason, paused_at FROM bots WHERE paused = 1 ORDER BY created_at ASC`)
+      .all() as unknown as Array<{ id: string; name: string; paused_reason: string | null; paused_at: string | null }>;
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      pausedReason: row.paused_reason,
+      pausedAt: row.paused_at,
+    }));
+  }
+
+  wakeStats(): WakeStats {
+    const rows = this.db
+      .prepare(`SELECT status, COUNT(*) AS n FROM wake_events GROUP BY status`)
+      .all() as unknown as Array<{ status: string; n: number }>;
+    const counts: Record<string, number> = {};
+    let total = 0;
+    for (const row of rows) {
+      const n = Number(row.n);
+      counts[row.status] = n;
+      total += n;
+    }
+    const circuitTripped =
+      (counts.blocked_hop_limit ?? 0) + (counts.blocked_cooldown ?? 0) + (counts.blocked_budget ?? 0);
+    return {
+      total,
+      sent: counts.sent ?? 0,
+      failed: counts.failed ?? 0,
+      circuitTripped,
+      suppressed: circuitTripped,
+      skippedPaused: counts.skipped_paused ?? 0,
+    };
+  }
+
+  insertApproval(input: NewApprovalInput): Approval {
+    this.db
+      .prepare(
+        `INSERT INTO approvals (id, bot_id, action, summary, details, status, decision_note, decided_by, created_at, decided_at)
+         VALUES (?, ?, ?, ?, ?, 'pending', NULL, NULL, ?, NULL)`,
+      )
+      .run(input.id, input.botId, input.action, input.summary, input.details, input.createdAt);
+    const approval = this.getApproval(input.id);
+    if (!approval) throw new Error('approval insert failed');
+    return approval;
+  }
+
+  getApproval(id: string): Approval | null {
+    const row = asObject<ApprovalRow>(this.db.prepare(`SELECT * FROM approvals WHERE id = ?`).get(id));
+    return row ? mapApproval(row) : null;
+  }
+
+  listApprovals(options: { status: ApprovalStatus | null; botId: string | null; limit: number }): Approval[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM approvals
+         WHERE (? IS NULL OR status = ?)
+           AND (? IS NULL OR bot_id = ?)
+         ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, created_at DESC
+         LIMIT ?`,
+      )
+      .all(options.status, options.status, options.botId, options.botId, options.limit) as unknown as ApprovalRow[];
+    return rows.map(mapApproval);
+  }
+
+  countPendingApprovals(): number {
+    const row = asObject<{ n: number }>(
+      this.db.prepare(`SELECT COUNT(*) AS n FROM approvals WHERE status = 'pending'`).get(),
+    );
+    return Number(row?.n ?? 0);
+  }
+
+  decideApproval(input: {
+    id: string;
+    decision: Exclude<ApprovalStatus, 'pending'>;
+    note: string | null;
+    decidedBy: string;
+    decidedAt: string;
+  }): Approval | 'missing' | 'already_decided' {
+    const existing = this.getApproval(input.id);
+    if (!existing) return 'missing';
+    if (existing.status !== 'pending') return 'already_decided';
+    const result = this.db
+      .prepare(
+        `UPDATE approvals
+         SET status = ?, decision_note = ?, decided_by = ?, decided_at = ?
+         WHERE id = ? AND status = 'pending'`,
+      )
+      .run(input.decision, input.note, input.decidedBy, input.decidedAt, input.id);
+    if (Number(result.changes) === 0) {
+      const again = this.getApproval(input.id);
+      if (!again) return 'missing';
+      return 'already_decided';
+    }
+    const saved = this.getApproval(input.id);
+    if (!saved) throw new Error('approval decide failed');
+    return saved;
+  }
+
+  /** Insert a decided approval for demo seed and tests. */
+  insertDecidedApproval(input: NewApprovalInput & {
+    status: Exclude<ApprovalStatus, 'pending'>;
+    decisionNote: string | null;
+    decidedBy: string;
+    decidedAt: string;
+  }): Approval {
+    this.db
+      .prepare(
+        `INSERT INTO approvals (id, bot_id, action, summary, details, status, decision_note, decided_by, created_at, decided_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.id,
+        input.botId,
+        input.action,
+        input.summary,
+        input.details,
+        input.status,
+        input.decisionNote,
+        input.decidedBy,
+        input.createdAt,
+        input.decidedAt,
+      );
+    const approval = this.getApproval(input.id);
+    if (!approval) throw new Error('approval insert failed');
+    return approval;
   }
 
   private hydrateTasks(rows: TaskRow[]): Task[] {

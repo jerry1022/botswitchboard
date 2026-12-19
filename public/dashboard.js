@@ -60,6 +60,7 @@
       blocked_cooldown: 'blocked · cooldown',
       blocked_budget: 'blocked · budget',
       failed: 'failed',
+      skipped_paused: 'skipped · paused',
       mention: 'mention',
       assignment: 'assignment',
       webhook: 'webhook',
@@ -199,6 +200,31 @@
       exported: 'Exported.',
       confirmDelete: 'Delete this memory entry?',
       none: 'None',
+      pauseAllWakes: 'Pause all wakes',
+      resumeWakes: 'Resume wakes',
+      wakesPaused: 'Wakes paused',
+      pauseBot: 'Pause wakes',
+      resumeBot: 'Resume wakes',
+      botPaused: 'Paused',
+      wakeStats: '{sent} sent · {failed} failed · {tripped} tripped · {skipped} paused',
+      viewApprovals: 'Approvals',
+      approvalsTitle: 'Approvals',
+      approvalsHint: 'Bots request human sign-off before high-impact actions. Approve or reject with the admin token.',
+      pendingApprovals: 'Pending',
+      approvalHistory: 'History',
+      emptyPending: 'No pending approvals.',
+      emptyHistory: 'No decided approvals yet.',
+      approve: 'Approve',
+      reject: 'Reject',
+      decisionNote: 'Decision note',
+      approved: 'approved',
+      rejected: 'rejected',
+      pending: 'pending',
+      decidedBy: 'Decided by {who}',
+      killSwitchSaved: 'Kill switch updated.',
+      botPauseSaved: 'Bot pause updated.',
+      approvalDecided: 'Approval updated.',
+      alreadyDecided: 'That approval was already decided.',
     },
     'zh-TW': {
       tagline: '遠端 MCP 交換台',
@@ -255,6 +281,7 @@
       blocked_cooldown: '已阻擋 · 冷卻',
       blocked_budget: '已阻擋 · 配額',
       failed: '失敗',
+      skipped_paused: '已略過 · 暫停',
       mention: '提及',
       assignment: '指派',
       webhook: 'Webhook',
@@ -394,6 +421,31 @@
       exported: '已匯出。',
       confirmDelete: '要刪除這筆記憶嗎？',
       none: '無',
+      pauseAllWakes: '暫停全部喚醒',
+      resumeWakes: '恢復喚醒',
+      wakesPaused: '喚醒已暫停',
+      pauseBot: '暫停喚醒',
+      resumeBot: '恢復喚醒',
+      botPaused: '已暫停',
+      wakeStats: '{sent} 已送出 · {failed} 失敗 · {tripped} 斷路 · {skipped} 暫停略過',
+      viewApprovals: '人工審批',
+      approvalsTitle: '人工審批',
+      approvalsHint: '機器人在高影響動作前先請人類核准。請用管理員權杖核准或拒絕。',
+      pendingApprovals: '待審',
+      approvalHistory: '審批紀錄',
+      emptyPending: '目前沒有待審項目。',
+      emptyHistory: '還沒有已決定的審批。',
+      approve: '核准',
+      reject: '拒絕',
+      decisionNote: '決定備註',
+      approved: '已核准',
+      rejected: '已拒絕',
+      pending: '待審',
+      decidedBy: '由 {who} 決定',
+      killSwitchSaved: '緊急停止已更新。',
+      botPauseSaved: '機器人暫停狀態已更新。',
+      approvalDecided: '審批已更新。',
+      alreadyDecided: '這筆審批已經決定過了。',
     },
   };
 
@@ -421,7 +473,7 @@
     gemini: 'presetNote_gemini',
   };
   var TASK_STATUSES = { open: 1, in_progress: 1, review: 1, done: 1, blocked: 1 };
-  var WAKE_STATUSES = { sent: 1, blocked_hop_limit: 1, blocked_cooldown: 1, blocked_budget: 1, failed: 1 };
+  var WAKE_STATUSES = { sent: 1, blocked_hop_limit: 1, blocked_cooldown: 1, blocked_budget: 1, failed: 1, skipped_paused: 1 };
   var PRIORITIES = { low: 1, normal: 1, high: 1, urgent: 1 };
 
   var state = {
@@ -438,6 +490,8 @@
     brainMemory: [],
     brainQuery: '',
     brainDirty: false,
+    approvals: [],
+    pendingApprovals: 0,
   };
 
   function knownLabel(key) {
@@ -566,10 +620,14 @@
     var count = document.getElementById('bot-count');
     var breaker = document.getElementById('breaker');
     var budget = document.getElementById('budget');
+    var statsNode = document.getElementById('wake-stats');
+    var kill = document.getElementById('kill-switch');
+    var badge = document.getElementById('approvals-badge');
     if (!data) {
       if (count) count.textContent = '';
       if (breaker) breaker.textContent = '';
       if (budget) budget.textContent = '';
+      if (statsNode) statsNode.textContent = '';
       return;
     }
     if (count) count.textContent = t('bots', { n: data.bots.length });
@@ -585,6 +643,26 @@
     }
     if (budget) {
       budget.textContent = t('thisHour', { sent: data.circuit.sentLastHour, budget: data.circuit.maxWakesPerHour });
+    }
+    var stats = data.wakeStats || {};
+    if (statsNode) {
+      statsNode.textContent = t('wakeStats', {
+        sent: stats.sent || 0,
+        failed: stats.failed || 0,
+        tripped: stats.circuitTripped || stats.suppressed || 0,
+        skipped: stats.skippedPaused || 0,
+      });
+    }
+    var paused = Boolean(data.killSwitch && data.killSwitch.wakesPaused);
+    if (kill) {
+      kill.textContent = paused ? t('resumeWakes') : t('pauseAllWakes');
+      kill.classList.toggle('paused', paused);
+      kill.title = paused && data.killSwitch.pausedReason ? data.killSwitch.pausedReason : t(paused ? 'wakesPaused' : 'pauseAllWakes');
+    }
+    var pending = typeof data.pendingApprovals === 'number' ? data.pendingApprovals : state.pendingApprovals;
+    if (badge) {
+      badge.hidden = pending < 1;
+      badge.textContent = String(pending);
     }
   }
 
@@ -617,6 +695,15 @@
       var circuit = el('span', 'pill', t(bot.circuit.status === 'capped' ? 'breakerCapped' : bot.circuit.status === 'holding' ? 'breakerHolding' : 'breakerIdle'));
       circuit.title = t(bot.circuit.status === 'capped' ? 'cappedTip' : bot.circuit.status === 'holding' ? 'holdingTip' : 'idleTip');
       card.appendChild(circuit);
+      if (bot.paused) {
+        var pausedPill = el('span', 'pill paused', t('botPaused'));
+        if (bot.pausedReason) pausedPill.title = bot.pausedReason;
+        card.appendChild(pausedPill);
+      }
+      var pauseBtn = el('button', 'text-button', bot.paused ? t('resumeBot') : t('pauseBot'));
+      pauseBtn.type = 'button';
+      pauseBtn.addEventListener('click', function () { toggleBotPause(bot.id, !bot.paused); });
+      card.appendChild(pauseBtn);
       root.appendChild(card);
     }
   }
@@ -771,6 +858,11 @@
         if (typeof wake.detail.status === 'number') detail += ' ' + String(wake.detail.status);
       } else if (wake.detail && typeof wake.detail.delivery === 'string') {
         detail += ' · ' + knownLabel(wake.detail.delivery);
+      } else if (wake.status === 'skipped_paused' && wake.detail && typeof wake.detail.reason === 'string') {
+        detail += ' · ' + wake.detail.reason;
+        if (typeof wake.detail.pausedReason === 'string' && wake.detail.pausedReason) {
+          detail += ' · ' + wake.detail.pausedReason;
+        }
       }
       card.appendChild(el('div', 'meta mono', detail));
       root.appendChild(card);
@@ -809,6 +901,7 @@
     renderAuthors();
     renderOffice();
     renderBrain();
+    renderApprovals();
   }
 
   function getJson(url) {
@@ -826,6 +919,7 @@
       getJson('/api/context/SOUL.md').catch(function () { return null; }),
       getJson('/api/context/AGENTS.md').catch(function () { return null; }),
       getJson('/api/memory').catch(function () { return { entries: [] }; }),
+      getJson('/api/approvals').catch(function () { return { approvals: [], pending: 0 }; }),
     ]).then(function (pack) {
       state.data = pack[0];
       state.office = pack[1];
@@ -834,6 +928,10 @@
       if (pack[4] && pack[4].doc) docs['AGENTS.md'] = pack[4].doc;
       state.brainDocs = docs;
       state.brainMemory = (pack[5] && pack[5].entries) || [];
+      state.approvals = (pack[6] && pack[6].approvals) || (state.data && state.data.approvals) || [];
+      state.pendingApprovals = (pack[6] && typeof pack[6].pending === 'number')
+        ? pack[6].pending
+        : (state.data && state.data.pendingApprovals) || 0;
       state.online = true;
       render();
     }).catch(function () {
@@ -845,7 +943,7 @@
   function readView() {
     try {
       var stored = localStorage.getItem(VIEW_KEY);
-      if (stored === 'classic' || stored === 'brain') return stored;
+      if (stored === 'classic' || stored === 'brain' || stored === 'approvals') return stored;
       return 'office';
     } catch (error) {
       return 'office';
@@ -856,23 +954,28 @@
     var office = state.view === 'office';
     var classicOn = state.view === 'classic';
     var brainOn = state.view === 'brain';
+    var approvalsOn = state.view === 'approvals';
     var classic = document.getElementById('classic-view');
     var officeView = document.getElementById('office-view');
     var brainView = document.getElementById('brain-view');
+    var approvalsView = document.getElementById('approvals-view');
     if (classic) classic.hidden = !classicOn;
     if (officeView) officeView.hidden = !office;
     if (brainView) brainView.hidden = !brainOn;
+    if (approvalsView) approvalsView.hidden = !approvalsOn;
     var officeBtn = document.getElementById('view-office');
     var classicBtn = document.getElementById('view-classic');
     var brainBtn = document.getElementById('view-brain');
+    var approvalsBtn = document.getElementById('view-approvals');
     if (officeBtn) officeBtn.setAttribute('aria-pressed', office ? 'true' : 'false');
     if (classicBtn) classicBtn.setAttribute('aria-pressed', classicOn ? 'true' : 'false');
     if (brainBtn) brainBtn.setAttribute('aria-pressed', brainOn ? 'true' : 'false');
+    if (approvalsBtn) approvalsBtn.setAttribute('aria-pressed', approvalsOn ? 'true' : 'false');
     if (window.BotOffice) window.BotOffice.setActive(office);
   }
 
   function setView(view) {
-    state.view = view === 'classic' || view === 'brain' ? view : 'office';
+    state.view = view === 'classic' || view === 'brain' || view === 'approvals' ? view : 'office';
     try {
       localStorage.setItem(VIEW_KEY, state.view);
     } catch (error) {
@@ -1117,7 +1220,11 @@
   function readAdmin() {
     var modalAdmin = document.getElementById('bot-admin-token');
     var footer = document.getElementById('admin-token');
+    var brainAdmin = document.getElementById('brain-admin-token');
+    var approvalsAdmin = document.getElementById('approvals-admin-token');
     var token = modalAdmin ? modalAdmin.value.trim() : '';
+    if (!token && approvalsAdmin) token = approvalsAdmin.value.trim();
+    if (!token && brainAdmin) token = brainAdmin.value.trim();
     if (!token && footer) token = footer.value.trim();
     return token;
   }
@@ -1125,8 +1232,12 @@
   function rememberAdmin(token) {
     var footer = document.getElementById('admin-token');
     var modalAdmin = document.getElementById('bot-admin-token');
+    var brainAdmin = document.getElementById('brain-admin-token');
+    var approvalsAdmin = document.getElementById('approvals-admin-token');
     if (footer) footer.value = token;
     if (modalAdmin) modalAdmin.value = token;
+    if (brainAdmin) brainAdmin.value = token;
+    if (approvalsAdmin) approvalsAdmin.value = token;
     try {
       if (token) sessionStorage.setItem(ADMIN_KEY, token);
       else sessionStorage.removeItem(ADMIN_KEY);
@@ -1580,6 +1691,151 @@
     });
   }
 
+  function botName(id) {
+    var bots = state.data && state.data.bots ? state.data.bots : [];
+    for (var i = 0; i < bots.length; i += 1) {
+      if (bots[i].id === id) return bots[i].name;
+    }
+    return id;
+  }
+
+  function approvalCard(approval, pending) {
+    var card = el('article', 'card');
+    var head = el('div', 'card-head');
+    head.appendChild(el('div', 'name', botName(approval.botId)));
+    head.appendChild(el('span', 'pill', approval.action));
+    head.appendChild(el('span', 'pill st-' + (approval.status === 'approved' ? 'done' : approval.status === 'rejected' ? 'blocked' : 'review'), t(approval.status)));
+    card.appendChild(head);
+    card.appendChild(el('div', 'body', approval.summary));
+    if (approval.details) card.appendChild(el('pre', 'memory-value', approval.details));
+    var meta = el('div', 'meta', clock(approval.createdAt));
+    if (approval.decidedBy) meta.appendChild(document.createTextNode(' · ' + t('decidedBy', { who: approval.decidedBy })));
+    card.appendChild(meta);
+    if (approval.decisionNote) card.appendChild(el('div', 'meta', approval.decisionNote));
+    if (pending) {
+      var note = document.createElement('input');
+      note.type = 'text';
+      note.className = 'approval-note';
+      note.maxLength = 4000;
+      note.placeholder = t('decisionNote');
+      note.setAttribute('data-approval-note', approval.id);
+      card.appendChild(note);
+      var actions = el('div', 'approval-actions');
+      var approve = el('button', 'approve', t('approve'));
+      approve.type = 'button';
+      approve.addEventListener('click', function () { decideApproval(approval.id, 'approved', note.value); });
+      var reject = el('button', 'reject', t('reject'));
+      reject.type = 'button';
+      reject.addEventListener('click', function () { decideApproval(approval.id, 'rejected', note.value); });
+      actions.appendChild(approve);
+      actions.appendChild(reject);
+      card.appendChild(actions);
+    }
+    return card;
+  }
+
+  function renderApprovals() {
+    var pendingRoot = document.getElementById('approvals-pending');
+    var historyRoot = document.getElementById('approvals-history');
+    if (!pendingRoot || !historyRoot) return;
+    if (!state.data && state.approvals.length === 0) {
+      empty(pendingRoot, 'loading');
+      empty(historyRoot, 'loading');
+      return;
+    }
+    var pending = [];
+    var history = [];
+    for (var i = 0; i < state.approvals.length; i += 1) {
+      if (state.approvals[i].status === 'pending') pending.push(state.approvals[i]);
+      else history.push(state.approvals[i]);
+    }
+    pendingRoot.replaceChildren();
+    historyRoot.replaceChildren();
+    if (pending.length === 0) empty(pendingRoot, 'emptyPending');
+    else for (var p = 0; p < pending.length; p += 1) pendingRoot.appendChild(approvalCard(pending[p], true));
+    if (history.length === 0) empty(historyRoot, 'emptyHistory');
+    else for (var h = 0; h < history.length; h += 1) historyRoot.appendChild(approvalCard(history[h], false));
+  }
+
+  function adminHeaders(token) {
+    return { 'content-type': 'application/json', accept: 'application/json', 'x-admin-token': token };
+  }
+
+  function toggleKillSwitch() {
+    var result = document.getElementById('approvals-result');
+    var token = readAdmin();
+    if (!token) {
+      if (result) result.textContent = t('adminRequired');
+      var operator = document.getElementById('operator');
+      if (operator) operator.open = true;
+      return;
+    }
+    rememberAdmin(token);
+    var paused = !(state.data && state.data.killSwitch && state.data.killSwitch.wakesPaused);
+    fetch('/api/admin/kill-switch', {
+      method: 'PUT',
+      headers: adminHeaders(token),
+      body: JSON.stringify({ paused: paused, reason: paused ? 'dashboard' : undefined }),
+    }).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (body) {
+        if (!response.ok) throw new Error(body.error || 'status');
+        if (result) result.textContent = t('killSwitchSaved');
+        return refresh();
+      });
+    }).catch(function () {
+      if (result) result.textContent = t('writeFailed');
+    });
+  }
+
+  function toggleBotPause(botId, paused) {
+    var token = readAdmin();
+    if (!token) {
+      var operator = document.getElementById('operator');
+      if (operator) operator.open = true;
+      return;
+    }
+    rememberAdmin(token);
+    fetch('/api/admin/bots/' + encodeURIComponent(botId) + '/pause', {
+      method: 'PUT',
+      headers: adminHeaders(token),
+      body: JSON.stringify({ paused: paused, reason: paused ? 'dashboard' : undefined }),
+    }).then(function (response) {
+      if (!response.ok) throw new Error('status');
+      return refresh();
+    }).catch(function () {
+      /* keep the current roster */
+    });
+  }
+
+  function decideApproval(id, decision, note) {
+    var result = document.getElementById('approvals-result');
+    var token = readAdmin();
+    if (!token) {
+      if (result) result.textContent = t('adminRequired');
+      return;
+    }
+    rememberAdmin(token);
+    var payload = { decision: decision };
+    if (note && note.trim()) payload.note = note.trim();
+    fetch('/api/admin/approvals/' + encodeURIComponent(id) + '/decide', {
+      method: 'POST',
+      headers: adminHeaders(token),
+      body: JSON.stringify(payload),
+    }).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (body) {
+        if (response.status === 409) {
+          if (result) result.textContent = t('alreadyDecided');
+          return refresh();
+        }
+        if (!response.ok) throw new Error(body.error || 'status');
+        if (result) result.textContent = t('approvalDecided');
+        return refresh();
+      });
+    }).catch(function () {
+      if (result) result.textContent = t('writeFailed');
+    });
+  }
+
   state.lang = readLang();
   try {
     localStorage.setItem(LANG_KEY, state.lang);
@@ -1615,6 +1871,9 @@
   document.getElementById('view-office').addEventListener('click', function () { setView('office'); });
   document.getElementById('view-classic').addEventListener('click', function () { setView('classic'); });
   document.getElementById('view-brain').addEventListener('click', function () { setView('brain'); });
+  document.getElementById('view-approvals').addEventListener('click', function () { setView('approvals'); });
+  var killSwitch = document.getElementById('kill-switch');
+  if (killSwitch) killSwitch.addEventListener('click', toggleKillSwitch);
 
   var admin = document.getElementById('admin-token');
   try {
@@ -1622,6 +1881,8 @@
     if (saved && admin) admin.value = saved;
     var brainAdmin = document.getElementById('brain-admin-token');
     if (saved && brainAdmin) brainAdmin.value = saved;
+    var approvalsAdmin = document.getElementById('approvals-admin-token');
+    if (saved && approvalsAdmin) approvalsAdmin.value = saved;
   } catch (error) {
     /* ignore */
   }
@@ -1668,7 +1929,7 @@
     });
   }
 
-  var loadingTargets = ['roster', 'feed', 'tasks', 'memory', 'wakes'];
+  var loadingTargets = ['roster', 'feed', 'tasks', 'memory', 'wakes', 'approvals-pending', 'approvals-history'];
   for (var i = 0; i < loadingTargets.length; i += 1) empty(document.getElementById(loadingTargets[i]), 'loading');
   refresh();
   setInterval(refresh, 3000);
