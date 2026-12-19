@@ -106,6 +106,21 @@ describe('dashboard Add Bot modal', () => {
     expect(source).toContain("preset_label_remote_mcp: '遠端 MCP（雲端助理）'");
     expect(source).toContain("preset_label_webhook_bot: 'Universal Webhook Bot'");
     expect(source).toContain("preset_label_webhook_bot: '通用 Webhook 機器人'");
+    expect(source).toContain("presetGroup_local: 'Local Coding Agents'");
+    expect(source).toContain("presetGroup_desktop: 'Desktop & IDE Clients'");
+    expect(source).toContain("presetGroup_cloud: 'Cloud Assistants & Chat Bots'");
+    expect(source).toContain("presetGroup_local: '本機寫程式代理人'");
+    expect(source).toContain("presetGroup_desktop: '桌面與 IDE 客戶端'");
+    expect(source).toContain("presetGroup_cloud: '雲端助理與聊天機器人'");
+    expect(source).toContain("preset_label_vscode: 'VS Code (GitHub Copilot)'");
+    expect(source).toContain("preset_label_vscode: 'VS Code（GitHub Copilot）'");
+    expect(source).toContain("preset_label_cline: 'Cline'");
+    expect(source).toContain("preset_label_n8n: 'n8n (MCP Client Tool + No-Code Relay)'");
+    expect(source).toContain("preset_label_n8n: 'n8n（MCP Client Tool 與無程式碼轉送）'");
+    expect(source).toContain("preset_label_chat_relay: 'Chat Bots Relay (Telegram / Slack / Discord / LINE)'");
+    expect(source).toContain("preset_label_chat_relay: '聊天機器人轉送（Telegram／Slack／Discord／LINE）'");
+    expect(source).toContain("preset_label_claude_desktop: 'Claude Desktop'");
+    expect(source).toContain('PRESET_GROUP_ORDER');
     expect(source).toContain("gemini: 'v-gemini'");
     expect(source).toContain("'gemini', 'custom'");
   });
@@ -138,6 +153,60 @@ describe('dashboard Add Bot modal', () => {
       nodes.map((node) => ({ value: (node as HTMLOptionElement).value, label: node.textContent })),
     );
     expect(zhOptions.some((option) => option.value === 'gemini' && option.label === 'Gemini CLI（Gemini 代理）')).toBe(true);
+  });
+
+  it.skipIf(!chrome)('groups verified market presets and renders their schemas', { timeout: 45000 }, async () => {
+    const { base, adminToken } = await boot();
+    const page = await openDashboard(base);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await fillCreateForm(page, adminToken, 'market-bot');
+    await page.click('#bot-form button[type="submit"]');
+    await page.waitForSelector('#bot-issued:not([hidden])');
+
+    expect(await page.textContent('#preset-group-local .preset-group-label')).toBe('Local Coding Agents');
+    expect(await page.textContent('#preset-group-desktop .preset-group-label')).toBe('Desktop & IDE Clients');
+    expect(await page.textContent('#preset-group-cloud .preset-group-label')).toBe('Cloud Assistants & Chat Bots');
+    expect(await page.$('#preset-tab-chatgpt')).toBeNull();
+    expect(await page.$('#preset-tab-amazon-q')).toBeNull();
+
+    await page.click('#preset-tab-vscode');
+    const vscode = await page.textContent('#bot-preset-text');
+    expect(vscode).toContain('~/.copilot/mcp-config.json');
+    expect(vscode).toContain('"type": "http"');
+    expect(vscode).toContain('/mcp');
+    expect(vscode).not.toContain('8787');
+
+    await page.click('#preset-tab-cline');
+    expect(await page.textContent('#bot-preset-text')).toContain('"type": "streamableHttp"');
+
+    await page.click('#preset-tab-n8n');
+    const n8n = await page.textContent('#bot-preset-text');
+    expect(n8n).toContain('HTTP Streamable');
+    expect(n8n).toContain('/mcp');
+
+    await page.click('#preset-tab-chat-relay');
+    const relay = await page.textContent('#bot-preset-text');
+    expect(relay).toContain('X-Telegram-Bot-Api-Secret-Token');
+    expect(relay).toContain('/api/webhooks/inbound/market-bot');
+    expect(relay).toContain('not native zero-relay');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.isVisible('#preset-tab-vscode')).toBe(true);
+    expect(await page.isVisible('#preset-group-cloud')).toBe(true);
+
+    await page.click('#bot-dialog-close');
+    await page.click('#lang-zh');
+    await page.click('#add-bot');
+    await page.fill('#bot-admin-token', adminToken);
+    await page.fill('#bot-id', 'market-bot-zh');
+    await page.fill('#bot-name', 'Market ZH');
+    await page.selectOption('#bot-vendor', 'custom');
+    await page.selectOption('#bot-wake-mode', 'poll');
+    await page.click('#bot-form button[type="submit"]');
+    await page.waitForSelector('#bot-issued:not([hidden])');
+    expect(await page.textContent('#preset-group-local .preset-group-label')).toBe('本機寫程式代理人');
+    expect(await page.textContent('#preset-tab-vscode')).toBe('VS Code（GitHub Copilot）');
+    expect(await page.textContent('#preset-tab-chat-relay')).toBe('聊天機器人轉送（Telegram／Slack／Discord／LINE）');
   });
 
   it.skipIf(!chrome)('shows a newly issued token once on the successful path', { timeout: 45000 }, async () => {

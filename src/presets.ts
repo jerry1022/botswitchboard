@@ -1,21 +1,64 @@
 export const PRESET_IDS = [
   'claude-code',
   'codex',
-  'cursor',
-  'grok',
-  'orca',
+  'gemini',
+  'opencode',
+  'goose',
   'openclaw',
   'hermes',
-  'gemini',
+  'cursor',
+  'vscode',
+  'windsurf',
+  'cline',
+  'roo-code',
+  'zed',
+  'kiro',
+  'continue',
+  'junie',
+  'claude-desktop',
+  'grok',
+  'orca',
   'remote-mcp',
   'webhook-bot',
+  'n8n',
+  'chat-relay',
 ] as const;
 export type PresetId = (typeof PRESET_IDS)[number];
+
+export const PRESET_GROUPS = ['local', 'desktop', 'cloud'] as const;
+export type PresetGroup = (typeof PRESET_GROUPS)[number];
+
+export const PRESET_GROUP_BY_ID: Record<PresetId, PresetGroup> = {
+  'claude-code': 'local',
+  codex: 'local',
+  gemini: 'local',
+  opencode: 'local',
+  goose: 'local',
+  openclaw: 'local',
+  hermes: 'local',
+  cursor: 'desktop',
+  vscode: 'desktop',
+  windsurf: 'desktop',
+  cline: 'desktop',
+  'roo-code': 'desktop',
+  continue: 'desktop',
+  zed: 'desktop',
+  kiro: 'desktop',
+  junie: 'desktop',
+  'claude-desktop': 'desktop',
+  grok: 'cloud',
+  orca: 'cloud',
+  'remote-mcp': 'cloud',
+  'webhook-bot': 'cloud',
+  n8n: 'cloud',
+  'chat-relay': 'cloud',
+};
 
 export interface ConnectPreset {
   id: PresetId;
   label: string;
   copyText: string;
+  group: PresetGroup;
 }
 
 const TOKEN_PLACEHOLDER = 'YOUR_BOT_TOKEN';
@@ -42,6 +85,14 @@ function cloudBaseUrl(publicUrl: string): string {
   return 'https://YOUR_PUBLIC_HOST';
 }
 
+function localPort(publicUrl: string): string {
+  try {
+    return new URL(publicUrl).port || '3737';
+  } catch {
+    return '3737';
+  }
+}
+
 function shownToken(token: string | null | undefined): string {
   const value = token?.trim();
   return value ? value : TOKEN_PLACEHOLDER;
@@ -58,6 +109,10 @@ function json(value: unknown): string {
 
 function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+function preset(id: PresetId, label: string, copyText: string): ConnectPreset {
+  return { id, label, copyText, group: PRESET_GROUP_BY_ID[id] };
 }
 
 /**
@@ -129,19 +184,19 @@ export function connectPresets(input: {
   });
 
   return [
-    {
-      id: 'claude-code',
-      label: 'Claude Code',
-      copyText: [
+    preset(
+      'claude-code',
+      'Claude Code',
+      [
         `claude mcp add --transport http botswitchboard ${shellQuote(url)} --header ${shellQuote(`Authorization: ${header}`)}`,
         '',
         claudeJson,
       ].join('\n'),
-    },
-    {
-      id: 'codex',
-      label: 'Codex',
-      copyText: [
+    ),
+    preset(
+      'codex',
+      'Codex',
+      [
         '# ~/.codex/config.toml',
         '[mcp_servers.botswitchboard]',
         `url = ${JSON.stringify(url)}`,
@@ -149,68 +204,11 @@ export function connectPresets(input: {
         '[mcp_servers.botswitchboard.http_headers]',
         `Authorization = ${JSON.stringify(header)}`,
       ].join('\n'),
-    },
-    {
-      id: 'cursor',
-      label: 'Cursor',
-      copyText: ['# .cursor/mcp.json', cursorJson].join('\n'),
-    },
-    {
-      id: 'grok',
-      label: 'Grok Bot',
-      copyText: [
-        `Streamable HTTP URL: ${url}`,
-        `Authorization: ${header}`,
-        '',
-        'Wake: set wakeUrl to the Grok routine inbound webhook.',
-        'Set wakeAuthorization to that routine Bearer key (with or without the Bearer prefix).',
-        'If wakeSecret is set, the POST also sends X-Switchboard-Signature: sha256=<HMAC-SHA256 of the raw body>.',
-      ].join('\n'),
-    },
-    {
-      id: 'orca',
-      label: 'Orca Bots',
-      copyText: [
-        `Streamable HTTP URL: ${url}`,
-        `Authorization: ${header}`,
-        '',
-        orcaJson,
-        '',
-        'Wake: point wakeUrl at the Orca inbound webhook and set wakeAuthorization if Orca requires a Bearer token.',
-        'If wakeSecret is set, BotSwitchboard signs the raw body as X-Switchboard-Signature: sha256=<HMAC-SHA256>.',
-      ].join('\n'),
-    },
-    {
-      id: 'openclaw',
-      label: 'OpenClaw',
-      copyText: [
-        `openclaw mcp add botswitchboard --url ${url} --transport streamable-http`,
-        '',
-        openclawJson5,
-        '',
-        'Inbound wake: OpenClaw accepts POST /hooks/agent or POST /hooks/wake with Authorization: Bearer <OpenClaw hook token>.',
-        'Set wakeUrl to that exact loopback URL and wakeAuthorization to the OpenClaw bearer token.',
-        'Add the same URL to localWebhookAllowlist. Leave allowPrivateWebhooks false so private, link-local, and metadata IPs stay blocked.',
-      ].join('\n'),
-    },
-    {
-      id: 'hermes',
-      label: 'Hermes Agent',
-      copyText: [
-        '# ~/.hermes/config.yaml',
-        hermesYaml,
-        '',
-        'Inbound wake: Hermes listens on port 8644 at /webhooks/<route> and checks HMAC-SHA256.',
-        'BotSwitchboard sends X-Switchboard-Signature: sha256=<hex HMAC-SHA256 of the raw body> using wakeSecret.',
-        `Shared wake secret: ${secret}`,
-        'Set wakeUrl to http://127.0.0.1:8644/webhooks/<route> and wakeSecret to that shared secret.',
-        'Add that exact URL to localWebhookAllowlist. Leave allowPrivateWebhooks false so private, link-local, and metadata IPs stay blocked.',
-      ].join('\n'),
-    },
-    {
-      id: 'gemini',
-      label: 'Gemini CLI (Gemini Agent)',
-      copyText: [
+    ),
+    preset(
+      'gemini',
+      'Gemini CLI (Gemini Agent)',
+      [
         '# ~/.gemini/settings.json',
         geminiJson,
         '',
@@ -220,30 +218,391 @@ export function connectPresets(input: {
         'Streamable HTTP uses the httpUrl field from the official Gemini CLI MCP docs. A url field selects SSE.',
         'gemini.google.com Custom MCP Apps (Gemini Agent tab, Customize, Connected Apps, + Custom) need a public HTTPS URL and currently have regional and account limits from Google. Gemini CLI works locally with httpUrl and an Authorization: Bearer header.',
       ].join('\n'),
-    },
-    {
-      id: 'remote-mcp',
-      label: 'Remote MCP (Cloud Assistant)',
-      copyText: remoteMcpCopy(input.publicUrl, token, header),
-    },
-    {
-      id: 'webhook-bot',
-      label: 'Universal Webhook Bot',
-      copyText: webhookBotCopy(input.publicUrl, input.botId, token, secret),
-    },
+    ),
+    preset('opencode', 'OpenCode', opencodeCopy(url, header)),
+    preset('goose', 'Goose (Block)', gooseCopy(url, header)),
+    preset(
+      'openclaw',
+      'OpenClaw',
+      [
+        `openclaw mcp add botswitchboard --url ${url} --transport streamable-http`,
+        '',
+        openclawJson5,
+        '',
+        'Inbound wake: OpenClaw accepts POST /hooks/agent or POST /hooks/wake with Authorization: Bearer <OpenClaw hook token>.',
+        'Set wakeUrl to that exact loopback URL and wakeAuthorization to the OpenClaw bearer token.',
+        'Add the same URL to localWebhookAllowlist. Leave allowPrivateWebhooks false so private, link-local, and metadata IPs stay blocked.',
+      ].join('\n'),
+    ),
+    preset(
+      'hermes',
+      'Hermes Agent',
+      [
+        '# ~/.hermes/config.yaml',
+        hermesYaml,
+        '',
+        'Inbound wake: Hermes listens on port 8644 at /webhooks/<route> and checks HMAC-SHA256.',
+        'BotSwitchboard sends X-Switchboard-Signature: sha256=<hex HMAC-SHA256 of the raw body> using wakeSecret.',
+        `Shared wake secret: ${secret}`,
+        'Set wakeUrl to http://127.0.0.1:8644/webhooks/<route> and wakeSecret to that shared secret.',
+        'Add that exact URL to localWebhookAllowlist. Leave allowPrivateWebhooks false so private, link-local, and metadata IPs stay blocked.',
+      ].join('\n'),
+    ),
+    preset('cursor', 'Cursor', ['# .cursor/mcp.json', cursorJson].join('\n')),
+    preset('vscode', 'VS Code (GitHub Copilot)', vscodeCopy(url, header)),
+    preset('windsurf', 'Windsurf (Cascade)', windsurfCopy(url, header)),
+    preset('cline', 'Cline', clineCopy(url, header)),
+    preset('roo-code', 'Roo Code', rooCodeCopy(url, header)),
+    preset('zed', 'Zed', zedCopy(url, header)),
+    preset('kiro', 'Kiro', kiroCopy(url, header)),
+    preset('continue', 'Continue.dev', continueCopy(url, header)),
+    preset('junie', 'Junie (JetBrains)', junieCopy(url, header)),
+    preset('claude-desktop', 'Claude Desktop', claudeDesktopCopy(input.publicUrl, url, header)),
+    preset(
+      'grok',
+      'Grok Bot',
+      [
+        `Streamable HTTP URL: ${url}`,
+        `Authorization: ${header}`,
+        '',
+        'Wake: set wakeUrl to the Grok routine inbound webhook.',
+        'Set wakeAuthorization to that routine Bearer key (with or without the Bearer prefix).',
+        'If wakeSecret is set, the POST also sends X-Switchboard-Signature: sha256=<HMAC-SHA256 of the raw body>.',
+      ].join('\n'),
+    ),
+    preset(
+      'orca',
+      'Orca Bots',
+      [
+        `Streamable HTTP URL: ${url}`,
+        `Authorization: ${header}`,
+        '',
+        orcaJson,
+        '',
+        'Wake: point wakeUrl at the Orca inbound webhook and set wakeAuthorization if Orca requires a Bearer token.',
+        'If wakeSecret is set, BotSwitchboard signs the raw body as X-Switchboard-Signature: sha256=<HMAC-SHA256>.',
+      ].join('\n'),
+    ),
+    preset('remote-mcp', 'Remote MCP (Cloud Assistant)', remoteMcpCopy(input.publicUrl, token, header)),
+    preset('webhook-bot', 'Universal Webhook Bot', webhookBotCopy(input.publicUrl, input.botId, token, secret)),
+    preset('n8n', 'n8n (MCP Client Tool + No-Code Relay)', n8nCopy(input.publicUrl, input.botId, token, secret)),
+    preset('chat-relay', 'Chat Bots Relay (Telegram / Slack / Discord / LINE)', chatRelayCopy(input.publicUrl, input.botId, token, secret)),
   ];
+}
+
+function vscodeCopy(url: string, header: string): string {
+  return [
+    '# User: ~/.copilot/mcp-config.json  (or $COPILOT_HOME/mcp-config.json)',
+    '# Workspace: .mcp.json at the workspace root',
+    '# Legacy .vscode/mcp.json uses a top-level "servers" object and is deprecated.',
+    json({
+      mcpServers: {
+        botswitchboard: {
+          type: 'http',
+          url,
+          headers: { Authorization: header },
+        },
+      },
+    }),
+    '',
+    'Wake: VS Code Copilot has no built-in inbound webhook into BotSwitchboard. Leave wakeMode as poll.',
+    'Do not store a literal token in a shared .mcp.json. Prefer a user-level file, or an environment reference if your Copilot build expands one.',
+  ].join('\n');
+}
+
+function windsurfCopy(url: string, header: string): string {
+  return [
+    '# Use the file opened by Cascade → Open MCP config file.',
+    '# macOS/Linux: ~/.config/devin/mcp_config.json (or $XDG_CONFIG_HOME/devin/mcp_config.json)',
+    '# Windows: %AppData%/devin/mcp_config.json',
+    '# Older guides mention ~/.codeium/windsurf/mcp_config.json; that path is editor MCP discovery, not the Cascade file.',
+    json({
+      mcpServers: {
+        botswitchboard: {
+          serverUrl: url,
+          headers: { Authorization: header },
+        },
+      },
+    }),
+    '',
+    'Remote HTTP entries use serverUrl. After saving, refresh Cascade MCP servers.',
+    'Wake: leave wakeMode as poll. Cascade has no BotSwitchboard inbound webhook.',
+  ].join('\n');
+}
+
+function clineCopy(url: string, header: string): string {
+  return [
+    '# CLI: ~/.cline/data/settings/cline_mcp_settings.json',
+    '# IDE: MCP Servers → Configure → Configure MCP Servers',
+    json({
+      mcpServers: {
+        botswitchboard: {
+          type: 'streamableHttp',
+          url,
+          headers: { Authorization: header },
+          disabled: false,
+          autoApprove: [],
+        },
+      },
+    }),
+    '',
+    'Set "type": "streamableHttp" explicitly. Omitting type, or using streamable-http, falls back to legacy SSE.',
+    'Wake: leave wakeMode as poll.',
+  ].join('\n');
+}
+
+function rooCodeCopy(url: string, header: string): string {
+  return [
+    '# Global: mcp_settings.json via Edit Global MCP',
+    '# Project: .roo/mcp.json',
+    json({
+      mcpServers: {
+        botswitchboard: {
+          type: 'streamable-http',
+          url,
+          headers: { Authorization: header },
+        },
+      },
+    }),
+    '',
+    'Roo Code requires the hyphenated type "streamable-http". "streamableHttp" or a missing type will not connect.',
+    'Wake: leave wakeMode as poll.',
+  ].join('\n');
+}
+
+function opencodeCopy(url: string, header: string): string {
+  return [
+    '# opencode.jsonc or opencode.json (V2 format under mcp.servers)',
+    json({
+      $schema: 'https://opencode.ai/config.json',
+      mcp: {
+        servers: {
+          botswitchboard: {
+            type: 'remote',
+            url,
+            oauth: false,
+            headers: { Authorization: header },
+          },
+        },
+      },
+    }),
+    '',
+    'Set "oauth": false so OpenCode uses the static Bearer header instead of starting an OAuth sign-in.',
+    'V2 does not place server names directly under mcp.',
+    'Wake: leave wakeMode as poll.',
+  ].join('\n');
+}
+
+function gooseCopy(url: string, header: string): string {
+  return [
+    '# macOS/Linux: ~/.config/goose/config.yaml',
+    '# Windows: %APPDATA%\\Block\\goose\\config\\config.yaml',
+    'extensions:',
+    '  botswitchboard:',
+    '    type: streamable_http',
+    '    name: botswitchboard',
+    `    uri: ${JSON.stringify(url)}`,
+    '    headers:',
+    `      Authorization: ${JSON.stringify(header)}`,
+    '    enabled: true',
+    '    timeout: 300',
+    '',
+    'Goose uses uri (not url) and type streamable_http with an underscore.',
+    'Wake: leave wakeMode as poll.',
+  ].join('\n');
+}
+
+function zedCopy(url: string, header: string): string {
+  return [
+    '# User settings.json (zed: open settings file)',
+    json({
+      context_servers: {
+        botswitchboard: {
+          url,
+          headers: { Authorization: header },
+        },
+      },
+    }),
+    '',
+    'Zed stores MCP servers under context_servers, not mcpServers.',
+    'An Authorization header disables Zed\'s MCP OAuth prompt for that server.',
+    'Wake: leave wakeMode as poll.',
+  ].join('\n');
+}
+
+function kiroCopy(url: string, header: string): string {
+  return [
+    '# User: ~/.kiro/settings/mcp.json',
+    '# Workspace: .kiro/settings/mcp.json',
+    json({
+      mcpServers: {
+        botswitchboard: {
+          url,
+          headers: { Authorization: header },
+        },
+      },
+    }),
+    '',
+    'Kiro remote entries use url and headers. Do not add a type field.',
+    'Kiro accepts HTTP only for localhost; a non-loopback URL must be HTTPS.',
+    'If you later switch the header to ${VAR}, approve that name in Mcp Approved Env Vars.',
+    'Wake: leave wakeMode as poll.',
+  ].join('\n');
+}
+
+function continueCopy(url: string, header: string): string {
+  return [
+    '# ~/.continue/config.yaml  (or a block under .continue/mcpServers/)',
+    'mcpServers:',
+    '  - name: botswitchboard',
+    '    type: streamable-http',
+    `    url: ${url}`,
+    '    requestOptions:',
+    '      headers:',
+    `        Authorization: ${JSON.stringify(header)}`,
+    '',
+    'Continue nests Authorization under requestOptions.headers. MCP tools appear in Agent mode only.',
+    'Wake: leave wakeMode as poll.',
+  ].join('\n');
+}
+
+function junieCopy(url: string, header: string): string {
+  return [
+    '# Project: .junie/mcp/mcp.json',
+    '# User: ~/.junie/mcp/mcp.json',
+    json({
+      mcpServers: {
+        botswitchboard: {
+          url,
+          headers: { Authorization: header },
+        },
+      },
+    }),
+    '',
+    'Junie HTTP entries use url and headers. Omit type. Do not use "type": "remote".',
+    'This preset is for Junie, not JetBrains AI Assistant. AI Assistant has no verified official Bearer-header JSON schema here.',
+    'Wake: leave wakeMode as poll.',
+  ].join('\n');
+}
+
+function claudeDesktopCopy(publicUrl: string, localUrl: string, header: string): string {
+  const cloud = cloudBaseUrl(publicUrl);
+  const cloudUrl = mcpEndpoint(cloud);
+  return [
+    '# macOS: ~/Library/Application Support/Claude/claude_desktop_config.json',
+    '# Windows: %APPDATA%\\Claude\\claude_desktop_config.json',
+    '# Linux: ~/.config/Claude/claude_desktop_config.json',
+    json({
+      mcpServers: {
+        botswitchboard: {
+          command: 'npx',
+          args: ['-y', 'mcp-remote', localUrl, '--transport', 'http-only', '--header', 'Authorization:${AUTH_HEADER}'],
+          env: {
+            AUTH_HEADER: header,
+          },
+        },
+      },
+    }),
+    '',
+    'Local HTTP uses the mcp-remote bridge and needs Node.js. claude_desktop_config.json starts stdio servers; it has no native HTTP header field.',
+    'Write --header as Authorization:${AUTH_HEADER} with no spaces around the colon. Claude Desktop on Windows splits args on spaces. Put the Bearer value in env.AUTH_HEADER.',
+    `Claude Desktop cloud Connectors need a public HTTPS URL on port 443, for example ${cloudUrl}. A loopback http URL is not reachable from Anthropic's connector UI.`,
+    'This is not a native zero-bridge HTTP client. Quit Claude Desktop fully after saving the file.',
+    'Wake: leave wakeMode as poll.',
+  ].join('\n');
+}
+
+function n8nCopy(publicUrl: string, botId: string, token: string, secret: string): string {
+  const localUrl = mcpEndpoint(publicUrl);
+  const cloud = cloudBaseUrl(publicUrl);
+  const cloudUrl = mcpEndpoint(cloud);
+  const inboundLocal = inboundWebhookEndpoint(publicUrl, botId);
+  const inboundCloud = inboundWebhookEndpoint(cloud, botId);
+  return [
+    'n8n (MCP Client Tool + No-Code Relay) / n8n（MCP Client Tool 與無程式碼轉送）',
+    '',
+    'Use n8n\'s official MCP Client Tool node (version 1.2 or later) so an n8n AI Agent can call BotSwitchboard tools.',
+    '請使用 n8n 官方 MCP Client Tool 節點（1.2 版或更新），讓 n8n AI Agent 呼叫 BotSwitchboard 工具。',
+    'This is not a claim that n8n is a native BotSwitchboard client.',
+    '這不是宣稱 n8n 已是 BotSwitchboard 的原生客戶端。',
+    '',
+    'MCP Client Tool / MCP Client Tool 節點：',
+    '  Server Transport: HTTP Streamable',
+    `  Endpoint: ${localUrl}`,
+    `  Cloud n8n endpoint: ${cloudUrl}`,
+    '  Authentication: Bearer Auth',
+    `  Bearer Auth credential: paste the raw token only (${token}). n8n adds the "Bearer " prefix.`,
+    `  Bearer Auth 憑證：只貼原始權杖（${token}）。n8n 會自行加上「Bearer 」前綴。`,
+    'Older node version 1 only shows SSE Endpoint. That transport does not talk to /mcp.',
+    '舊版節點 version 1 只顯示 SSE Endpoint，該傳輸無法連上 /mcp。',
+    '',
+    'No-code chat relay / 無程式碼聊天轉送：',
+    'n8n Webhook + HTTP Request nodes can relay Telegram, Slack, Discord, and LINE into BotSwitchboard.',
+    'n8n 的 Webhook 與 HTTP Request 節點可把 Telegram、Slack、Discord、LINE 轉送到 BotSwitchboard。',
+    `Local inbound URL: ${inboundLocal}`,
+    `Public inbound URL: ${inboundCloud}`,
+    `Authorization: Bearer ${token}`,
+    'HMAC is optional when the Bearer token is sent:',
+    '若已送 Bearer 權杖，HMAC 可省略：',
+    '  X-BotSwitchboard-Timestamp: <unix seconds>',
+    '  X-BotSwitchboard-Signature: sha256=<hex HMAC-SHA256 of "${timestamp}.${rawBody}">',
+    `  Shared secret (wakeSecret): ${secret}`,
+    'Map each platform payload to { "type": "message", "body": "...", "channel": "telegram|slack|discord|line" }.',
+    'See the Chat Bots Relay preset for the per-platform handshake that the relay must handle.',
+    '各平台握手細節見「聊天機器人轉送」預設。',
+    '',
+    'Wake: point wakeUrl at an n8n Webhook URL you operate, or leave wakeMode as poll.',
+    '喚醒：把 wakeUrl 指到你自己的 n8n Webhook，或把 wakeMode 維持 poll。',
+  ].join('\n');
+}
+
+function chatRelayCopy(publicUrl: string, botId: string, token: string, secret: string): string {
+  const cloud = cloudBaseUrl(publicUrl);
+  const inbound = inboundWebhookEndpoint(cloud, botId);
+  const mapping = json({ type: 'message', body: '...', channel: 'telegram|slack|discord|line' });
+  return [
+    'Chat Bots Relay (Telegram / Slack / Discord / LINE) / 聊天機器人轉送（Telegram／Slack／Discord／LINE）',
+    '',
+    'BotSwitchboard does not accept Telegram, Slack, Discord, or LINE webhooks directly.',
+    'BotSwitchboard 不會直接接受 Telegram、Slack、Discord 或 LINE 的 webhook。',
+    'Each platform uses its own signature and handshake, so a lightweight relay (n8n, a Cloudflare Worker, or a small HTTPS service you operate) must verify the platform request and POST BotSwitchboard JSON.',
+    '各平台有自己的簽章與握手，因此需要輕量轉送（n8n、Cloudflare Worker，或你自己的小型 HTTPS 服務）先驗證平台請求，再 POST BotSwitchboard JSON。',
+    'This is not native zero-relay webhook support.',
+    '這不是原生、免轉送的 webhook 支援。',
+    '',
+    'Why a relay is required / 為什麼需要轉送：',
+    '  Telegram: secret_token is checked as X-Telegram-Bot-Api-Secret-Token. BotSwitchboard does not read that header.',
+    '  Slack: Events API sends url_verification and signs requests with X-Slack-Signature. BotSwitchboard does not complete that handshake.',
+    '  Discord: interactions use Ed25519 signatures and a PING/PONG handshake. BotSwitchboard does not verify Ed25519 or answer PING.',
+    '  LINE: Messaging API signs the body with x-line-signature. BotSwitchboard does not verify that header.',
+    '',
+    `Relay POST: ${inbound}`,
+    `Authorization: Bearer ${token}`,
+    'HMAC alternative / 也可改用 HMAC：',
+    '  X-BotSwitchboard-Timestamp: <unix seconds>',
+    '  X-BotSwitchboard-Signature: sha256=<hex HMAC-SHA256 of "${timestamp}.${rawBody}">',
+    `  Shared secret (wakeSecret): ${secret}`,
+    '',
+    'Mapped JSON body / 對應後的 JSON：',
+    mapping,
+    json({ type: 'message', body: 'Need a review', channel: 'telegram' }),
+    '',
+    'Use channel telegram, slack, discord, or line. Put the user text in body.',
+    'channel 請用 telegram、slack、discord 或 line。使用者文字放在 body。',
+    'Cloud chat platforms cannot reach a loopback URL. Set publicUrl to a public HTTPS origin first.',
+    '雲端聊天平台連不到 loopback 網址。請先把 publicUrl 設成公開 HTTPS 來源。',
+    '',
+    'Outbound wake: set wakeMode to webhook and point wakeUrl at the relay. The relay then calls the platform send-message API.',
+    '對外喚醒：wakeMode 設 webhook，wakeUrl 指向轉送服務，再由轉送呼叫各平台的送訊 API。',
+    'ChatGPT custom MCP connectors are not listed: OpenAI documents OAuth, No Auth, or mixed OAuth / no auth, and does not document a static Bearer header.',
+    '未列出 ChatGPT 自訂 MCP：OpenAI 文件只寫 OAuth、No Auth，或混合 OAuth／無驗證，沒有靜態 Bearer 標頭欄位。',
+  ].join('\n');
 }
 
 function remoteMcpCopy(publicUrl: string, token: string, header: string): string {
   const cloud = cloudBaseUrl(publicUrl);
   const url = mcpEndpoint(cloud);
-  const localPort = (() => {
-    try {
-      return new URL(publicUrl).port || '3737';
-    } catch {
-      return '3737';
-    }
-  })();
+  const port = localPort(publicUrl);
   return [
     'Remote MCP (Cloud Assistant) / 遠端 MCP（雲端助理）',
     '',
@@ -266,8 +625,8 @@ function remoteMcpCopy(publicUrl: string, token: string, header: string): string
     }),
     '',
     'Zero-cost tunnel (pick one) / 零成本通道（擇一）：',
-    `  cloudflared tunnel --url http://127.0.0.1:${localPort}`,
-    `  tailscale funnel ${localPort}`,
+    `  cloudflared tunnel --url http://127.0.0.1:${port}`,
+    `  tailscale funnel ${port}`,
     'Then set BOTSWITCHBOARD_PUBLIC_URL or config publicUrl to the HTTPS origin the tunnel prints.',
     '接著把通道印出的 HTTPS 來源設成 BOTSWITCHBOARD_PUBLIC_URL 或設定檔的 publicUrl。',
     '',
