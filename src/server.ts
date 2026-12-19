@@ -154,12 +154,45 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
 
   app.get('/api/memory', (req, res) => {
     const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    res.setHeader('cache-control', 'no-store');
     if (!query) {
-      res.json({ entries: switchboard.overview().memory });
+      res.json({ entries: store.listMemory(200) });
       return;
     }
     const namespace = typeof req.query.namespace === 'string' ? req.query.namespace : null;
-    res.json({ entries: store.searchMemory(query, namespace, 30) });
+    res.json({ entries: store.searchMemory(query, namespace, 50) });
+  });
+
+  app.get('/api/context', async (_req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      res.json({ docs: await switchboard.listContext(null) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/context/:slug', async (req, res, next) => {
+    try {
+      const slug = typeof req.params.slug === 'string' ? req.params.slug : '';
+      res.setHeader('cache-control', 'no-store');
+      res.json({ doc: await switchboard.getContext(null, slug) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/export/:name', (req, res, next) => {
+    try {
+      const name = typeof req.params.name === 'string' ? req.params.name : '';
+      const exported = switchboard.exportDocument(name);
+      res.setHeader('cache-control', 'no-store');
+      res.setHeader('content-type', exported.contentType);
+      res.setHeader('content-disposition', `attachment; filename="${exported.filename}"`);
+      res.status(200).send(exported.body);
+    } catch (error) {
+      next(error);
+    }
   });
 
   app.get('/api/wakes', (req, res) => {
@@ -211,6 +244,104 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
         wakeSecret: created.wakeSecret,
         presets: created.presets,
       });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/admin/context/:slug', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const slug = typeof req.params.slug === 'string' ? req.params.slug : '';
+      const body = req.body as { content?: unknown; title?: unknown; locked?: unknown } | undefined;
+      if (!body || typeof body !== 'object') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      if (body.content !== undefined && typeof body.content !== 'string') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      if (body.title !== undefined && typeof body.title !== 'string') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      if (body.locked !== undefined && typeof body.locked !== 'boolean') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const doc = await switchboard.adminSetContext(slug, {
+        ...(typeof body.content === 'string' ? { content: body.content } : {}),
+        ...(typeof body.title === 'string' ? { title: body.title } : {}),
+        ...(typeof body.locked === 'boolean' ? { locked: body.locked } : {}),
+      });
+      res.setHeader('cache-control', 'no-store');
+      res.json({ doc });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/admin/memory', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const body = req.body as {
+        actorId?: unknown;
+        namespace?: unknown;
+        key?: unknown;
+        value?: unknown;
+        format?: unknown;
+        pinned?: unknown;
+      } | undefined;
+      if (!body || typeof body.actorId !== 'string' || typeof body.key !== 'string' || typeof body.value !== 'string') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      if (body.format !== undefined && body.format !== 'text' && body.format !== 'json') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      if (body.pinned !== undefined && typeof body.pinned !== 'boolean') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const entry = await switchboard.adminSetMemory({
+        actorId: body.actorId,
+        key: body.key,
+        value: body.value,
+        ...(typeof body.namespace === 'string' ? { namespace: body.namespace } : {}),
+        ...(body.format === 'text' || body.format === 'json' ? { format: body.format } : {}),
+        ...(typeof body.pinned === 'boolean' ? { pinned: body.pinned } : {}),
+      });
+      res.setHeader('cache-control', 'no-store');
+      res.json({ entry });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete('/api/admin/memory', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const body = (req.body ?? {}) as { namespace?: unknown; key?: unknown };
+      const namespace =
+        typeof body.namespace === 'string'
+          ? body.namespace
+          : typeof req.query.namespace === 'string'
+            ? req.query.namespace
+            : undefined;
+      const key =
+        typeof body.key === 'string' ? body.key : typeof req.query.key === 'string' ? req.query.key : '';
+      if (!key) {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const result = await switchboard.adminDeleteMemory(namespace, key);
+      res.setHeader('cache-control', 'no-store');
+      res.json(result);
     } catch (error) {
       next(error);
     }

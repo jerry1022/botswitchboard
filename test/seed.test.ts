@@ -47,6 +47,12 @@ describe('demo seed', () => {
     expect(store.getMemory('review', 'architecture')?.authorId).toBe('gemini');
     expect(store.getMemory('review', 'docs-impact')?.valueType).toBe('json');
     expect(store.getMemory('ops', 'circuit-breaker')?.value).toMatchObject({ maxHops: 4 });
+    expect(store.getMemory('review', 'bug')?.pinned).toBe(true);
+    expect(store.getMemory('review', 'architecture')?.pinned).toBe(true);
+    expect(store.getContextDoc('SOUL.md')?.locked).toBe(true);
+    expect(store.getContextDoc('SOUL.md')?.content).toContain('cross-model review');
+    expect(store.getContextDoc('AGENTS.md')?.content).toContain('context_get');
+    expect(store.listMemory(10)[0]?.pinned).toBe(true);
 
     const messages = store.listRecentMessages(20);
     const request = messages.find((message) => message.authorId === 'claude' && message.mentions.includes('codex') && message.mentions.includes('gemini'));

@@ -1,4 +1,14 @@
 import type { BotFile } from './config.js';
+import {
+  defaultTitle,
+  isExportName,
+  renderClientRules,
+  renderMemoryMarkdown,
+  renderStoredDoc,
+  type ContextDoc,
+  type ContextDocSummary,
+  type ExportName,
+} from './context-docs.js';
 import { createId } from './crypto.js';
 import { ServiceError } from './errors.js';
 import { createRegisteredBot, type RegisteredBot } from './register-bot.js';
@@ -19,10 +29,12 @@ import {
   type WakeEvent,
 } from './types.js';
 import {
+  assertContextContent,
   assertText,
   clampLimit,
   normalizeBotId,
   normalizeChannel,
+  normalizeContextSlug,
   normalizeMemoryKey,
   normalizeMentions,
   normalizeNamespace,
@@ -254,26 +266,35 @@ export class Switchboard {
 
   setMemory(
     authorId: string,
-    input: { namespace?: string; key: string; value: unknown; format?: 'text' | 'json' },
+    input: { namespace?: string; key: string; value: unknown; format?: 'text' | 'json'; pinned?: boolean },
   ): Promise<MemoryEntry> {
     return this.enqueue(async () => {
       this.requireBot(authorId);
-      const namespace = normalizeNamespace(input.namespace);
-      const key = normalizeMemoryKey(input.key);
-      const encoded = encodeMemoryValue(input.value, input.format);
-      const updatedAt = this.now().toISOString();
-      this.options.store.setMemory({
-        namespace,
-        key,
-        value: encoded.valueType === 'json' ? JSON.parse(encoded.stored) : encoded.stored,
-        valueType: encoded.valueType,
-        authorId,
-        updatedAt,
-        stored: encoded.stored,
-      });
-      const saved = this.options.store.getMemory(namespace, key);
-      if (!saved) throw new ServiceError('internal', 'Memory write failed', 500);
-      return saved;
+      return this.writeMemory(authorId, input);
+    });
+  }
+
+  adminSetMemory(input: {
+    actorId: string;
+    namespace?: string;
+    key: string;
+    value: unknown;
+    format?: 'text' | 'json';
+    pinned?: boolean;
+  }): Promise<MemoryEntry> {
+    return this.enqueue(async () => {
+      this.requireBot(input.actorId);
+      return this.writeMemory(input.actorId, input);
+    });
+  }
+
+  adminDeleteMemory(namespace: string | undefined, key: string): Promise<{ deleted: true }> {
+    return this.enqueue(async () => {
+      const ns = normalizeNamespace(namespace);
+      const memoryKey = normalizeMemoryKey(key);
+      const deleted = this.options.store.deleteMemory(ns, memoryKey);
+      if (!deleted) throw new ServiceError('not_found', 'Memory key was not found', 404);
+      return { deleted: true as const };
     });
   }
 
@@ -296,6 +317,110 @@ export class Switchboard {
       const namespace = input.namespace ? normalizeNamespace(input.namespace) : null;
       return this.options.store.searchMemory(query, namespace, clampLimit(input.limit, 20, 50));
     });
+  }
+
+  listContext(actorId: string | null): Promise<ContextDocSummary[]> {
+    return this.enqueue(async () => {
+      if (actorId) this.requireBot(actorId);
+      return this.options.store.listContextDocs();
+    });
+  }
+
+  getContext(actorId: string | null, slug: string): Promise<ContextDoc> {
+    return this.enqueue(async () => {
+      if (actorId) this.requireBot(actorId);
+      const normalized = normalizeContextSlug(slug);
+      const doc = this.options.store.getContextDoc(normalized);
+      if (!doc) throw new ServiceError('not_found', 'Context document was not found', 404);
+      return doc;
+    });
+  }
+
+  setContext(
+    actorId: string,
+    input: { slug: string; content: string; title?: string },
+  ): Promise<ContextDoc> {
+    return this.enqueue(async () => {
+      this.requireBot(actorId);
+      const slug = normalizeContextSlug(input.slug);
+      const existing = this.options.store.getContextDoc(slug);
+      if (existing?.locked) {
+        throw new ServiceError(
+          'locked',
+          `${slug} is locked by an admin/human. Bots cannot update a locked context document.`,
+          423,
+        );
+      }
+      const content = assertContextContent(input.content);
+      const title = input.title?.trim()
+        ? assertText(input.title, LIMITS.contextTitle, 'title')
+        : (existing?.title ?? defaultTitle(slug));
+      return this.options.store.upsertContextDoc({
+        slug,
+        title,
+        content,
+        locked: existing?.locked ?? false,
+        updatedBy: actorId,
+        updatedAt: this.now().toISOString(),
+      });
+    });
+  }
+
+  adminSetContext(
+    slug: string,
+    input: { content?: string; title?: string; locked?: boolean },
+  ): Promise<ContextDoc> {
+    return this.enqueue(async () => {
+      const normalized = normalizeContextSlug(slug);
+      const existing = this.options.store.getContextDoc(normalized);
+      if (!existing) throw new ServiceError('not_found', 'Context document was not found', 404);
+      if (input.content === undefined && input.title === undefined && input.locked === undefined) {
+        throw new ServiceError('invalid_input', 'Provide content, title, or locked');
+      }
+      const content = input.content !== undefined ? assertContextContent(input.content) : existing.content;
+      const title =
+        input.title !== undefined ? assertText(input.title, LIMITS.contextTitle, 'title') : existing.title;
+      const locked = input.locked !== undefined ? input.locked === true : existing.locked;
+      return this.options.store.upsertContextDoc({
+        slug: normalized,
+        title,
+        content,
+        locked,
+        updatedBy: 'admin',
+        updatedAt: this.now().toISOString(),
+      });
+    });
+  }
+
+  exportDocument(name: string): { filename: ExportName; body: string; contentType: string } {
+    if (!isExportName(name)) {
+      throw new ServiceError('invalid_slug', 'Export name must be SOUL.md, AGENTS.md, CLAUDE.md, GEMINI.md, or MEMORY.md');
+    }
+    if (name === 'MEMORY.md') {
+      return {
+        filename: name,
+        body: renderMemoryMarkdown(this.options.store.listMemory(200)),
+        contentType: 'text/markdown; charset=utf-8',
+      };
+    }
+    const soul = this.options.store.getContextDoc('SOUL.md');
+    const agents = this.options.store.getContextDoc('AGENTS.md');
+    if (!soul || !agents) throw new ServiceError('not_found', 'Context document was not found', 404);
+    if (name === 'SOUL.md') {
+      return { filename: name, body: renderStoredDoc('SOUL.md', soul.content), contentType: 'text/markdown; charset=utf-8' };
+    }
+    if (name === 'AGENTS.md') {
+      return {
+        filename: name,
+        body: renderStoredDoc('AGENTS.md', agents.content),
+        contentType: 'text/markdown; charset=utf-8',
+      };
+    }
+    return {
+      filename: name,
+      body: renderClientRules(name, soul.content, agents.content),
+      contentType: 'text/markdown; charset=utf-8',
+    };
   }
 
   registerBot(raw: unknown, persist?: (file: BotFile) => void): Promise<RegisteredBot> {
@@ -345,7 +470,7 @@ export class Switchboard {
       channels: this.options.store.listChannels(),
       messages: this.options.store.listRecentMessages(80),
       tasks: this.options.store.listTasks({ status: null, assigneeId: null, unassigned: false, limit: 50 }),
-      memory: this.options.store.listMemory(30),
+      memory: this.options.store.listMemory(50),
       wakes: this.options.store.listWakes(30),
     };
   }
@@ -505,6 +630,31 @@ export class Switchboard {
           },
         };
       });
+  }
+
+  private writeMemory(
+    authorId: string,
+    input: { namespace?: string; key: string; value: unknown; format?: 'text' | 'json'; pinned?: boolean },
+  ): MemoryEntry {
+    const namespace = normalizeNamespace(input.namespace);
+    const key = normalizeMemoryKey(input.key);
+    const encoded = encodeMemoryValue(input.value, input.format);
+    const existing = this.options.store.getMemory(namespace, key);
+    const pinned = input.pinned !== undefined ? input.pinned === true : (existing?.pinned ?? false);
+    const updatedAt = this.now().toISOString();
+    this.options.store.setMemory({
+      namespace,
+      key,
+      value: encoded.valueType === 'json' ? JSON.parse(encoded.stored) : encoded.stored,
+      valueType: encoded.valueType,
+      authorId,
+      updatedAt,
+      pinned,
+      stored: encoded.stored,
+    });
+    const saved = this.options.store.getMemory(namespace, key);
+    if (!saved) throw new ServiceError('internal', 'Memory write failed', 500);
+    return saved;
   }
 
   private requireBot(id: string) {
