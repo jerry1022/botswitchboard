@@ -43,7 +43,7 @@ try {
   await waitForHealth();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
-  await page.waitForSelector('text=Grok Bot');
+  await page.waitForSelector('text=Claude Code');
   await page.waitForSelector('text=Breaker holding');
   const zh = page.getByRole('button', { name: '繁體中文' });
   await zh.click();

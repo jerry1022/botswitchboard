@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Gemini CLI (Gemini Agent) is a first-class vendor and connect preset. Streamable HTTP follows Google's official Gemini CLI docs: `httpUrl` plus `Authorization: Bearer`, and `gemini mcp add --transport http`. Wake stays poll or manual because Gemini CLI has no built-in inbound webhook receiver.
+- `npm run demo` now seeds the flagship cross-model review: Claude Code implements, Codex claims the security review and flags a concrete bug, Gemini CLI writes architecture and docs notes into shared memory. The wake log includes `sent`, `blocked_cooldown`, and `blocked_hop_limit`. Playbooks: `docs/playbooks/cross-model-review.md` and `docs/playbooks/cross-model-review.zh-TW.md`.
 
 ## 0.2.1 — 2026-12-19
 

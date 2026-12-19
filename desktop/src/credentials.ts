@@ -6,10 +6,9 @@ export interface BotCredential {
 
 /** Public demo tokens from src/seed.ts. Tests fail if those constants drift. */
 export const DEMO_BOT_CREDENTIALS: readonly BotCredential[] = [
-  { id: 'grok-bot', name: 'Grok Bot', token: 'demo_grok_bot' },
-  { id: 'claude-duet', name: 'Claude Duet', token: 'demo_claude_duet' },
-  { id: 'openai-dots', name: 'OpenAI dots', token: 'demo_openai_dots' },
-  { id: 'meta-muse', name: 'Meta Muse', token: 'demo_meta_muse' },
+  { id: 'claude', name: 'Claude Code', token: 'demo_claude_code' },
+  { id: 'codex', name: 'Codex', token: 'demo_codex' },
+  { id: 'gemini', name: 'Gemini CLI', token: 'demo_gemini_cli' },
 ];
 
 export function credentialsFromConfig(parsed: unknown): BotCredential[] {

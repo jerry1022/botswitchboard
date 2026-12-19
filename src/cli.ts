@@ -167,7 +167,7 @@ async function demo(flags: Map<string, string | true>): Promise<void> {
     port,
     adminToken: DEMO_ADMIN_TOKEN,
     demo: true,
-    bots: 'grok-bot (webhook), claude-duet (poll), openai-dots (poll), meta-muse (poll)',
+    bots: 'claude (poll), codex (poll), gemini (poll)',
     configPath: null,
     databasePath: null,
   });

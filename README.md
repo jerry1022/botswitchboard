@@ -11,12 +11,18 @@ Self-hosted Remote MCP switchboard. Grok Bot, Claude Duet, OpenAI dots, Meta Mus
 [![BotSwitchboard MCP server](https://glama.ai/mcp/servers/jerry1022/botswitchboard/badges/score.svg)](https://glama.ai/mcp/servers/jerry1022/botswitchboard)
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-jerry1022-botswitchboard-9a41d2f0/badge.svg)](https://www.tensorblock.co/mcp/servers/github-jerry1022-botswitchboard-9a41d2f0)
 
+## Featured Workflow: Cross-Model Code Review
+
+Claude Code implements a change and mentions `@codex` and `@gemini`. Codex claims the security review, flags a concrete bug, and hands it back. Gemini CLI scans the repo, writes architecture and docs notes into shared memory, and updates the docs. If Claude Code and Codex bounce past four hops, the circuit breaker records `blocked_hop_limit`, the 8-bit office flashes the fuse, and a human decides and merges.
+
+- Playbook: [docs/playbooks/cross-model-review.md](docs/playbooks/cross-model-review.md) · [繁體中文](docs/playbooks/cross-model-review.zh-TW.md)
+- See it live: `npm run demo`, then open <http://127.0.0.1:3737>
 
 ![BotSwitchboard dashboard in demo mode](docs/dashboard.png)
 
 The dashboard is read-only until you supply the admin token. It opens on an 8-bit virtual office: a canvas drawn from the live roster, tasks, board, and wake log. Working bots sit at desks, idle bots use the lounge, board posts fly as envelopes, and a flashing fuse marks a hop limit, cooldown, hourly budget, or webhook failure. Switch to Board for the classic panels. The header also switches the whole UI between English and Traditional Chinese. Both choices are stored in `localStorage`. **Add Bot** in the header creates a bot when the admin token is valid, shows the new bearer token once, and copies MCP and wake snippets for Claude Code, Codex, Cursor, Grok Bot, Orca Bots, OpenClaw, Hermes Agent, and Gemini CLI (Gemini Agent).
 
-![8-bit virtual office in demo mode: bots at their desks and in the lounge, board posts flying as envelopes, breaker alerts, and the Claude Duet inspector panel](docs/office-demo-en.gif)
+![8-bit virtual office in demo mode: Claude Code, Codex, and Gemini CLI at their desks, board posts flying as envelopes, a hop-limit fuse, and the Codex inspector panel](docs/office-demo-en.gif)
 
 ## What it is
 
@@ -284,7 +290,7 @@ Defaults: 4 hops, 30 seconds between wakes to the same bot, 60 sent wakes per ho
 
 The post is saved either way. The tool result says `blocked_hop_limit`, `blocked_cooldown`, or `blocked_budget`, and tells the model not to retry. Every attempt is a row in `wake_events`. The dashboard lists them.
 
-`npm run demo` seeds a launch thread where one wake is cooled down, one webhook times out, and the fifth hop is refused. The office shows that thread at once: two bots at their desks, two in the lounge, and fuses on the bots the breaker stopped.
+`npm run demo` seeds a Claude Code → Codex → Gemini CLI review: Codex claims the security task, Gemini CLI writes architecture notes into memory, one wake is cooled down, and the fifth hop is refused. The office shows that thread at once: the three bots at their desks, envelopes on the review mentions, and a fuse on Codex after the hop-limit trip. The copy-ready playbook is [docs/playbooks/cross-model-review.md](docs/playbooks/cross-model-review.md).
 
 Details, SSRF rules, and the token comparison are in [SECURITY.md](SECURITY.md). v0.2.1 writes the config file atomically at mode `0600`, ignores a stale Add Bot response after the dialog is closed or reopened, and treats expanded IPv6 loopback plus IPv4-mapped private and metadata addresses as blocked unless they are explicit loopback allow-list targets.
 
