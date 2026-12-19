@@ -2,18 +2,24 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildInitialConfig, writeConfig, type FileConfig } from '../src/config.js';
 import { parseServerLine } from '../desktop/src/protocol.js';
 
-const repo = new URL('..', import.meta.url).pathname;
+const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+function expectPosixMode(path: string, mode: number): void {
+  if (process.platform === 'win32') return;
+  expect(lstatSync(path).mode & 0o777).toBe(mode);
+}
 const children: ChildProcess[] = [];
 const dirs: string[] = [];
 
 afterEach(() => {
   for (const child of children) {
-    if (!child.killed) child.kill('SIGKILL');
+    if (!child.killed) child.kill(process.platform === 'win32' ? undefined : 'SIGKILL');
   }
   children.length = 0;
   while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
@@ -92,8 +98,8 @@ describe('desktop-managed CLI', () => {
     const file = JSON.parse(readFileSync(configPath, 'utf8')) as FileConfig;
     assertNoSecrets(`${child.output.stdout}\n${child.output.stderr}`, file);
     expect(child.output.stdout).toContain('mode 0600');
-    expect(lstatSync(dir).mode & 0o777).toBe(0o700);
-    expect(lstatSync(configPath).mode & 0o777).toBe(0o600);
+    expectPosixMode(dir, 0o700);
+    expectPosixMode(configPath, 0o600);
   });
 
   it('adds hermes, openclaw, orca, and gemini bots and rejects an unknown vendor', { timeout: 60000 }, async () => {
@@ -170,9 +176,12 @@ describe('desktop-managed CLI', () => {
       });
       expect(refused).toBe(true);
     }
-    expect(lstatSync(join(dir, 'botswitchboard.db')).mode & 0o777).toBe(0o600);
-    child.kill('SIGTERM');
-    expect(await waitForExit(child)).toBe(0);
+    expectPosixMode(join(dir, 'botswitchboard.db'), 0o600);
+    if (process.platform === 'win32') child.kill();
+    else child.kill('SIGTERM');
+    const exitCode = await waitForExit(child);
+    if (process.platform !== 'win32') expect(exitCode).toBe(0);
+    else expect(exitCode === 0 || exitCode === 1 || exitCode === null).toBe(true);
   });
 
   it('exits with a port conflict and no ready line', { timeout: 30000 }, async () => {

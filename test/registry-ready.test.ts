@@ -63,10 +63,17 @@ describe('glama and npm registry metadata', () => {
     expect(Array.isArray(pkg.files)).toBe(true);
     expect(pkg.mcpName).toBe('io.github.jerry1022/botswitchboard');
 
-    const packed = execFileSync('npm', ['pack', '--dry-run', '--json'], {
-      cwd: repoRoot,
-      encoding: 'utf8',
-    });
+    const npmExecPath = process.env.npm_execpath;
+    const packed = npmExecPath
+      ? execFileSync(process.execPath, [npmExecPath, 'pack', '--dry-run', '--json'], {
+          cwd: repoRoot,
+          encoding: 'utf8',
+        })
+      : execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['pack', '--dry-run', '--json'], {
+          cwd: repoRoot,
+          encoding: 'utf8',
+          shell: process.platform === 'win32',
+        });
     const report = JSON.parse(packed) as { files?: { path: string }[] }[] | { files?: { path: string }[] };
     const files = Array.isArray(report) ? (report[0]?.files ?? []) : (report.files ?? []);
     const paths = files.map((file) => file.path);

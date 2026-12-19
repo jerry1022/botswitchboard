@@ -1,6 +1,7 @@
 /**
- * electron-builder `electronFuses` for the packaged macOS app.
+ * electron-builder `electronFuses` for the packaged desktop app.
  * RunAsNode stays off; the server runs in utilityProcess.fork().
+ * resetAdHocDarwinSignature is applied only to a macOS .app bundle.
  */
 export const DESKTOP_ELECTRON_FUSES = {
   runAsNode: false,

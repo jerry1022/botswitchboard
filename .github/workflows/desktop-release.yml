@@ -19,6 +19,8 @@ jobs:
     name: dmg (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -72,35 +74,147 @@ jobs:
             desktop/release/*.dmg
             desktop/release/SHA256SUMS.txt
 
+  win:
+    name: win (x64)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --audit-level=high
+      - run: npm ci --prefix desktop
+      - run: npm --prefix desktop run typecheck
+      - run: npm --prefix desktop audit --audit-level=high
+      - name: Use the git tag as the app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: node desktop/scripts/set-version.mjs "${GITHUB_REF_NAME#v}"
+      - name: Build the desktop shell
+        run: npm --prefix desktop run build
+      - name: Verify node:sqlite inside an Electron utility process
+        working-directory: desktop
+        env:
+          ELECTRON_ENABLE_LOGGING: "1"
+        run: npx electron scripts/sqlite-check.mjs
+      - name: Stage the production server
+        run: node desktop/scripts/stage-server.mjs
+      - name: Package an unsigned NSIS installer
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --win nsis --x64 --publish never
+      - name: SHA256
+        working-directory: desktop/release
+        run: node ../scripts/sha256sums.mjs .exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: win-x64
+          if-no-files-found: error
+          path: |
+            desktop/release/*.exe
+            desktop/release/SHA256SUMS.txt
+
+  linux:
+    name: linux (x64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --audit-level=high
+      - run: npm ci --prefix desktop
+      - run: npm --prefix desktop run typecheck
+      - run: npm --prefix desktop audit --audit-level=high
+      - name: Install Xvfb
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb
+      - name: Use the git tag as the app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: node desktop/scripts/set-version.mjs "${GITHUB_REF_NAME#v}"
+      - name: Build the desktop shell
+        run: npm --prefix desktop run build
+      - name: Verify node:sqlite inside an Electron utility process
+        working-directory: desktop
+        env:
+          ELECTRON_ENABLE_LOGGING: "1"
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1024x768x24" npx electron --no-sandbox scripts/sqlite-check.mjs
+      - name: Stage the production server
+        run: node desktop/scripts/stage-server.mjs
+      - name: Package AppImage and deb
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: npx electron-builder --linux AppImage deb --x64 --publish never
+      - name: SHA256
+        working-directory: desktop/release
+        run: shasum -a 256 BotSwitchboard-*.AppImage BotSwitchboard-*.deb > SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-x64
+          if-no-files-found: error
+          path: |
+            desktop/release/*.AppImage
+            desktop/release/*.deb
+            desktop/release/SHA256SUMS.txt
+
   draft-release:
     name: Draft GitHub release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: package
+    needs: [package, win, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: dmg-*
           merge-multiple: true
           path: dist
       - name: Recompute checksums
         working-directory: dist
-        run: shasum -a 256 BotSwitchboard-*.dmg | tee SHA256SUMS.txt
+        run: shasum -a 256 BotSwitchboard-*.dmg BotSwitchboard-*.exe BotSwitchboard-*.AppImage BotSwitchboard-*.deb | tee SHA256SUMS.txt
       - name: Write draft notes
         working-directory: dist
         run: |
           cat > notes.md <<'EOF'
-          Unsigned macOS builds. They are not Apple Developer ID signed and not notarized.
+          Unsigned desktop builds. The macOS disk images are not Apple Developer ID signed and not notarized. The Windows installer is not Authenticode signed.
 
           - `BotSwitchboard-<version>-arm64.dmg` — Apple Silicon, built on `macos-26`
           - `BotSwitchboard-<version>-x64.dmg` — Intel, built on `macos-26-intel`
-          - `SHA256SUMS.txt` — checksums for those disk images
+          - `BotSwitchboard-<version>-win-x64.exe` — Windows x64 NSIS installer, built on `windows-latest`
+          - `BotSwitchboard-<version>-linux-x86_64.AppImage` — Linux x64 AppImage, built on `ubuntu-latest`
+          - `BotSwitchboard-<version>-linux-amd64.deb` — Linux x64 Debian package, built on `ubuntu-latest`
+          - `SHA256SUMS.txt` — checksums for those files
 
-          Gatekeeper will warn on first launch. Open the app once, then use System Settings → Privacy & Security → Open Anyway. Do not disable Gatekeeper.
+          macOS Gatekeeper will warn on first launch. Open the app once, then use System Settings → Privacy & Security → Open Anyway. Do not disable Gatekeeper.
 
-          This is a draft. Publish it only after installing both disk images on a Mac and checking the menu bar, the dashboard, and that quitting leaves no server process behind.
+          Windows SmartScreen will warn because the installer is unsigned. Click More info, then Run anyway.
+
+          Linux AppImage: `chmod +x BotSwitchboard-<version>-linux-x86_64.AppImage`, then run it. Debian/Ubuntu: `sudo dpkg -i BotSwitchboard-<version>-linux-amd64.deb`.
+
+          This is a draft. Publish it only after installing the macOS, Windows, and Linux builds and checking the tray or menu bar, the dashboard, and that quitting leaves no server process behind.
           EOF
       - name: Create the draft release
         working-directory: dist
@@ -113,4 +227,7 @@ jobs:
             --title "BotSwitchboard ${GITHUB_REF_NAME}" \
             --notes-file notes.md \
             BotSwitchboard-*.dmg \
+            BotSwitchboard-*.exe \
+            BotSwitchboard-*.AppImage \
+            BotSwitchboard-*.deb \
             SHA256SUMS.txt
