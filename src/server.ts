@@ -135,6 +135,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   });
 
   app.get('/api/overview', (_req, res) => {
+    res.setHeader('cache-control', 'no-store');
     res.json(switchboard.overview());
   });
 
@@ -198,7 +199,26 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   app.get('/api/wakes', (req, res) => {
     const raw = typeof req.query.limit === 'string' ? Number(req.query.limit) : 30;
     const limit = Number.isInteger(raw) && raw > 0 && raw <= 100 ? raw : 30;
-    res.json({ wakes: store.listWakes(limit) });
+    res.setHeader('cache-control', 'no-store');
+    res.json(switchboard.wakeLog(limit));
+  });
+
+  app.get('/api/approvals', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      const statusRaw = typeof req.query.status === 'string' ? req.query.status : '';
+      if (statusRaw && statusRaw !== 'pending' && statusRaw !== 'approved' && statusRaw !== 'rejected') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const approvals = await switchboard.listApprovals(null, {
+        ...(statusRaw === 'pending' || statusRaw === 'approved' || statusRaw === 'rejected' ? { status: statusRaw } : {}),
+      });
+      res.setHeader('cache-control', 'no-store');
+      res.json({ approvals, pending: store.countPendingApprovals() });
+    } catch (error) {
+      next(error);
+    }
   });
 
   app.get('/api/presets', (req, res) => {
@@ -244,6 +264,92 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
         wakeSecret: created.wakeSecret,
         presets: created.presets,
       });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/admin/kill-switch', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const body = req.body as { paused?: unknown; reason?: unknown } | undefined;
+      if (!body || typeof body !== 'object' || typeof body.paused !== 'boolean') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      if (body.reason !== undefined && body.reason !== null && typeof body.reason !== 'string') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const killSwitch = switchboard.setKillSwitch({
+        paused: body.paused,
+        ...(typeof body.reason === 'string' ? { reason: body.reason } : {}),
+      });
+      res.setHeader('cache-control', 'no-store');
+      res.json({ killSwitch });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/admin/bots/:id/pause', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const id = typeof req.params.id === 'string' ? req.params.id : '';
+      const body = req.body as { paused?: unknown; reason?: unknown } | undefined;
+      if (!id || !body || typeof body !== 'object' || typeof body.paused !== 'boolean') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      if (body.reason !== undefined && body.reason !== null && typeof body.reason !== 'string') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const bot = switchboard.setBotPause(id, {
+        paused: body.paused,
+        ...(typeof body.reason === 'string' ? { reason: body.reason } : {}),
+      });
+      res.setHeader('cache-control', 'no-store');
+      res.json({
+        bot: {
+          id: bot.id,
+          name: bot.name,
+          paused: bot.paused,
+          pausedReason: bot.pausedReason,
+          pausedAt: bot.pausedAt,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/approvals/:id/decide', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const id = typeof req.params.id === 'string' ? req.params.id : '';
+      const body = req.body as { decision?: unknown; note?: unknown } | undefined;
+      if (!id || !body || typeof body !== 'object') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      if (body.decision !== 'approved' && body.decision !== 'rejected') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      if (body.note !== undefined && body.note !== null && typeof body.note !== 'string') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const approval = await switchboard.decideApproval(id, {
+        decision: body.decision,
+        ...(typeof body.note === 'string' ? { note: body.note } : {}),
+      });
+      res.setHeader('cache-control', 'no-store');
+      res.json({ approval });
     } catch (error) {
       next(error);
     }

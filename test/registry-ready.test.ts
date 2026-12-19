@@ -26,6 +26,9 @@ const EXPECTED_TOOLS = [
   'context_list',
   'context_get',
   'context_set',
+  'approval_request',
+  'approval_list',
+  'approval_get',
 ] as const;
 
 const handles: AppHandle[] = [];
@@ -73,7 +76,7 @@ describe('glama and npm registry metadata', () => {
 });
 
 describe('mcp tool definitions', () => {
-  it('registers all 13 tools with descriptions and explicit annotations', async () => {
+  it('registers all 16 tools with descriptions and explicit annotations', async () => {
     const store = new Store(':memory:');
     stores.push(store);
     const token = 'token-registry-ready';

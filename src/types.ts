@@ -8,9 +8,13 @@ export type WakeStatus =
   | 'blocked_hop_limit'
   | 'blocked_cooldown'
   | 'blocked_budget'
-  | 'failed';
+  | 'failed'
+  | 'skipped_paused';
 export type WakeReason = 'mention' | 'assignment';
 export type BreakerHealth = 'idle' | 'holding' | 'capped';
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
+export const APPROVAL_STATUSES = ['pending', 'approved', 'rejected'] as const;
+export const APPROVAL_ACTIONS = ['git_push', 'release', 'deploy', 'external_post', 'delete_data'] as const;
 
 export interface CircuitConfig {
   maxHops: number;
@@ -41,6 +45,12 @@ export const LIMITS = {
   contextContent: 32000,
   contextTitle: 80,
   name: 80,
+  pauseReason: 200,
+  approvalAction: 32,
+  approvalSummary: 200,
+  approvalDetails: 8000,
+  approvalNote: 4000,
+  approvalId: 80,
   jsonBody: '256kb',
   webhookTimeoutMs: 5000,
   webhookBodyBytes: 64 * 1024,
@@ -62,6 +72,9 @@ export interface Bot {
   createdAt: string;
   lastSeenAt: string | null;
   enabled: boolean;
+  paused: boolean;
+  pausedReason: string | null;
+  pausedAt: string | null;
 }
 
 export interface BotPublic {
@@ -71,6 +84,9 @@ export interface BotPublic {
   wakeMode: WakeMode;
   lastSeenAt: string | null;
   enabled: boolean;
+  paused: boolean;
+  pausedReason: string | null;
+  pausedAt: string | null;
   circuit: {
     wakesLastHour: number;
     blockedLastHour: number;
@@ -145,6 +161,45 @@ export interface CircuitSnapshot {
   blockedBudget: number;
   blockedGuard: number;
   maxWakesPerHour: number;
+}
+
+export interface KillSwitchState {
+  wakesPaused: boolean;
+  pausedReason: string | null;
+  pausedAt: string | null;
+}
+
+export interface PausedBotState {
+  id: string;
+  name: string;
+  pausedReason: string | null;
+  pausedAt: string | null;
+}
+
+export interface KillSwitchSnapshot extends KillSwitchState {
+  pausedBots: PausedBotState[];
+}
+
+export interface WakeStats {
+  total: number;
+  sent: number;
+  failed: number;
+  circuitTripped: number;
+  suppressed: number;
+  skippedPaused: number;
+}
+
+export interface Approval {
+  id: string;
+  botId: string;
+  action: string;
+  summary: string;
+  details: string | null;
+  status: ApprovalStatus;
+  decisionNote: string | null;
+  decidedBy: string | null;
+  createdAt: string;
+  decidedAt: string | null;
 }
 
 export function breakerHealth(snapshot: CircuitSnapshot): BreakerHealth {

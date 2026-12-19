@@ -254,4 +254,33 @@ export async function seedDemo(store: Store, publicUrl = 'http://127.0.0.1:3737'
   store.touchLastSeen('claude', new Date(seen - 15_000).toISOString());
   store.touchLastSeen('codex', new Date(seen - 40_000).toISOString());
   store.touchLastSeen('gemini', new Date(seen - 90_000).toISOString());
+
+  store.insertDecidedApproval({
+    id: 'appr_demo_docs_publish',
+    botId: 'gemini',
+    action: 'external_post',
+    summary: 'Publish the RateLimit-Remaining architecture notes to the public docs site.',
+    details: JSON.stringify({
+      destination: 'docs',
+      source: 'review/architecture',
+      note: 'Docs-only change after the cross-model review.',
+    }),
+    createdAt: new Date(seen - 20 * 60 * 1000).toISOString(),
+    status: 'approved',
+    decisionNote: 'Docs-only change. Approved.',
+    decidedBy: 'admin',
+    decidedAt: new Date(seen - 18 * 60 * 1000).toISOString(),
+  });
+  store.insertApproval({
+    id: 'appr_demo_release_v030',
+    botId: 'codex',
+    action: 'release',
+    summary: 'Tag and publish release v0.3.0 after the RateLimit-Remaining review.',
+    details: JSON.stringify({
+      tag: 'v0.3.0',
+      branch: 'main',
+      requires: ['review/bug', 'human merge'],
+    }),
+    createdAt: new Date(seen - 2 * 60 * 1000).toISOString(),
+  });
 }
