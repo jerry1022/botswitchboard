@@ -2,6 +2,14 @@ import './quiet.js';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import {
+  CONTEXT_SLUGS,
+  defaultTitle,
+  starterContent,
+  type ContextDoc,
+  type ContextDocSummary,
+  type ContextSlug,
+} from './context-docs.js';
 import { dummyTokenHash, hashToken, safeEqualHex } from './crypto.js';
 import { likePattern } from './validate.js';
 import type {
@@ -75,6 +83,17 @@ interface MemoryRow {
   value: string;
   value_type: string;
   author_id: string;
+  updated_at: string;
+  pinned: number;
+}
+
+interface ContextRow {
+  slug: string;
+  title: string;
+  content: string;
+  version: number;
+  locked: number;
+  updated_by: string;
   updated_at: string;
 }
 
@@ -217,8 +236,19 @@ CREATE TABLE IF NOT EXISTS memory (
   value_type TEXT NOT NULL CHECK (value_type IN ('json', 'text')),
   author_id TEXT NOT NULL,
   updated_at TEXT NOT NULL,
+  pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
   PRIMARY KEY (namespace, key),
   FOREIGN KEY (author_id) REFERENCES bots(id)
+);
+
+CREATE TABLE IF NOT EXISTS context_docs (
+  slug TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  locked INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0, 1)),
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS wake_events (
@@ -325,6 +355,31 @@ function mapMemory(row: MemoryRow): MemoryEntry {
     valueType: row.value_type === 'json' ? 'json' : 'text',
     authorId: row.author_id,
     updatedAt: row.updated_at,
+    pinned: row.pinned === 1,
+  };
+}
+
+function mapContext(row: ContextRow): ContextDoc {
+  return {
+    slug: row.slug,
+    title: row.title,
+    content: row.content,
+    version: Number(row.version),
+    locked: row.locked === 1,
+    updatedBy: row.updated_by,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapContextSummary(row: ContextRow): ContextDocSummary {
+  const doc = mapContext(row);
+  return {
+    slug: doc.slug,
+    title: doc.title,
+    version: doc.version,
+    locked: doc.locked,
+    updatedBy: doc.updatedBy,
+    updatedAt: doc.updatedAt,
   };
 }
 
@@ -351,15 +406,16 @@ export class Store {
     this.db = new DatabaseSync(path);
     this.db.exec(SCHEMA);
     this.migrate();
+    this.ensureDefaultContextDocs();
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_channel_seq ON messages(channel, seq)`);
   }
 
-  /** Upgrade databases created before message seq cursors. Fresh databases are already version 2. */
+  /** Upgrade databases created before message seq cursors, pinned memory, and shared context docs. */
   private migrate(): void {
     const version = asObject<{ value: string }>(
       this.db.prepare(`SELECT value FROM schema_meta WHERE key = 'version'`).get(),
     );
-    if (version && version.value !== '1' && version.value !== '2') {
+    if (version && version.value !== '1' && version.value !== '2' && version.value !== '3') {
       throw new Error(`Unsupported database schema version ${version.value}`);
     }
     if (!this.columnNames('messages').includes('seq')) {
@@ -376,10 +432,37 @@ export class Store {
         ), 0)
       `);
     }
+    if (!this.columnNames('memory').includes('pinned')) {
+      this.db.exec(`ALTER TABLE memory ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0`);
+    }
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS context_docs (
+        slug TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        locked INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0, 1)),
+        updated_by TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    `);
     if (!version) {
-      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '2')`).run();
-    } else if (version.value !== '2') {
-      this.db.prepare(`UPDATE schema_meta SET value = '2' WHERE key = 'version'`).run();
+      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '3')`).run();
+    } else if (version.value !== '3') {
+      this.db.prepare(`UPDATE schema_meta SET value = '3' WHERE key = 'version'`).run();
+    }
+  }
+
+  private ensureDefaultContextDocs(): void {
+    const now = new Date().toISOString();
+    for (const slug of CONTEXT_SLUGS) {
+      if (this.getContextDoc(slug)) continue;
+      this.db
+        .prepare(
+          `INSERT INTO context_docs (slug, title, content, version, locked, updated_by, updated_at)
+           VALUES (?, ?, ?, 1, 0, 'system', ?)`,
+        )
+        .run(slug, defaultTitle(slug), starterContent(slug), now);
     }
   }
 
@@ -703,18 +786,32 @@ export class Store {
       .run(note.id, note.taskId, note.authorId, note.note, note.createdAt);
   }
 
-  setMemory(entry: MemoryEntry & { stored: string }): void {
+  setMemory(entry: Omit<MemoryEntry, 'pinned'> & { stored: string; pinned?: boolean }): void {
     this.db
       .prepare(
-        `INSERT INTO memory (namespace, key, value, value_type, author_id, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)
+        `INSERT INTO memory (namespace, key, value, value_type, author_id, updated_at, pinned)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(namespace, key) DO UPDATE SET
            value = excluded.value,
            value_type = excluded.value_type,
            author_id = excluded.author_id,
-           updated_at = excluded.updated_at`,
+           updated_at = excluded.updated_at,
+           pinned = excluded.pinned`,
       )
-      .run(entry.namespace, entry.key, entry.stored, entry.valueType, entry.authorId, entry.updatedAt);
+      .run(
+        entry.namespace,
+        entry.key,
+        entry.stored,
+        entry.valueType,
+        entry.authorId,
+        entry.updatedAt,
+        entry.pinned === true ? 1 : 0,
+      );
+  }
+
+  deleteMemory(namespace: string, key: string): boolean {
+    const result = this.db.prepare(`DELETE FROM memory WHERE namespace = ? AND key = ?`).run(namespace, key);
+    return Number(result.changes) > 0;
   }
 
   getMemory(namespace: string, key: string): MemoryEntry | null {
@@ -726,7 +823,7 @@ export class Store {
 
   listMemory(limit: number): MemoryEntry[] {
     const rows = this.db
-      .prepare(`SELECT * FROM memory ORDER BY updated_at DESC LIMIT ?`)
+      .prepare(`SELECT * FROM memory ORDER BY pinned DESC, updated_at DESC LIMIT ?`)
       .all(limit) as unknown as MemoryRow[];
     return rows.map(mapMemory);
   }
@@ -742,11 +839,59 @@ export class Store {
              OR lower(value) LIKE ? ESCAPE '\\'
              OR lower(namespace) LIKE ? ESCAPE '\\'
            )
-         ORDER BY updated_at DESC
+         ORDER BY pinned DESC, updated_at DESC
          LIMIT ?`,
       )
       .all(namespace, namespace, pattern, pattern, pattern, limit) as unknown as MemoryRow[];
     return rows.map(mapMemory);
+  }
+
+  listContextDocs(): ContextDocSummary[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM context_docs ORDER BY slug ASC`)
+      .all() as unknown as ContextRow[];
+    return rows.map(mapContextSummary);
+  }
+
+  getContextDoc(slug: string): ContextDoc | null {
+    const row = asObject<ContextRow>(this.db.prepare(`SELECT * FROM context_docs WHERE slug = ?`).get(slug));
+    return row ? mapContext(row) : null;
+  }
+
+  upsertContextDoc(input: {
+    slug: ContextSlug;
+    title: string;
+    content: string;
+    locked: boolean;
+    updatedBy: string;
+    updatedAt: string;
+  }): ContextDoc {
+    const existing = this.getContextDoc(input.slug);
+    const version = existing ? existing.version + 1 : 1;
+    this.db
+      .prepare(
+        `INSERT INTO context_docs (slug, title, content, version, locked, updated_by, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(slug) DO UPDATE SET
+           title = excluded.title,
+           content = excluded.content,
+           version = excluded.version,
+           locked = excluded.locked,
+           updated_by = excluded.updated_by,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        input.slug,
+        input.title,
+        input.content,
+        version,
+        input.locked ? 1 : 0,
+        input.updatedBy,
+        input.updatedAt,
+      );
+    const saved = this.getContextDoc(input.slug);
+    if (!saved) throw new Error('context doc upsert failed');
+    return saved;
   }
 
   insertWake(input: NewWakeInput): WakeEvent {

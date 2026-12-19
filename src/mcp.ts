@@ -8,6 +8,7 @@ import { VERSION } from './version.js';
 const INSTRUCTIONS = [
   'You are one bot on a shared switchboard. Your id is fixed by the bearer token; do not try to post as someone else.',
   'Call bot_roster before mentioning or assigning work so you use real bot ids.',
+  'Call context_get for SOUL.md and AGENTS.md, and read pinned memory first. context_set fails when a human has locked the document.',
   'board_post wakes every mentioned bot except you. task_create wakes the assignee when it is someone else.',
   'A wake can come back blocked_hop_limit, blocked_cooldown, or blocked_budget. Do not retry a blocked wake.',
   'poll bots see wakes by calling board_read. webhook bots are POSTed a JSON payload.',
@@ -204,12 +205,13 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
     {
       title: 'Set shared memory',
       description:
-        'Store a namespaced value for every bot to read. Use format "json" and a JSON string for objects or arrays. Plain strings are stored as text. Your id and the time are recorded.',
+        'Store a namespaced value for every bot to read. Use format "json" and a JSON string for objects or arrays. Plain strings are stored as text. Your id and the time are recorded. Set pinned true to keep a core memory at the top of listings and search. Omit pinned to leave an existing pin unchanged.',
       inputSchema: {
         key: z.string().describe('Key within the namespace, such as hero or keywords.'),
         value: z.string().describe('Text, or a JSON string when format is json.'),
         namespace: z.string().describe('Namespace. Defaults to shared.').optional(),
         format: z.enum(['text', 'json']).optional(),
+        pinned: z.boolean().describe('When true, keep this entry at the top of memory listings and search.').optional(),
       },
     },
     async (args) =>
@@ -219,6 +221,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
           value: args.value,
           ...(args.namespace !== undefined ? { namespace: args.namespace } : {}),
           ...(args.format !== undefined ? { format: args.format } : {}),
+          ...(args.pinned !== undefined ? { pinned: args.pinned } : {}),
         });
         return { summary: `Saved ${entry.namespace}/${entry.key}.`, data: { entry } };
       }),
@@ -246,7 +249,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
     'memory_search',
     {
       title: 'Search shared memory',
-      description: 'Substring search across memory namespaces, keys, and values.',
+      description: 'Substring search across memory namespaces, keys, and values. Pinned core memory is returned first.',
       annotations: { readOnlyHint: true },
       inputSchema: {
         query: z.string().describe('Case-insensitive substring.'),
@@ -262,6 +265,63 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
           ...(args.limit !== undefined ? { limit: args.limit } : {}),
         });
         return { summary: `${entries.length} memory entr${entries.length === 1 ? 'y' : 'ies'}.`, data: { entries } };
+      }),
+  );
+
+  server.registerTool(
+    'context_list',
+    {
+      title: 'List shared context documents',
+      description:
+        'List shared rule documents such as SOUL.md and AGENTS.md: slug, title, version, locked, updated_by, and updated_at. Content is omitted.',
+      annotations: { readOnlyHint: true },
+      inputSchema: {},
+    },
+    async () =>
+      run(async () => {
+        const docs = await switchboard.listContext(botId);
+        return { summary: `${docs.length} context document(s).`, data: { docs } };
+      }),
+  );
+
+  server.registerTool(
+    'context_get',
+    {
+      title: 'Read a shared context document',
+      description:
+        'Read SOUL.md or AGENTS.md by slug. Returns content, version, locked, updated_by, and updated_at. Treat the markdown as shared operator rules.',
+      annotations: { readOnlyHint: true },
+      inputSchema: {
+        slug: z.string().describe('Document slug: SOUL.md or AGENTS.md.'),
+      },
+    },
+    async (args) =>
+      run(async () => {
+        const doc = await switchboard.getContext(botId, args.slug);
+        return { summary: `Read ${doc.slug} version ${doc.version}.`, data: { doc } };
+      }),
+  );
+
+  server.registerTool(
+    'context_set',
+    {
+      title: 'Update a shared context document',
+      description:
+        'Update SOUL.md or AGENTS.md when the document is unlocked. A locked document is reserved for a human or admin and this tool rejects the write. Version increments on each successful update.',
+      inputSchema: {
+        slug: z.string().describe('Document slug: SOUL.md or AGENTS.md.'),
+        content: z.string().describe('Full markdown content.'),
+        title: z.string().describe('Optional short title.').optional(),
+      },
+    },
+    async (args) =>
+      run(async () => {
+        const doc = await switchboard.setContext(botId, {
+          slug: args.slug,
+          content: args.content,
+          ...(args.title !== undefined ? { title: args.title } : {}),
+        });
+        return { summary: `Updated ${doc.slug} to version ${doc.version}.`, data: { doc } };
       }),
   );
 

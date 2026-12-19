@@ -171,6 +171,33 @@
       presetNote_hermes: 'Hermes Agent: ~/.hermes/config.yaml mcp_servers block. Wake is port 8644 /webhooks/<route> with HMAC-SHA256 (X-Switchboard-Signature). Allow only that loopback URL and leave allowPrivateWebhooks off.',
       preset_label_gemini: 'Gemini CLI (Gemini Agent)',
       presetNote_gemini: 'Gemini CLI: ~/.gemini/settings.json uses httpUrl (Streamable HTTP) plus Authorization: Bearer. gemini mcp add --transport http. Wake is poll or manual; Gemini CLI has no built-in inbound webhook. gemini.google.com Custom MCP Apps need a public HTTPS URL and currently have regional or account limits.',
+      viewBrain: 'Shared Brain',
+      brainTitle: 'Shared Brain',
+      brainHint: 'One source of truth for SOUL.md, AGENTS.md, and pinned shared memory. Writes need the admin token.',
+      sharedRules: 'Shared rules',
+      sharedMemoryHub: 'Shared Memory',
+      readOnlyLock: 'Read-Only Lock',
+      docTitle: 'Title',
+      docContent: 'Markdown',
+      saveDoc: 'Save document',
+      saveMemory: 'Save memory',
+      memoryNamespace: 'Namespace',
+      memoryKey: 'Key',
+      memoryValue: 'Value',
+      pinned: 'Pinned',
+      pin: 'Pin',
+      unpin: 'Unpin',
+      edit: 'Edit',
+      delete: 'Delete',
+      locked: 'Locked',
+      unlocked: 'Unlocked',
+      versionLabel: 'Version {n}',
+      updatedBy: 'Updated by {who}',
+      savedDoc: 'Document saved.',
+      savedMemory: 'Memory saved.',
+      deletedMemory: 'Memory deleted.',
+      exported: 'Exported.',
+      confirmDelete: 'Delete this memory entry?',
       none: 'None',
     },
     'zh-TW': {
@@ -339,6 +366,33 @@
       presetNote_hermes: 'Hermes Agent：~/.hermes/config.yaml 的 mcp_servers。喚醒是連接埠 8644 的 /webhooks/<route>，使用 HMAC-SHA256（X-Switchboard-Signature）。只允許該 loopback 網址，allowPrivateWebhooks 維持關閉。',
       preset_label_gemini: 'Gemini CLI（Gemini 代理）',
       presetNote_gemini: 'Gemini CLI：~/.gemini/settings.json 使用 httpUrl（Streamable HTTP）與 Authorization: Bearer。也可用 gemini mcp add --transport http。喚醒採輪詢或手動；Gemini CLI 沒有內建傳入 webhook。gemini.google.com 的自訂 MCP 應用需要公開 HTTPS 網址，且目前有地區或帳號限制。',
+      viewBrain: '共用大腦',
+      brainTitle: '共用大腦',
+      brainHint: 'SOUL.md、AGENTS.md 與釘選共享記憶的單一來源。寫入需要管理員權杖。',
+      sharedRules: '共用規則',
+      sharedMemoryHub: '共享記憶',
+      readOnlyLock: '人類唯讀鎖',
+      docTitle: '標題',
+      docContent: 'Markdown',
+      saveDoc: '儲存文件',
+      saveMemory: '儲存記憶',
+      memoryNamespace: '命名空間',
+      memoryKey: '鍵',
+      memoryValue: '內容',
+      pinned: '已釘選',
+      pin: '釘選',
+      unpin: '取消釘選',
+      edit: '編輯',
+      delete: '刪除',
+      locked: '已上鎖',
+      unlocked: '未上鎖',
+      versionLabel: '版本 {n}',
+      updatedBy: '由 {who} 更新',
+      savedDoc: '文件已儲存。',
+      savedMemory: '記憶已儲存。',
+      deletedMemory: '記憶已刪除。',
+      exported: '已匯出。',
+      confirmDelete: '要刪除這筆記憶嗎？',
       none: '無',
     },
   };
@@ -379,6 +433,11 @@
     data: null,
     office: null,
     online: true,
+    brainSlug: 'SOUL.md',
+    brainDocs: {},
+    brainMemory: [],
+    brainQuery: '',
+    brainDirty: false,
   };
 
   function knownLabel(key) {
@@ -749,6 +808,7 @@
     renderWakes();
     renderAuthors();
     renderOffice();
+    renderBrain();
   }
 
   function getJson(url) {
@@ -762,9 +822,18 @@
     return Promise.all([
       getJson('/api/overview'),
       getJson('/api/office').catch(function () { return null; }),
-    ]).then(function (pair) {
-      state.data = pair[0];
-      state.office = pair[1];
+      getJson('/api/context').catch(function () { return { docs: [] }; }),
+      getJson('/api/context/SOUL.md').catch(function () { return null; }),
+      getJson('/api/context/AGENTS.md').catch(function () { return null; }),
+      getJson('/api/memory').catch(function () { return { entries: [] }; }),
+    ]).then(function (pack) {
+      state.data = pack[0];
+      state.office = pack[1];
+      var docs = {};
+      if (pack[3] && pack[3].doc) docs['SOUL.md'] = pack[3].doc;
+      if (pack[4] && pack[4].doc) docs['AGENTS.md'] = pack[4].doc;
+      state.brainDocs = docs;
+      state.brainMemory = (pack[5] && pack[5].entries) || [];
       state.online = true;
       render();
     }).catch(function () {
@@ -775,7 +844,9 @@
 
   function readView() {
     try {
-      return localStorage.getItem(VIEW_KEY) === 'classic' ? 'classic' : 'office';
+      var stored = localStorage.getItem(VIEW_KEY);
+      if (stored === 'classic' || stored === 'brain') return stored;
+      return 'office';
     } catch (error) {
       return 'office';
     }
@@ -783,19 +854,25 @@
 
   function applyView() {
     var office = state.view === 'office';
+    var classicOn = state.view === 'classic';
+    var brainOn = state.view === 'brain';
     var classic = document.getElementById('classic-view');
     var officeView = document.getElementById('office-view');
-    if (classic) classic.hidden = office;
+    var brainView = document.getElementById('brain-view');
+    if (classic) classic.hidden = !classicOn;
     if (officeView) officeView.hidden = !office;
+    if (brainView) brainView.hidden = !brainOn;
     var officeBtn = document.getElementById('view-office');
     var classicBtn = document.getElementById('view-classic');
+    var brainBtn = document.getElementById('view-brain');
     if (officeBtn) officeBtn.setAttribute('aria-pressed', office ? 'true' : 'false');
-    if (classicBtn) classicBtn.setAttribute('aria-pressed', office ? 'false' : 'true');
+    if (classicBtn) classicBtn.setAttribute('aria-pressed', classicOn ? 'true' : 'false');
+    if (brainBtn) brainBtn.setAttribute('aria-pressed', brainOn ? 'true' : 'false');
     if (window.BotOffice) window.BotOffice.setActive(office);
   }
 
   function setView(view) {
-    state.view = view === 'classic' ? 'classic' : 'office';
+    state.view = view === 'classic' || view === 'brain' ? view : 'office';
     try {
       localStorage.setItem(VIEW_KEY, state.view);
     } catch (error) {
@@ -1189,6 +1266,320 @@
   bindCopy('bot-secret-copy', 'bot-secret-value');
   bindCopy('bot-preset-copy', 'bot-preset-text');
 
+  function brainAdminToken() {
+    var brain = document.getElementById('brain-admin-token');
+    var token = brain ? brain.value.trim() : '';
+    if (!token) token = readAdmin();
+    return token;
+  }
+
+  function setBrainResult(id, text) {
+    var node = document.getElementById(id);
+    if (node) node.textContent = text || '';
+  }
+
+  function currentBrainDoc() {
+    return state.brainDocs[state.brainSlug] || null;
+  }
+
+  function fillBrainEditor(force) {
+    var doc = currentBrainDoc();
+    var title = document.getElementById('brain-title');
+    var content = document.getElementById('brain-content');
+    var locked = document.getElementById('brain-locked');
+    var meta = document.getElementById('brain-doc-meta');
+    var soulTab = document.getElementById('brain-tab-soul');
+    var agentsTab = document.getElementById('brain-tab-agents');
+    if (soulTab) soulTab.setAttribute('aria-selected', state.brainSlug === 'SOUL.md' ? 'true' : 'false');
+    if (agentsTab) agentsTab.setAttribute('aria-selected', state.brainSlug === 'AGENTS.md' ? 'true' : 'false');
+    if (!doc) {
+      if (meta) meta.textContent = t('loading');
+      return;
+    }
+    if (meta) {
+      meta.replaceChildren();
+      meta.appendChild(el('span', 'pill', t('versionLabel', { n: doc.version })));
+      meta.appendChild(el('span', 'pill' + (doc.locked ? ' pinned' : ''), doc.locked ? t('locked') : t('unlocked')));
+      meta.appendChild(el('span', '', t('updatedBy', { who: doc.updatedBy })));
+      meta.appendChild(el('span', '', clock(doc.updatedAt)));
+    }
+    if (!force && state.brainDirty) return;
+    if (title) title.value = doc.title || '';
+    if (content) content.value = doc.content || '';
+    if (locked) locked.checked = doc.locked === true;
+    state.brainDirty = false;
+  }
+
+  function renderBrainMemory() {
+    var root = document.getElementById('brain-memory-list');
+    if (!root) return;
+    var query = state.brainQuery.trim().toLowerCase();
+    var entries = (state.brainMemory || []).filter(function (entry) {
+      if (!query) return true;
+      var blob = (entry.namespace + ' ' + entry.key + ' ' + memoryText(entry.value) + ' ' + entry.authorId).toLowerCase();
+      return blob.indexOf(query) !== -1;
+    });
+    if (entries.length === 0) return empty(root, 'emptyMemory');
+    root.replaceChildren();
+    for (var i = 0; i < entries.length; i += 1) {
+      var entry = entries[i];
+      var card = el('article', 'card brain-memory-card');
+      var head = el('div', 'card-head');
+      head.appendChild(el('div', 'memory-key', entry.namespace + ' / ' + entry.key));
+      if (entry.pinned) head.appendChild(el('span', 'pill pinned', t('pinned')));
+      card.appendChild(head);
+      var shown = memoryText(entry.value);
+      if (shown.length > 480) shown = shown.slice(0, 480) + '…';
+      card.appendChild(el('pre', 'memory-value', shown));
+      card.appendChild(el('div', 'meta', entry.authorId + ' · ' + clock(entry.updatedAt)));
+      var actions = el('div', 'card-actions');
+      var pinBtn = el('button', '', entry.pinned ? t('unpin') : t('pin'));
+      pinBtn.type = 'button';
+      pinBtn.addEventListener('click', pinMemory(entry, !entry.pinned));
+      var editBtn = el('button', '', t('edit'));
+      editBtn.type = 'button';
+      editBtn.addEventListener('click', editMemory(entry));
+      var deleteBtn = el('button', '', t('delete'));
+      deleteBtn.type = 'button';
+      deleteBtn.addEventListener('click', deleteMemory(entry));
+      actions.appendChild(pinBtn);
+      actions.appendChild(editBtn);
+      actions.appendChild(deleteBtn);
+      card.appendChild(actions);
+      root.appendChild(card);
+    }
+  }
+
+  function renderBrainAuthors() {
+    var select = document.getElementById('brain-memory-author');
+    if (!select || !state.data) return;
+    var current = select.value;
+    var ids = state.data.bots.map(function (bot) { return bot.id; });
+    fillSelect(select, ids, current || ids[0], function (id) {
+      var bot = state.data.bots.filter(function (item) { return item.id === id; })[0];
+      return bot ? bot.name : id;
+    });
+  }
+
+  function renderBrain() {
+    fillBrainEditor(false);
+    renderBrainAuthors();
+    renderBrainMemory();
+    var brainAdmin = document.getElementById('brain-admin-token');
+    var footer = document.getElementById('admin-token');
+    if (brainAdmin && footer && footer.value && !brainAdmin.value) brainAdmin.value = footer.value;
+  }
+
+  function markBrainDirty() {
+    state.brainDirty = true;
+  }
+
+  function saveBrainDoc() {
+    var token = brainAdminToken();
+    if (!token) {
+      setBrainResult('brain-rule-result', t('adminRequired'));
+      return;
+    }
+    rememberAdmin(token);
+    var title = document.getElementById('brain-title');
+    var content = document.getElementById('brain-content');
+    var locked = document.getElementById('brain-locked');
+    fetch('/api/admin/context/' + encodeURIComponent(state.brainSlug), {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', accept: 'application/json', 'x-admin-token': token },
+      body: JSON.stringify({
+        title: title ? title.value : '',
+        content: content ? content.value : '',
+        locked: locked ? locked.checked : false,
+      }),
+    }).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (body) {
+        if (!response.ok) throw body;
+        return body;
+      });
+    }).then(function (body) {
+      if (body.doc) state.brainDocs[state.brainSlug] = body.doc;
+      state.brainDirty = false;
+      setBrainResult('brain-rule-result', t('savedDoc'));
+      fillBrainEditor(true);
+    }).catch(function (body) {
+      setBrainResult('brain-rule-result', errorText(body && body.error));
+    });
+  }
+
+  function downloadExport(name) {
+    fetch('/api/export/' + encodeURIComponent(name), { headers: { accept: 'text/markdown' } }).then(function (response) {
+      if (!response.ok) throw new Error('status');
+      return response.text();
+    }).then(function (text) {
+      var blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setBrainResult(name === 'MEMORY.md' ? 'brain-memory-result' : 'brain-rule-result', t('exported'));
+    }).catch(function () {
+      setBrainResult(name === 'MEMORY.md' ? 'brain-memory-result' : 'brain-rule-result', t('writeFailed'));
+    });
+  }
+
+  function copyCurrentDoc(button) {
+    var content = document.getElementById('brain-content');
+    copyText(content ? content.value : '', button);
+  }
+
+  function memoryPayload(entry, pinned) {
+    var value = typeof entry.value === 'string' ? entry.value : JSON.stringify(entry.value);
+    return {
+      actorId: entry.authorId,
+      namespace: entry.namespace,
+      key: entry.key,
+      value: value,
+      format: entry.valueType === 'json' ? 'json' : 'text',
+      pinned: pinned,
+    };
+  }
+
+  function pinMemory(entry, pinned) {
+    return function () {
+      var token = brainAdminToken();
+      if (!token) {
+        setBrainResult('brain-memory-result', t('adminRequired'));
+        return;
+      }
+      rememberAdmin(token);
+      var author = document.getElementById('brain-memory-author');
+      var payload = memoryPayload(entry, pinned);
+      if (author && author.value) payload.actorId = author.value;
+      fetch('/api/admin/memory', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', accept: 'application/json', 'x-admin-token': token },
+        body: JSON.stringify(payload),
+      }).then(function (response) {
+        if (!response.ok) throw new Error('status');
+        setBrainResult('brain-memory-result', t('savedMemory'));
+        return refresh();
+      }).catch(function () {
+        setBrainResult('brain-memory-result', t('writeFailed'));
+      });
+    };
+  }
+
+  function editMemory(entry) {
+    return function () {
+      var ns = document.getElementById('brain-memory-ns');
+      var key = document.getElementById('brain-memory-key');
+      var value = document.getElementById('brain-memory-value');
+      var pinned = document.getElementById('brain-memory-pinned');
+      var author = document.getElementById('brain-memory-author');
+      if (ns) ns.value = entry.namespace;
+      if (key) key.value = entry.key;
+      if (value) value.value = memoryText(entry.value);
+      if (pinned) pinned.checked = entry.pinned === true;
+      if (author) author.value = entry.authorId;
+    };
+  }
+
+  function deleteMemory(entry) {
+    return function () {
+      var token = brainAdminToken();
+      if (!token) {
+        setBrainResult('brain-memory-result', t('adminRequired'));
+        return;
+      }
+      if (!window.confirm(t('confirmDelete'))) return;
+      rememberAdmin(token);
+      fetch('/api/admin/memory?namespace=' + encodeURIComponent(entry.namespace) + '&key=' + encodeURIComponent(entry.key), {
+        method: 'DELETE',
+        headers: { accept: 'application/json', 'x-admin-token': token },
+      }).then(function (response) {
+        if (!response.ok) throw new Error('status');
+        setBrainResult('brain-memory-result', t('deletedMemory'));
+        return refresh();
+      }).catch(function () {
+        setBrainResult('brain-memory-result', t('writeFailed'));
+      });
+    };
+  }
+
+  var soulTab = document.getElementById('brain-tab-soul');
+  var agentsTab = document.getElementById('brain-tab-agents');
+  if (soulTab) soulTab.addEventListener('click', function () {
+    state.brainSlug = 'SOUL.md';
+    state.brainDirty = false;
+    fillBrainEditor(true);
+  });
+  if (agentsTab) agentsTab.addEventListener('click', function () {
+    state.brainSlug = 'AGENTS.md';
+    state.brainDirty = false;
+    fillBrainEditor(true);
+  });
+  var brainTitle = document.getElementById('brain-title');
+  var brainContent = document.getElementById('brain-content');
+  var brainLocked = document.getElementById('brain-locked');
+  if (brainTitle) brainTitle.addEventListener('input', markBrainDirty);
+  if (brainContent) brainContent.addEventListener('input', markBrainDirty);
+  if (brainLocked) brainLocked.addEventListener('change', markBrainDirty);
+  var brainSave = document.getElementById('brain-save');
+  if (brainSave) brainSave.addEventListener('click', saveBrainDoc);
+  var brainCopy = document.getElementById('brain-copy');
+  if (brainCopy) brainCopy.addEventListener('click', function () { copyCurrentDoc(brainCopy); });
+  var exportButtons = document.querySelectorAll('[data-export]');
+  for (var e = 0; e < exportButtons.length; e += 1) {
+    exportButtons[e].addEventListener('click', function (event) {
+      var name = event.currentTarget.getAttribute('data-export');
+      if (name) downloadExport(name);
+    });
+  }
+  var brainSearch = document.getElementById('brain-memory-q');
+  if (brainSearch) {
+    brainSearch.addEventListener('input', function () {
+      state.brainQuery = brainSearch.value;
+      renderBrainMemory();
+    });
+  }
+  var brainMemoryForm = document.getElementById('brain-memory-form');
+  if (brainMemoryForm) {
+    brainMemoryForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var token = brainAdminToken();
+      if (!token) {
+        setBrainResult('brain-memory-result', t('adminRequired'));
+        return;
+      }
+      rememberAdmin(token);
+      var author = document.getElementById('brain-memory-author');
+      var ns = document.getElementById('brain-memory-ns');
+      var key = document.getElementById('brain-memory-key');
+      var value = document.getElementById('brain-memory-value');
+      var pinned = document.getElementById('brain-memory-pinned');
+      fetch('/api/admin/memory', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', accept: 'application/json', 'x-admin-token': token },
+        body: JSON.stringify({
+          actorId: author ? author.value : '',
+          namespace: ns ? ns.value : 'shared',
+          key: key ? key.value : '',
+          value: value ? value.value : '',
+          format: 'text',
+          pinned: pinned ? pinned.checked : false,
+        }),
+      }).then(function (response) {
+        if (!response.ok) throw new Error('status');
+        setBrainResult('brain-memory-result', t('savedMemory'));
+        if (key) key.value = '';
+        if (value) value.value = '';
+        return refresh();
+      }).catch(function () {
+        setBrainResult('brain-memory-result', t('writeFailed'));
+      });
+    });
+  }
+
   state.lang = readLang();
   try {
     localStorage.setItem(LANG_KEY, state.lang);
@@ -1223,11 +1614,14 @@
   document.getElementById('lang-zh').addEventListener('click', function () { setLang('zh-TW'); });
   document.getElementById('view-office').addEventListener('click', function () { setView('office'); });
   document.getElementById('view-classic').addEventListener('click', function () { setView('classic'); });
+  document.getElementById('view-brain').addEventListener('click', function () { setView('brain'); });
 
   var admin = document.getElementById('admin-token');
   try {
     var saved = sessionStorage.getItem(ADMIN_KEY);
     if (saved && admin) admin.value = saved;
+    var brainAdmin = document.getElementById('brain-admin-token');
+    if (saved && brainAdmin) brainAdmin.value = saved;
   } catch (error) {
     /* ignore */
   }

@@ -202,6 +202,8 @@ describe('http and mcp', () => {
     expect(script).toContain('尚未設定喚醒網址');
     expect(script).toContain('虛擬辦公室');
     expect(script).toContain('茶水間');
+    expect(script).toContain('共用大腦');
+    expect(html).toContain('Shared Brain');
     expect(officeScript).toContain('fillText');
     expect(officeScript).toContain('textContent');
 

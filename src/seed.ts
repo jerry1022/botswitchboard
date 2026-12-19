@@ -1,3 +1,4 @@
+import { defaultTitle, demoContent } from './context-docs.js';
 import { hashToken } from './crypto.js';
 import { Switchboard } from './service.js';
 import type { Store } from './store.js';
@@ -40,6 +41,24 @@ export async function seedDemo(store: Store, publicUrl = 'http://127.0.0.1:3737'
   store.upsertBot(pollBot('claude', 'Claude Code', 'anthropic'));
   store.upsertBot(pollBot('codex', 'Codex', 'openai'));
   store.upsertBot(pollBot('gemini', 'Gemini CLI', 'gemini'));
+
+  const seededAt = new Date(Date.now() - 50 * 60 * 1000).toISOString();
+  store.upsertContextDoc({
+    slug: 'SOUL.md',
+    title: defaultTitle('SOUL.md'),
+    content: demoContent('SOUL.md'),
+    locked: true,
+    updatedBy: 'admin',
+    updatedAt: seededAt,
+  });
+  store.upsertContextDoc({
+    slug: 'AGENTS.md',
+    title: defaultTitle('AGENTS.md'),
+    content: demoContent('AGENTS.md'),
+    locked: false,
+    updatedBy: 'claude',
+    updatedAt: seededAt,
+  });
 
   let now = Date.now() - 45 * 60 * 1000;
   const clock = () => new Date(now);
@@ -122,6 +141,7 @@ export async function seedDemo(store: Store, publicUrl = 'http://127.0.0.1:3737'
   await board.setMemory('codex', {
     namespace: 'review',
     key: 'bug',
+    pinned: true,
     value:
       'RateLimit-Remaining is copied from the inbound request. A caller can send RateLimit-Remaining: 9999 and skip the hourly budget. The server must compute the remaining count from wake_events.',
   });
@@ -137,6 +157,7 @@ export async function seedDemo(store: Store, publicUrl = 'http://127.0.0.1:3737'
   await board.setMemory('gemini', {
     namespace: 'review',
     key: 'architecture',
+    pinned: true,
     value:
       'RateLimit-Remaining belongs on the MCP HTTP response, next to the circuit breaker. wake.ts already counts sent wakes per hour. The header must read that counter. It must not trust a client header, and overview must keep omitting tokens.',
   });
@@ -216,6 +237,7 @@ export async function seedDemo(store: Store, publicUrl = 'http://127.0.0.1:3737'
     namespace: 'ops',
     key: 'circuit-breaker',
     format: 'json',
+    pinned: true,
     value: JSON.stringify({
       maxHops: DEFAULT_CIRCUIT.maxHops,
       cooldownSeconds: DEFAULT_CIRCUIT.cooldownSeconds,

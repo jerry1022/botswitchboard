@@ -38,6 +38,8 @@ export const LIMITS = {
   mentions: 20,
   memoryValue: 16000,
   memoryQuery: 200,
+  contextContent: 32000,
+  contextTitle: 80,
   name: 80,
   jsonBody: '256kb',
   webhookTimeoutMs: 5000,
@@ -124,6 +126,7 @@ export interface MemoryEntry {
   valueType: 'json' | 'text';
   authorId: string;
   updatedAt: string;
+  pinned: boolean;
 }
 
 export interface WakeEvent {

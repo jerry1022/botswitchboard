@@ -1,3 +1,4 @@
+import { CONTEXT_SLUG_PATTERN, isContextSlug, type ContextSlug } from './context-docs.js';
 import { LIMITS } from './types.js';
 import { ServiceError } from './errors.js';
 
@@ -72,6 +73,33 @@ export function normalizeMemoryKey(value: string): string {
     throw new ServiceError('invalid_key', 'Key must match ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$');
   }
   return key;
+}
+
+export function normalizeContextSlug(value: string): ContextSlug {
+  const slug = value.trim();
+  if (
+    !CONTEXT_SLUG_PATTERN.test(slug) ||
+    slug.includes('..') ||
+    slug.includes('/') ||
+    slug.includes('\\') ||
+    slug.includes('\0')
+  ) {
+    throw new ServiceError('invalid_slug', 'Slug must match ^[A-Za-z0-9._-]{1,64}$ and must not contain path segments');
+  }
+  if (!isContextSlug(slug)) {
+    throw new ServiceError('invalid_slug', 'Slug must be SOUL.md or AGENTS.md');
+  }
+  return slug;
+}
+
+export function assertContextContent(value: string): string {
+  if (typeof value !== 'string') throw new ServiceError('invalid_input', 'content is required');
+  if (value.length > LIMITS.contextContent) {
+    throw new ServiceError('invalid_input', `content exceeds ${LIMITS.contextContent} characters`);
+  }
+  const text = value.replace(/\u0000/g, '');
+  if (!text.trim()) throw new ServiceError('invalid_input', 'content is required');
+  return text;
 }
 
 export function parseSince(value: string | undefined): string | null {

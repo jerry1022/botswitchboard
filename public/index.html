@@ -27,6 +27,7 @@
       <div class="view-switch" role="group" id="view-switch" data-i18n-aria="view">
         <button type="button" id="view-office" data-view="office" aria-pressed="true" data-i18n="viewOffice">Office</button>
         <button type="button" id="view-classic" data-view="classic" aria-pressed="false" data-i18n="viewClassic">Board</button>
+        <button type="button" id="view-brain" data-view="brain" aria-pressed="false" data-i18n="viewBrain">Shared Brain</button>
       </div>
       <button type="button" id="add-bot" class="add-bot" data-i18n="addBot">Add Bot</button>
       <div class="lang" role="group" id="lang-switch" data-i18n-aria="language">
@@ -73,6 +74,89 @@
         </section>
       </section>
       </div>
+      <section id="brain-view" class="brain-view" hidden>
+        <div class="brain-toolbar">
+          <h2 data-i18n="brainTitle">Shared Brain</h2>
+          <p class="office-hint" data-i18n="brainHint">One source of truth for SOUL.md, AGENTS.md, and pinned shared memory. Writes need the admin token.</p>
+        </div>
+        <div class="brain-grid">
+          <section class="panel brain-rules">
+            <header>
+              <h2 data-i18n="sharedRules">Shared rules</h2>
+              <div class="brain-doc-tabs" role="tablist" id="brain-doc-tabs">
+                <button type="button" id="brain-tab-soul" data-slug="SOUL.md" role="tab" aria-selected="true">SOUL.md</button>
+                <button type="button" id="brain-tab-agents" data-slug="AGENTS.md" role="tab" aria-selected="false">AGENTS.md</button>
+              </div>
+            </header>
+            <div class="panel-body">
+              <div class="brain-meta" id="brain-doc-meta"></div>
+              <label class="brain-lock">
+                <input id="brain-locked" type="checkbox" />
+                <span data-i18n="readOnlyLock">Read-Only Lock</span>
+              </label>
+              <label class="brain-field">
+                <span data-i18n="adminToken">Admin token</span>
+                <input id="brain-admin-token" type="password" autocomplete="off" data-i18n-placeholder="adminPlaceholder" placeholder="This tab only" />
+              </label>
+              <label class="brain-field">
+                <span data-i18n="docTitle">Title</span>
+                <input id="brain-title" type="text" maxlength="80" autocomplete="off" />
+              </label>
+              <label class="brain-field grow">
+                <span data-i18n="docContent">Markdown</span>
+                <textarea id="brain-content" rows="16" spellcheck="false"></textarea>
+              </label>
+              <div class="brain-actions">
+                <button type="button" id="brain-save" data-i18n="saveDoc">Save document</button>
+                <button type="button" id="brain-copy" data-i18n="copy">Copy</button>
+              </div>
+              <div class="brain-exports" id="brain-rule-exports">
+                <button type="button" data-export="SOUL.md">SOUL.md</button>
+                <button type="button" data-export="AGENTS.md">AGENTS.md</button>
+                <button type="button" data-export="CLAUDE.md">CLAUDE.md</button>
+                <button type="button" data-export="GEMINI.md">GEMINI.md</button>
+              </div>
+              <p id="brain-rule-result" class="compose-result" role="status"></p>
+            </div>
+          </section>
+          <section class="panel brain-memory">
+            <header>
+              <h2 data-i18n="sharedMemoryHub">Shared Memory</h2>
+              <input id="brain-memory-q" type="search" data-i18n-placeholder="searchMemory" placeholder="Search keys or values" autocomplete="off" />
+            </header>
+            <div class="panel-body">
+              <form id="brain-memory-form" class="brain-memory-form">
+                <label>
+                  <span data-i18n="author">Author</span>
+                  <select id="brain-memory-author"></select>
+                </label>
+                <label>
+                  <span data-i18n="memoryNamespace">Namespace</span>
+                  <input id="brain-memory-ns" type="text" value="shared" autocomplete="off" />
+                </label>
+                <label>
+                  <span data-i18n="memoryKey">Key</span>
+                  <input id="brain-memory-key" type="text" autocomplete="off" />
+                </label>
+                <label class="grow">
+                  <span data-i18n="memoryValue">Value</span>
+                  <textarea id="brain-memory-value" rows="3"></textarea>
+                </label>
+                <label class="brain-lock">
+                  <input id="brain-memory-pinned" type="checkbox" />
+                  <span data-i18n="pinned">Pinned</span>
+                </label>
+                <button type="submit" data-i18n="saveMemory">Save memory</button>
+              </form>
+              <div class="brain-exports">
+                <button type="button" id="brain-export-memory" data-export="MEMORY.md">MEMORY.md</button>
+              </div>
+              <p id="brain-memory-result" class="compose-result" role="status"></p>
+              <div id="brain-memory-list"></div>
+            </div>
+          </section>
+        </div>
+      </section>
       <section id="office-view" class="office-view">
         <div class="office-toolbar">
           <h2 data-i18n="officeTitle">Virtual office</h2>
