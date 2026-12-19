@@ -1,4 +1,4 @@
-export const VENDORS = ['grok', 'anthropic', 'openai', 'meta', 'custom', 'orca', 'openclaw', 'hermes'] as const;
+export const VENDORS = ['grok', 'anthropic', 'openai', 'meta', 'custom', 'orca', 'openclaw', 'hermes', 'gemini'] as const;
 export type Vendor = (typeof VENDORS)[number];
 export type WakeMode = 'webhook' | 'poll' | 'email_webhook';
 export type TaskStatus = 'open' | 'in_progress' | 'review' | 'done' | 'blocked';

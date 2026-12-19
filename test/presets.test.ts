@@ -37,6 +37,16 @@ describe('connect presets', () => {
     expect(byId.hermes).toContain('X-Switchboard-Signature');
     expect(byId.hermes).toContain('YOUR_WAKE_SECRET');
     expect(byId.hermes).toContain('localWebhookAllowlist');
+    expect(byId.gemini).toContain('# ~/.gemini/settings.json');
+    expect(byId.gemini).toContain('"httpUrl"');
+    expect(byId.gemini).toContain('http://127.0.0.1:3737/mcp');
+    expect(byId.gemini).toContain('Authorization: Bearer YOUR_BOT_TOKEN');
+    expect(byId.gemini).toContain('gemini mcp add --transport http --scope user botswitchboard');
+    expect(byId.gemini).toContain('--header');
+    expect(byId.gemini).toContain('poll');
+    expect(byId.gemini).toContain('gemini.google.com');
+    expect(byId.gemini).not.toMatch(/"url"\s*:/);
+    expect(presets.find((preset) => preset.id === 'gemini')?.label).toBe('Gemini CLI (Gemini Agent)');
     for (const preset of presets) {
       expect(preset.copyText).toContain('YOUR_BOT_TOKEN');
       expect(preset.copyText).not.toContain('bsb_real');
@@ -51,6 +61,10 @@ describe('connect presets', () => {
     expect(byId.cursor).not.toContain('YOUR_BOT_TOKEN');
     expect(byId.cursor).not.toContain('super-secret');
     expect(byId.openclaw).toContain('Bearer bsb_real');
+    expect(byId.gemini).toContain('Bearer bsb_real');
+    expect(byId.gemini).toContain('"httpUrl"');
+    expect(byId.gemini).not.toContain('YOUR_BOT_TOKEN');
+    expect(byId.gemini).not.toContain('super-secret');
     expect(byId.hermes).toContain('super-secret');
     expect(byId.hermes).not.toContain('YOUR_WAKE_SECRET');
     expect(byId['claude-code']).not.toContain('super-secret');

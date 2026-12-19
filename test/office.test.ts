@@ -328,31 +328,37 @@ describe('office state', () => {
     expect(dashboard).toContain('新增 Bot');
     expect(dashboard).toContain('已複製');
     expect(dashboard).toContain('Orca Bots');
+    expect(dashboard).toContain('Gemini CLI (Gemini Agent)');
+    expect(dashboard).toContain('Gemini CLI（Gemini 代理）');
     expect(dashboard).toContain('openConnect');
     expect(html).toContain('id="add-bot"');
     expect(html).toContain('role="dialog"');
     const office = readFileSync(new URL('../public/office.js', import.meta.url), 'utf8');
     expect(office).toContain("orca: 'v-orca'");
+    expect(office).toContain("gemini: 'v-gemini'");
     expect(office).toContain('#2ee6f0');
     expect(office).toContain('#ff7a45');
     expect(office).toContain('#c9a4ff');
+    expect(office).toContain('#4285F4');
     expect(office).toContain('openConnect');
     const css = readFileSync(new URL('../public/dashboard.css', import.meta.url), 'utf8');
     expect(css).toContain('.v-orca');
     expect(css).toContain('.v-openclaw');
     expect(css).toContain('.v-hermes');
+    expect(css).toContain('.v-gemini');
   });
 
-  it('keeps orca, openclaw, and hermes as their own office vendors', () => {
+  it('keeps orca, openclaw, hermes, and gemini as their own office vendors', () => {
     const office = deriveOffice(source({
       bots: [
         bot('orca-1', { name: 'Orca', vendor: 'orca' }),
         bot('claw-1', { name: 'Claw', vendor: 'openclaw' }),
         bot('hermes-1', { name: 'Hermes', vendor: 'hermes' }),
+        bot('gemini-1', { name: 'Gemini', vendor: 'gemini' }),
         bot('legacy', { vendor: 'custom' }),
       ],
     }));
-    expect(office.bots.map((item) => item.vendor)).toEqual(['orca', 'openclaw', 'hermes', 'custom']);
+    expect(office.bots.map((item) => item.vendor)).toEqual(['orca', 'openclaw', 'hermes', 'gemini', 'custom']);
     const unknown = deriveOffice(source({
       bots: [bot('mystery', { vendor: 'not-a-vendor' as 'custom' })],
     }));

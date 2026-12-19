@@ -1,4 +1,4 @@
-export const PRESET_IDS = ['claude-code', 'codex', 'cursor', 'grok', 'orca', 'openclaw', 'hermes'] as const;
+export const PRESET_IDS = ['claude-code', 'codex', 'cursor', 'grok', 'orca', 'openclaw', 'hermes', 'gemini'] as const;
 export type PresetId = (typeof PRESET_IDS)[number];
 
 export interface ConnectPreset {
@@ -91,6 +91,14 @@ export function connectPresets(input: {
     transport: streamable_http
     headers:
       Authorization: ${JSON.stringify(header)}`;
+  const geminiJson = json({
+    mcpServers: {
+      botswitchboard: {
+        httpUrl: url,
+        headers: { Authorization: header },
+      },
+    },
+  });
 
   return [
     {
@@ -169,6 +177,20 @@ export function connectPresets(input: {
         `Shared wake secret: ${secret}`,
         'Set wakeUrl to http://127.0.0.1:8644/webhooks/<route> and wakeSecret to that shared secret.',
         'Add that exact URL to localWebhookAllowlist. Leave allowPrivateWebhooks false so private, link-local, and metadata IPs stay blocked.',
+      ].join('\n'),
+    },
+    {
+      id: 'gemini',
+      label: 'Gemini CLI (Gemini Agent)',
+      copyText: [
+        '# ~/.gemini/settings.json',
+        geminiJson,
+        '',
+        `gemini mcp add --transport http --scope user botswitchboard ${shellQuote(url)} --header ${shellQuote(`Authorization: ${header}`)}`,
+        '',
+        'Wake: Gemini CLI has no built-in inbound webhook receiver. Leave wakeMode as poll, or prompt Gemini CLI yourself on the next turn.',
+        'Streamable HTTP uses the httpUrl field from the official Gemini CLI MCP docs. A url field selects SSE.',
+        'gemini.google.com Custom MCP Apps (Gemini Agent tab, Customize, Connected Apps, + Custom) need a public HTTPS URL and currently have regional and account limits from Google. Gemini CLI works locally with httpUrl and an Authorization: Bearer header.',
       ].join('\n'),
     },
   ];

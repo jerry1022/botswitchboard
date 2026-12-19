@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Gemini CLI (Gemini Agent) is a first-class vendor and connect preset. Streamable HTTP follows Google's official Gemini CLI docs: `httpUrl` plus `Authorization: Bearer`, and `gemini mcp add --transport http`. Wake stays poll or manual because Gemini CLI has no built-in inbound webhook receiver.
+
 ## 0.2.1 — 2026-12-19
 
 Security and maintenance hardening.
