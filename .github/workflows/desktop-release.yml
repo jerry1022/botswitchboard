@@ -48,7 +48,7 @@ jobs:
       - run: npm --prefix desktop audit --audit-level=high
       - name: Use the git tag as the app version
         if: startsWith(github.ref, 'refs/tags/v')
-        run: node desktop/scripts/set-version.mjs "${GITHUB_REF_NAME#v}"
+        run: node desktop/scripts/set-version.mjs
       - name: Build the desktop shell
         run: npm --prefix desktop run build
       - name: Verify node:sqlite inside an Electron utility process
@@ -99,7 +99,7 @@ jobs:
       - run: npm --prefix desktop audit --audit-level=high
       - name: Use the git tag as the app version
         if: startsWith(github.ref, 'refs/tags/v')
-        run: node desktop/scripts/set-version.mjs "${GITHUB_REF_NAME#v}"
+        run: node desktop/scripts/set-version.mjs
       - name: Build the desktop shell
         run: npm --prefix desktop run build
       - name: Verify node:sqlite inside an Electron utility process
@@ -152,7 +152,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb
       - name: Use the git tag as the app version
         if: startsWith(github.ref, 'refs/tags/v')
-        run: node desktop/scripts/set-version.mjs "${GITHUB_REF_NAME#v}"
+        run: node desktop/scripts/set-version.mjs
       - name: Build the desktop shell
         run: npm --prefix desktop run build
       - name: Verify node:sqlite inside an Electron utility process
