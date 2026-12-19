@@ -1,5 +1,7 @@
 FROM node:22-bookworm-slim
 
+LABEL io.modelcontextprotocol.server.name="io.github.jerry1022/botswitchboard"
+
 WORKDIR /app
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0

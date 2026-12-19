@@ -4,6 +4,7 @@
   "description": "Self-hosted Remote MCP switchboard for multi-vendor AI agents.",
   "license": "MIT",
   "type": "module",
+  "mcpName": "io.github.jerry1022/botswitchboard",
   "engines": {
     "node": ">=22"
   },
@@ -11,6 +12,16 @@
     "botswitchboard": "./bin/botswitchboard.js"
   },
   "main": "./dist/cli.js",
+  "files": [
+    "bin/",
+    "dist/",
+    "public/",
+    "README.md",
+    "README.zh-TW.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "glama.json"
+  ],
   "scripts": {
     "dev": "tsx src/cli.ts start",
     "demo": "tsx src/cli.ts demo",
@@ -24,8 +35,19 @@
     "type": "git",
     "url": "git+https://github.com/jerry1022/botswitchboard.git"
   },
+  "homepage": "https://github.com/jerry1022/botswitchboard",
+  "bugs": {
+    "url": "https://github.com/jerry1022/botswitchboard/issues"
+  },
   "keywords": [
     "mcp",
+    "model-context-protocol",
+    "multi-agent",
+    "claude-code",
+    "codex",
+    "gemini-cli",
+    "shared-memory",
+    "agents",
     "ai-agents",
     "sqlite",
     "switchboard"
