@@ -1956,15 +1956,28 @@ export class Store {
     return matched;
   }
 
-  /** Replace a caller-supplied id with the matching `bots.id` when one exists. */
+  /**
+   * Store only a public id copied from `bots`, `oauth_clients`, or a fixed actor label.
+   * Never return the caller-supplied string: that value can be classified as a credential.
+   */
   private publicAuditId(value: string | null): string | null {
     const cleaned = sanitizeAuditId(value);
     if (!cleaned) return null;
-    const rows = this.db.prepare(`SELECT id FROM bots`).all() as unknown as Array<{ id: string }>;
-    for (const row of rows) {
+    if (cleaned === 'admin') return 'admin';
+    if (cleaned === 'system') return 'system';
+    if (cleaned === 'demo') return 'demo';
+    if (cleaned === 'register') return 'register';
+    if (cleaned === 'circuit') return 'circuit';
+    if (cleaned === 'wake') return 'wake';
+    const bots = this.db.prepare(`SELECT id FROM bots`).all() as unknown as Array<{ id: string }>;
+    for (const row of bots) {
       if (row.id === cleaned) return row.id;
     }
-    return cleaned;
+    const clients = this.db.prepare(`SELECT client_id AS id FROM oauth_clients`).all() as unknown as Array<{ id: string }>;
+    for (const row of clients) {
+      if (row.id === cleaned) return row.id;
+    }
+    return null;
   }
 
   findOauthGrantByRefreshHash(refreshHash: string): OauthGrant | null {

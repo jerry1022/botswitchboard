@@ -359,6 +359,7 @@ describe('audit hash inputs stay clear of oauth token hashes', () => {
     });
     const blob = JSON.stringify(store.listAllAuditEvents());
     expect(blob).toContain('oauth-bot');
+    expect(store.listAllAuditEvents()[0]?.botId).toBe('oauth-bot');
     expect(blob).not.toContain(access);
     expect(blob).not.toContain(refresh);
     expect(blob).not.toContain(accessHash);
@@ -381,5 +382,24 @@ describe('audit hash inputs stay clear of oauth token hashes', () => {
     expect(event.detail.digest).toBe('[redacted]');
     expect(JSON.stringify(event)).not.toContain(tokenHash);
     expect(store.verifyAudit().ok).toBe(true);
+  });
+
+  it('does not hash a caller-supplied id that is not a stored public id', () => {
+    const store = openStore();
+    const event = store.appendAudit({
+      eventType: 'auth_failure',
+      actorKind: 'bot',
+      actorId: 'not-a-stored-bot',
+      botId: 'not-a-stored-bot',
+      outcome: 'denied',
+      detail: { reason: 'unauthorized' },
+    });
+    expect(event.actorId).toBeNull();
+    expect(event.botId).toBeNull();
+    expect(store.verifyAudit().ok).toBe(true);
+    const source = readFileSync(new URL('../src/store.ts', import.meta.url), 'utf8');
+    const start = source.indexOf('private publicAuditId');
+    const end = source.indexOf('findOauthGrantByRefreshHash');
+    expect(source.slice(start, end)).not.toContain('return cleaned');
   });
 });
