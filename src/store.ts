@@ -11,7 +11,21 @@ import {
   type ContextDocSummary,
   type ContextSlug,
 } from './context-docs.js';
-import { dummyTokenHash, hashOpaqueToken, hashToken, safeEqualHex } from './crypto.js';
+import {
+  AUDIT_GENESIS_HASH,
+  createAuditHmacKey,
+  DEFAULT_AUDIT_RETENTION,
+  hashAuditPayload,
+  sanitizeAuditDetail,
+  signAuditHash,
+  verifyAuditChain,
+  type AuditAppendInput,
+  type AuditCheckpoint,
+  type AuditEvent,
+  type AuditRetention,
+  type AuditVerifyResult,
+} from './audit.js';
+import { createId, dummyTokenHash, hashOpaqueToken, hashToken, safeEqualHex } from './crypto.js';
 import type { OauthAuthCode, OauthClient, OauthGrant, OauthGrantPublic, TokenEndpointAuthMethod } from './oauth.js';
 import { likePattern } from './validate.js';
 import type {
@@ -413,6 +427,33 @@ CREATE TABLE IF NOT EXISTS oauth_csrf (
 CREATE INDEX IF NOT EXISTS idx_oauth_codes_expires ON oauth_codes(expires_at);
 CREATE INDEX IF NOT EXISTS idx_oauth_grants_bot ON oauth_grants(bot_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_oauth_csrf_expires ON oauth_csrf(expires_at);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  seq INTEGER PRIMARY KEY,
+  id TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  actor_kind TEXT NOT NULL CHECK (actor_kind IN ('bot', 'admin', 'system', 'oauth')),
+  actor_id TEXT,
+  bot_id TEXT,
+  outcome TEXT NOT NULL CHECK (outcome IN ('ok', 'denied', 'error')),
+  detail TEXT NOT NULL,
+  prev_hash TEXT NOT NULL,
+  hash TEXT NOT NULL,
+  signature TEXT
+);
+
+CREATE TABLE IF NOT EXISTS audit_checkpoint (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  pruned_through_seq INTEGER NOT NULL,
+  anchor_hash TEXT NOT NULL,
+  pruned_count INTEGER NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_bot_created ON audit_log(bot_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_type_created ON audit_log(event_type, created_at);
 `;
 
 function asObject<T>(value: unknown): T | undefined {
@@ -566,11 +607,33 @@ function mapApproval(row: ApprovalRow): Approval {
   };
 }
 
+export interface StoreOptions {
+  auditHmacKey?: string | null;
+  auditRetention?: Partial<AuditRetention>;
+}
+
+interface AuditRow {
+  seq: number;
+  id: string;
+  created_at: string;
+  event_type: string;
+  actor_kind: string;
+  actor_id: string | null;
+  bot_id: string | null;
+  outcome: string;
+  detail: string;
+  prev_hash: string;
+  hash: string;
+  signature: string | null;
+}
+
 export class Store {
   private readonly db: DatabaseSync;
   private readonly oauthHmacKey: string;
+  private readonly auditHmacKey: string;
+  private auditRetention: AuditRetention;
 
-  constructor(path: string) {
+  constructor(path: string, options: StoreOptions = {}) {
     if (path !== ':memory:') {
       mkdirSync(dirname(path), { recursive: true });
     }
@@ -579,7 +642,23 @@ export class Store {
     this.migrate();
     this.ensureDefaultContextDocs();
     this.oauthHmacKey = this.loadOrCreateOauthHmacKey();
+    this.auditHmacKey = options.auditHmacKey && options.auditHmacKey.length >= 16 ? options.auditHmacKey : createAuditHmacKey();
+    this.auditRetention = {
+      maxRows: options.auditRetention?.maxRows ?? DEFAULT_AUDIT_RETENTION.maxRows,
+      maxDays: options.auditRetention?.maxDays ?? DEFAULT_AUDIT_RETENTION.maxDays,
+    };
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_channel_seq ON messages(channel, seq)`);
+  }
+
+  setAuditRetention(retention: Partial<AuditRetention>): void {
+    this.auditRetention = {
+      maxRows: retention.maxRows ?? this.auditRetention.maxRows,
+      maxDays: retention.maxDays ?? this.auditRetention.maxDays,
+    };
+  }
+
+  getAuditHmacKey(): string {
+    return this.auditHmacKey;
   }
 
   hashOauthOpaque(value: string): string {
@@ -607,7 +686,8 @@ export class Store {
       version.value !== '2' &&
       version.value !== '3' &&
       version.value !== '4' &&
-      version.value !== '5'
+      version.value !== '5' &&
+      version.value !== '6'
     ) {
       throw new Error(`Unsupported database schema version ${version.value}`);
     }
@@ -679,11 +759,43 @@ export class Store {
     }
     this.ensureKillSwitchRow();
     this.ensureOauthTables();
+    this.ensureAuditTables();
     if (!version) {
-      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '5')`).run();
-    } else if (version.value !== '5') {
-      this.db.prepare(`UPDATE schema_meta SET value = '5' WHERE key = 'version'`).run();
+      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '6')`).run();
+    } else if (version.value !== '6') {
+      this.db.prepare(`UPDATE schema_meta SET value = '6' WHERE key = 'version'`).run();
     }
+  }
+
+  private ensureAuditTables(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS audit_log (
+        seq INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        actor_kind TEXT NOT NULL CHECK (actor_kind IN ('bot', 'admin', 'system', 'oauth')),
+        actor_id TEXT,
+        bot_id TEXT,
+        outcome TEXT NOT NULL CHECK (outcome IN ('ok', 'denied', 'error')),
+        detail TEXT NOT NULL,
+        prev_hash TEXT NOT NULL,
+        hash TEXT NOT NULL,
+        signature TEXT
+      )
+    `);
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS audit_checkpoint (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        pruned_through_seq INTEGER NOT NULL,
+        anchor_hash TEXT NOT NULL,
+        pruned_count INTEGER NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    `);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_audit_bot_created ON audit_log(bot_id, created_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_audit_type_created ON audit_log(event_type, created_at)`);
   }
 
   private ensureOauthTables(): void {
@@ -932,6 +1044,196 @@ export class Store {
 
   deleteBot(id: string): void {
     this.db.prepare(`DELETE FROM bots WHERE id = ?`).run(id);
+  }
+
+  appendAudit(input: AuditAppendInput): AuditEvent {
+    return this.transaction(() => this.appendAuditLocked(input, true));
+  }
+
+  listAudit(options: {
+    botId: string | null;
+    eventType: string | null;
+    since: string | null;
+    until: string | null;
+    limit: number;
+    offset: number;
+  }): { events: AuditEvent[]; total: number } {
+    const totalRow = asObject<{ n: number }>(
+      this.db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM audit_log
+           WHERE (? IS NULL OR bot_id = ?)
+             AND (? IS NULL OR event_type = ?)
+             AND (? IS NULL OR created_at >= ?)
+             AND (? IS NULL OR created_at <= ?)`,
+        )
+        .get(
+          options.botId,
+          options.botId,
+          options.eventType,
+          options.eventType,
+          options.since,
+          options.since,
+          options.until,
+          options.until,
+        ),
+    );
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM audit_log
+         WHERE (? IS NULL OR bot_id = ?)
+           AND (? IS NULL OR event_type = ?)
+           AND (? IS NULL OR created_at >= ?)
+           AND (? IS NULL OR created_at <= ?)
+         ORDER BY seq DESC
+         LIMIT ? OFFSET ?`,
+      )
+      .all(
+        options.botId,
+        options.botId,
+        options.eventType,
+        options.eventType,
+        options.since,
+        options.since,
+        options.until,
+        options.until,
+        options.limit,
+        options.offset,
+      ) as unknown as AuditRow[];
+    return { events: rows.map(mapAudit), total: Number(totalRow?.n ?? 0) };
+  }
+
+  listAuditForExport(limit: number): AuditEvent[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM audit_log ORDER BY seq ASC LIMIT ?`)
+      .all(limit) as unknown as AuditRow[];
+    return rows.map(mapAudit);
+  }
+
+  listAllAuditEvents(): AuditEvent[] {
+    const rows = this.db.prepare(`SELECT * FROM audit_log ORDER BY seq ASC`).all() as unknown as AuditRow[];
+    return rows.map(mapAudit);
+  }
+
+  getAuditCheckpoint(): AuditCheckpoint | null {
+    const row = asObject<{
+      pruned_through_seq: number;
+      anchor_hash: string;
+      pruned_count: number;
+      updated_at: string;
+    }>(this.db.prepare(`SELECT pruned_through_seq, anchor_hash, pruned_count, updated_at FROM audit_checkpoint WHERE id = 1`).get());
+    if (!row) return null;
+    return {
+      prunedThroughSeq: Number(row.pruned_through_seq),
+      anchorHash: row.anchor_hash,
+      prunedCount: Number(row.pruned_count),
+      updatedAt: row.updated_at,
+    };
+  }
+
+  verifyAudit(hmacKey: string | null = this.auditHmacKey): AuditVerifyResult {
+    return verifyAuditChain(this.listAllAuditEvents(), this.getAuditCheckpoint(), hmacKey);
+  }
+
+  pruneAudit(now = new Date()): { pruned: number; checkpoint: AuditCheckpoint | null } {
+    return this.transaction(() => this.pruneAuditLocked(now));
+  }
+
+  private appendAuditLocked(input: AuditAppendInput, prune: boolean): AuditEvent {
+    const last = asObject<{ seq: number; hash: string }>(
+      this.db.prepare(`SELECT seq, hash FROM audit_log ORDER BY seq DESC LIMIT 1`).get(),
+    );
+    const checkpoint = this.getAuditCheckpoint();
+    const seq = last ? Number(last.seq) + 1 : (checkpoint?.prunedThroughSeq ?? 0) + 1;
+    const prevHash = last ? last.hash : (checkpoint?.anchorHash ?? AUDIT_GENESIS_HASH);
+    const createdAt = input.createdAt ?? new Date().toISOString();
+    const detail = sanitizeAuditDetail(input.detail);
+    const id = createId('aud');
+    const hash = hashAuditPayload({
+      seq,
+      id,
+      createdAt,
+      eventType: input.eventType,
+      actorKind: input.actorKind,
+      actorId: input.actorId,
+      botId: input.botId,
+      outcome: input.outcome,
+      detail,
+      prevHash,
+    });
+    const signature = signAuditHash(hash, this.auditHmacKey);
+    this.db
+      .prepare(
+        `INSERT INTO audit_log (
+          seq, id, created_at, event_type, actor_kind, actor_id, bot_id, outcome, detail, prev_hash, hash, signature
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        seq,
+        id,
+        createdAt,
+        input.eventType,
+        input.actorKind,
+        input.actorId,
+        input.botId,
+        input.outcome,
+        JSON.stringify(detail),
+        prevHash,
+        hash,
+        signature,
+      );
+    if (prune) this.pruneAuditLocked(new Date(createdAt));
+    const saved = asObject<AuditRow>(this.db.prepare(`SELECT * FROM audit_log WHERE seq = ?`).get(seq));
+    if (!saved) throw new Error('audit insert failed');
+    return mapAudit(saved);
+  }
+
+  private pruneAuditLocked(now: Date): { pruned: number; checkpoint: AuditCheckpoint | null } {
+    const maxRows = this.auditRetention.maxRows;
+    const maxDays = this.auditRetention.maxDays;
+    const countRow = asObject<{ n: number }>(this.db.prepare(`SELECT COUNT(*) AS n FROM audit_log`).get());
+    const count = Number(countRow?.n ?? 0);
+    const cutoff = new Date(now.getTime() - maxDays * 24 * 60 * 60 * 1000).toISOString();
+    const overflow = Math.max(0, count - maxRows);
+    const expired = asObject<{ n: number }>(
+      this.db.prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE created_at < ?`).get(cutoff),
+    );
+    const expiredCount = Number(expired?.n ?? 0);
+    const toPrune = Math.max(overflow, expiredCount);
+    if (toPrune <= 0) return { pruned: 0, checkpoint: this.getAuditCheckpoint() };
+
+    const boundary = asObject<AuditRow>(
+      this.db.prepare(`SELECT * FROM audit_log ORDER BY seq ASC LIMIT 1 OFFSET ?`).get(toPrune - 1),
+    );
+    if (!boundary) return { pruned: 0, checkpoint: this.getAuditCheckpoint() };
+    const previous = this.getAuditCheckpoint();
+    const prunedCount = (previous?.prunedCount ?? 0) + toPrune;
+    const updatedAt = now.toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO audit_checkpoint (id, pruned_through_seq, anchor_hash, pruned_count, updated_at)
+         VALUES (1, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           pruned_through_seq = excluded.pruned_through_seq,
+           anchor_hash = excluded.anchor_hash,
+           pruned_count = excluded.pruned_count,
+           updated_at = excluded.updated_at`,
+      )
+      .run(boundary.seq, boundary.hash, prunedCount, updatedAt);
+    this.db.prepare(`DELETE FROM audit_log WHERE seq <= ?`).run(boundary.seq);
+    this.appendAuditLocked(
+      {
+        eventType: 'audit_prune',
+        actorKind: 'system',
+        actorId: 'system',
+        botId: null,
+        outcome: 'ok',
+        detail: { pruned: toPrune, prunedThroughSeq: boundary.seq },
+        createdAt: updatedAt,
+      },
+      false,
+    );
+    return { pruned: toPrune, checkpoint: this.getAuditCheckpoint() };
   }
 
   getBot(id: string): Bot | null {
@@ -1762,5 +2064,32 @@ function mapOauthGrant(row: OauthGrantRow): OauthGrant {
     revoked: row.revoked === 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+function parseAuditDetail(raw: string): Record<string, unknown> {
+  try {
+    const value = JSON.parse(raw) as unknown;
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    return value as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+function mapAudit(row: AuditRow): AuditEvent {
+  return {
+    seq: Number(row.seq),
+    id: row.id,
+    createdAt: row.created_at,
+    eventType: row.event_type as AuditEvent['eventType'],
+    actorKind: row.actor_kind as AuditEvent['actorKind'],
+    actorId: row.actor_id,
+    botId: row.bot_id,
+    outcome: row.outcome as AuditEvent['outcome'],
+    detail: parseAuditDetail(row.detail),
+    prevHash: row.prev_hash,
+    hash: row.hash,
+    signature: row.signature,
   };
 }

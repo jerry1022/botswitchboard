@@ -268,6 +268,25 @@
       botPauseSaved: 'Bot pause updated.',
       approvalDecided: 'Approval updated.',
       alreadyDecided: 'That approval was already decided.',
+      viewAudit: 'Audit',
+      auditTitle: 'Audit',
+      auditHint: 'Tamper-evident log of tool calls, auth failures, kill-switch changes, approvals, bot admin, OAuth, and webhook deliveries. Message bodies and secrets are not stored.',
+      auditNeedToken: 'Admin token required',
+      auditBot: 'Bot',
+      auditEvent: 'Event',
+      auditSince: 'Since',
+      auditUntil: 'Until',
+      auditRefresh: 'Refresh',
+      auditExportJsonl: 'Export JSONL',
+      auditExportCsv: 'Export CSV',
+      auditVerify: 'Verify chain',
+      auditLog: 'Audit log',
+      auditEmpty: 'No matching audit events.',
+      auditChainOk: 'Chain intact',
+      auditChainBad: 'Chain broken',
+      auditLoaded: '{n} event(s)',
+      auditExported: 'Export started.',
+      auditAllEvents: 'All events',
     },
     'zh-TW': {
       tagline: '遠端 MCP 交換台',
@@ -532,6 +551,25 @@
       botPauseSaved: '機器人暫停狀態已更新。',
       approvalDecided: '審批已更新。',
       alreadyDecided: '這筆審批已經決定過了。',
+      viewAudit: '稽核紀錄',
+      auditTitle: '稽核紀錄',
+      auditHint: '防竄改紀錄，涵蓋工具呼叫、驗證失敗、緊急停止、審批、機器人管理、OAuth 與 webhook 傳送。不保存訊息本文與密鑰。',
+      auditNeedToken: '需要管理員權杖',
+      auditBot: '機器人',
+      auditEvent: '事件',
+      auditSince: '起',
+      auditUntil: '迄',
+      auditRefresh: '重新整理',
+      auditExportJsonl: '匯出 JSONL',
+      auditExportCsv: '匯出 CSV',
+      auditVerify: '驗證鏈結',
+      auditLog: '稽核紀錄',
+      auditEmpty: '沒有符合的稽核事件。',
+      auditChainOk: '鏈結完整',
+      auditChainBad: '鏈結異常',
+      auditLoaded: '{n} 筆事件',
+      auditExported: '已開始匯出。',
+      auditAllEvents: '全部事件',
     },
   };
 
@@ -626,6 +664,9 @@
     brainDirty: false,
     approvals: [],
     pendingApprovals: 0,
+    auditEvents: [],
+    auditTotal: 0,
+    auditIntegrity: null,
   };
 
   function knownLabel(key) {
@@ -1036,6 +1077,195 @@
     renderOffice();
     renderBrain();
     renderApprovals();
+    renderAudit();
+  }
+
+  var AUDIT_EVENTS = [
+    'tool_call',
+    'auth_failure',
+    'kill_switch',
+    'bot_pause',
+    'approval_request',
+    'approval_decision',
+    'bot_add',
+    'bot_remove',
+    'token_rotation',
+    'oauth_client_register',
+    'oauth_token_issue',
+    'oauth_token_revoke',
+    'webhook_delivery',
+    'inbound_webhook',
+    'circuit_breaker',
+    'audit_prune',
+  ];
+
+  function fillAuditEvents() {
+    var select = document.getElementById('audit-event');
+    if (!select) return;
+    var current = select.value;
+    while (select.firstChild) select.removeChild(select.firstChild);
+    var all = document.createElement('option');
+    all.value = '';
+    all.textContent = t('auditAllEvents');
+    select.appendChild(all);
+    for (var i = 0; i < AUDIT_EVENTS.length; i += 1) {
+      var option = document.createElement('option');
+      option.value = AUDIT_EVENTS[i];
+      option.textContent = AUDIT_EVENTS[i];
+      select.appendChild(option);
+    }
+    select.value = current;
+  }
+
+  function auditQuery() {
+    var params = [];
+    var bot = document.getElementById('audit-bot');
+    var event = document.getElementById('audit-event');
+    var since = document.getElementById('audit-since');
+    var until = document.getElementById('audit-until');
+    if (bot && bot.value.trim()) params.push('bot=' + encodeURIComponent(bot.value.trim()));
+    if (event && event.value) params.push('event=' + encodeURIComponent(event.value));
+    if (since && since.value) params.push('since=' + encodeURIComponent(new Date(since.value).toISOString()));
+    if (until && until.value) params.push('until=' + encodeURIComponent(new Date(until.value).toISOString()));
+    params.push('limit=50');
+    return params.join('&');
+  }
+
+  function setAuditResult(text) {
+    var node = document.getElementById('audit-result');
+    if (node) node.textContent = text || '';
+  }
+
+  function renderAudit() {
+    fillAuditEvents();
+    var badge = document.getElementById('audit-integrity');
+    var list = document.getElementById('audit-list');
+    var count = document.getElementById('audit-count');
+    if (!list) return;
+    var token = readAdmin();
+    if (!token) {
+      if (badge) {
+        badge.textContent = t('auditNeedToken');
+        badge.className = 'badge';
+      }
+      empty(list, 'auditNeedToken');
+      if (count) count.textContent = '';
+      return;
+    }
+    if (badge) {
+      if (state.auditIntegrity && state.auditIntegrity.ok) {
+        badge.textContent = t('auditChainOk');
+        badge.className = 'badge integrity-ok';
+      } else if (state.auditIntegrity) {
+        badge.textContent = t('auditChainBad');
+        badge.className = 'badge integrity-bad';
+      } else {
+        badge.textContent = t('auditNeedToken');
+        badge.className = 'badge';
+      }
+    }
+    if (count) count.textContent = t('auditLoaded', { n: state.auditTotal || 0 });
+    while (list.firstChild) list.removeChild(list.firstChild);
+    if (!state.auditEvents.length) {
+      empty(list, 'auditEmpty');
+      return;
+    }
+    for (var i = 0; i < state.auditEvents.length; i += 1) {
+      var event = state.auditEvents[i];
+      var row = document.createElement('div');
+      row.className = 'audit-row';
+      var title = document.createElement('div');
+      title.textContent = (event.eventType || '') + ' · ' + (event.outcome || '');
+      var meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = [event.createdAt || '', event.botId || event.actorId || '', event.actorKind || ''].join(' · ');
+      var detail = document.createElement('div');
+      detail.className = 'mono';
+      try {
+        detail.textContent = JSON.stringify(event.detail || {});
+      } catch (error) {
+        detail.textContent = '';
+      }
+      row.appendChild(title);
+      row.appendChild(meta);
+      row.appendChild(detail);
+      list.appendChild(row);
+    }
+  }
+
+  function loadAudit(silent) {
+    var token = readAdmin();
+    if (!token) {
+      state.auditEvents = [];
+      state.auditTotal = 0;
+      state.auditIntegrity = null;
+      renderAudit();
+      if (!silent) setAuditResult(t('adminRequired'));
+      return Promise.resolve();
+    }
+    rememberAdmin(token);
+    return fetch('/api/admin/audit?' + auditQuery(), {
+      headers: { accept: 'application/json', 'x-admin-token': token },
+    }).then(function (response) {
+      if (response.status === 401) throw new Error('admin');
+      if (!response.ok) throw new Error('status');
+      return response.json();
+    }).then(function (body) {
+      state.auditEvents = body.events || [];
+      state.auditTotal = body.total || 0;
+      state.auditIntegrity = body.integrity || null;
+      if (!silent) setAuditResult('');
+      renderAudit();
+    }).catch(function (error) {
+      setAuditResult(error && error.message === 'admin' ? t('adminRequired') : t('writeFailed'));
+    });
+  }
+
+  function exportAudit(format) {
+    var token = readAdmin();
+    if (!token) {
+      setAuditResult(t('adminRequired'));
+      return;
+    }
+    rememberAdmin(token);
+    fetch('/api/admin/audit/export?format=' + encodeURIComponent(format), {
+      headers: { 'x-admin-token': token },
+    }).then(function (response) {
+      if (!response.ok) throw new Error('status');
+      return response.blob();
+    }).then(function (blob) {
+      var url = URL.createObjectURL(blob);
+      var link = document.createElement('a');
+      link.href = url;
+      link.download = format === 'csv' ? 'botswitchboard-audit.csv' : 'botswitchboard-audit.jsonl';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setAuditResult(t('auditExported'));
+    }).catch(function () {
+      setAuditResult(t('writeFailed'));
+    });
+  }
+
+  function verifyAudit() {
+    var token = readAdmin();
+    if (!token) {
+      setAuditResult(t('adminRequired'));
+      return;
+    }
+    rememberAdmin(token);
+    fetch('/api/admin/audit/verify', {
+      headers: { accept: 'application/json', 'x-admin-token': token },
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        state.auditIntegrity = body;
+        renderAudit();
+        setAuditResult(body && body.ok ? t('auditChainOk') : t('auditChainBad'));
+      });
+    }).catch(function () {
+      setAuditResult(t('writeFailed'));
+    });
   }
 
   function getJson(url) {
@@ -1067,6 +1297,7 @@
         ? pack[6].pending
         : (state.data && state.data.pendingApprovals) || 0;
       state.online = true;
+      if (state.view === 'audit') loadAudit(true);
       render();
     }).catch(function () {
       state.online = false;
@@ -1077,7 +1308,7 @@
   function readView() {
     try {
       var stored = localStorage.getItem(VIEW_KEY);
-      if (stored === 'classic' || stored === 'brain' || stored === 'approvals') return stored;
+      if (stored === 'classic' || stored === 'brain' || stored === 'approvals' || stored === 'audit') return stored;
       return 'office';
     } catch (error) {
       return 'office';
@@ -1089,27 +1320,32 @@
     var classicOn = state.view === 'classic';
     var brainOn = state.view === 'brain';
     var approvalsOn = state.view === 'approvals';
+    var auditOn = state.view === 'audit';
     var classic = document.getElementById('classic-view');
     var officeView = document.getElementById('office-view');
     var brainView = document.getElementById('brain-view');
     var approvalsView = document.getElementById('approvals-view');
+    var auditView = document.getElementById('audit-view');
     if (classic) classic.hidden = !classicOn;
     if (officeView) officeView.hidden = !office;
     if (brainView) brainView.hidden = !brainOn;
     if (approvalsView) approvalsView.hidden = !approvalsOn;
+    if (auditView) auditView.hidden = !auditOn;
     var officeBtn = document.getElementById('view-office');
     var classicBtn = document.getElementById('view-classic');
     var brainBtn = document.getElementById('view-brain');
     var approvalsBtn = document.getElementById('view-approvals');
+    var auditBtn = document.getElementById('view-audit');
     if (officeBtn) officeBtn.setAttribute('aria-pressed', office ? 'true' : 'false');
     if (classicBtn) classicBtn.setAttribute('aria-pressed', classicOn ? 'true' : 'false');
     if (brainBtn) brainBtn.setAttribute('aria-pressed', brainOn ? 'true' : 'false');
     if (approvalsBtn) approvalsBtn.setAttribute('aria-pressed', approvalsOn ? 'true' : 'false');
+    if (auditBtn) auditBtn.setAttribute('aria-pressed', auditOn ? 'true' : 'false');
     if (window.BotOffice) window.BotOffice.setActive(office);
   }
 
   function setView(view) {
-    state.view = view === 'classic' || view === 'brain' || view === 'approvals' ? view : 'office';
+    state.view = view === 'classic' || view === 'brain' || view === 'approvals' || view === 'audit' ? view : 'office';
     try {
       localStorage.setItem(VIEW_KEY, state.view);
     } catch (error) {
@@ -1381,7 +1617,9 @@
     var footer = document.getElementById('admin-token');
     var brainAdmin = document.getElementById('brain-admin-token');
     var approvalsAdmin = document.getElementById('approvals-admin-token');
+    var auditAdmin = document.getElementById('audit-admin-token');
     var token = modalAdmin ? modalAdmin.value.trim() : '';
+    if (!token && auditAdmin) token = auditAdmin.value.trim();
     if (!token && approvalsAdmin) token = approvalsAdmin.value.trim();
     if (!token && brainAdmin) token = brainAdmin.value.trim();
     if (!token && footer) token = footer.value.trim();
@@ -1393,10 +1631,12 @@
     var modalAdmin = document.getElementById('bot-admin-token');
     var brainAdmin = document.getElementById('brain-admin-token');
     var approvalsAdmin = document.getElementById('approvals-admin-token');
+    var auditAdmin = document.getElementById('audit-admin-token');
     if (footer) footer.value = token;
     if (modalAdmin) modalAdmin.value = token;
     if (brainAdmin) brainAdmin.value = token;
     if (approvalsAdmin) approvalsAdmin.value = token;
+    if (auditAdmin) auditAdmin.value = token;
     try {
       if (token) sessionStorage.setItem(ADMIN_KEY, token);
       else sessionStorage.removeItem(ADMIN_KEY);
@@ -2031,6 +2271,27 @@
   document.getElementById('view-classic').addEventListener('click', function () { setView('classic'); });
   document.getElementById('view-brain').addEventListener('click', function () { setView('brain'); });
   document.getElementById('view-approvals').addEventListener('click', function () { setView('approvals'); });
+  document.getElementById('view-audit').addEventListener('click', function () { setView('audit'); loadAudit(); });
+  var auditRefresh = document.getElementById('audit-refresh');
+  if (auditRefresh) auditRefresh.addEventListener('click', function () { loadAudit(); });
+  var auditExportJsonl = document.getElementById('audit-export-jsonl');
+  if (auditExportJsonl) auditExportJsonl.addEventListener('click', function () { exportAudit('jsonl'); });
+  var auditExportCsv = document.getElementById('audit-export-csv');
+  if (auditExportCsv) auditExportCsv.addEventListener('click', function () { exportAudit('csv'); });
+  var auditVerifyBtn = document.getElementById('audit-verify');
+  if (auditVerifyBtn) auditVerifyBtn.addEventListener('click', function () { verifyAudit(); });
+  var auditAdmin = document.getElementById('audit-admin-token');
+  if (auditAdmin) {
+    auditAdmin.addEventListener('change', function () {
+      rememberAdmin(auditAdmin.value.trim());
+      loadAudit();
+    });
+  }
+  ['audit-bot', 'audit-event', 'audit-since', 'audit-until'].forEach(function (id) {
+    var node = document.getElementById(id);
+    if (!node) return;
+    node.addEventListener('change', function () { loadAudit(); });
+  });
   var killSwitch = document.getElementById('kill-switch');
   if (killSwitch) killSwitch.addEventListener('click', toggleKillSwitch);
 
@@ -2042,6 +2303,8 @@
     if (saved && brainAdmin) brainAdmin.value = saved;
     var approvalsAdmin = document.getElementById('approvals-admin-token');
     if (saved && approvalsAdmin) approvalsAdmin.value = saved;
+    var savedAuditAdmin = document.getElementById('audit-admin-token');
+    if (saved && savedAuditAdmin) savedAuditAdmin.value = saved;
   } catch (error) {
     /* ignore */
   }

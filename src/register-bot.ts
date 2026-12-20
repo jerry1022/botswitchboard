@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { BotFile } from './config.js';
 import { createSecret, createToken, hashToken } from './crypto.js';
+import { recordAuditSafe } from './audit.js';
 import { ServiceError } from './errors.js';
 import { connectPresets, type ConnectPreset } from './presets.js';
 import { resolveWebhook, WebhookUrlError, type LookupAddresses } from './ssrf.js';
@@ -114,6 +115,14 @@ export async function createRegisteredBot(deps: RegisterDeps, raw: unknown): Pro
       deps.persist(file);
     } catch (error) {
       deps.store.deleteBot(file.id);
+      recordAuditSafe(deps.store, {
+        eventType: 'bot_remove',
+        actorKind: 'system',
+        actorId: 'register',
+        botId: file.id,
+        outcome: 'error',
+        detail: { reason: 'persist_failed' },
+      });
       throw error;
     }
   });

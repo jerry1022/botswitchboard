@@ -1,3 +1,4 @@
+import { recordAuditSafe, webhookHostOnly } from './audit.js';
 import { createId, signBody, signTimestampedBody } from './crypto.js';
 import { createQueue } from './lock.js';
 import { decideWake } from './circuit.js';
@@ -278,12 +279,43 @@ export class WakeDispatcher {
   private record(input: Omit<WakeEvent, 'id'>): WakeEvent {
     // A duplicate insert can race the dedupe read. Surface the existing row.
     try {
-      return this.deps.store.insertWake({ id: createId('wake'), ...input });
+      const wake = this.deps.store.insertWake({ id: createId('wake'), ...input });
+      this.auditWake(wake);
+      return wake;
     } catch {
       const since = new Date(Date.parse(input.createdAt) - this.deps.circuit.dedupeWindowSeconds * 1000).toISOString();
       const existing = this.deps.store.findRecentWake(input.botId, input.eventId, since);
       if (existing) return existing;
       throw new Error('wake insert failed');
     }
+  }
+
+  private auditWake(wake: WakeEvent): void {
+    const bot = this.deps.store.getBot(wake.botId);
+    const host = webhookHostOnly(bot?.wakeUrl ?? null);
+    const httpStatus = typeof wake.detail?.status === 'number' ? wake.detail.status : null;
+    if (wake.status === 'blocked_hop_limit' || wake.status === 'blocked_cooldown' || wake.status === 'blocked_budget') {
+      recordAuditSafe(this.deps.store, {
+        eventType: 'circuit_breaker',
+        actorKind: 'system',
+        actorId: 'circuit',
+        botId: wake.botId,
+        outcome: 'denied',
+        detail: { status: wake.status, hopCount: wake.hopCount },
+      });
+      return;
+    }
+    recordAuditSafe(this.deps.store, {
+      eventType: 'webhook_delivery',
+      actorKind: 'system',
+      actorId: 'wake',
+      botId: wake.botId,
+      outcome: wake.status === 'sent' ? 'ok' : wake.status === 'skipped_paused' ? 'denied' : 'error',
+      detail: {
+        status: wake.status,
+        ...(host ? { host } : {}),
+        ...(httpStatus !== null ? { httpStatus } : {}),
+      },
+    });
   }
 }

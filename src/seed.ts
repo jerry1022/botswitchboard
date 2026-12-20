@@ -1,3 +1,4 @@
+import { recordAuditSafe } from './audit.js';
 import { defaultTitle, demoContent } from './context-docs.js';
 import { hashToken } from './crypto.js';
 import { Switchboard } from './service.js';
@@ -41,6 +42,16 @@ export async function seedDemo(store: Store, publicUrl = 'http://127.0.0.1:3737'
   store.upsertBot(pollBot('claude', 'Claude Code', 'anthropic'));
   store.upsertBot(pollBot('codex', 'Codex', 'openai'));
   store.upsertBot(pollBot('gemini', 'Gemini CLI', 'gemini'));
+  for (const id of ['claude', 'codex', 'gemini'] as const) {
+    recordAuditSafe(store, {
+      eventType: 'bot_add',
+      actorKind: 'system',
+      actorId: 'demo',
+      botId: id,
+      outcome: 'ok',
+      detail: { wakeMode: 'poll' },
+    });
+  }
 
   const seededAt = new Date(Date.now() - 50 * 60 * 1000).toISOString();
   store.upsertContextDoc({
@@ -271,6 +282,24 @@ export async function seedDemo(store: Store, publicUrl = 'http://127.0.0.1:3737'
     decidedBy: 'admin',
     decidedAt: new Date(seen - 18 * 60 * 1000).toISOString(),
   });
+  recordAuditSafe(store, {
+    eventType: 'approval_request',
+    actorKind: 'bot',
+    actorId: 'gemini',
+    botId: 'gemini',
+    outcome: 'ok',
+    detail: { approvalId: 'appr_demo_docs_publish', action: 'external_post' },
+    createdAt: new Date(seen - 20 * 60 * 1000).toISOString(),
+  });
+  recordAuditSafe(store, {
+    eventType: 'approval_decision',
+    actorKind: 'admin',
+    actorId: 'admin',
+    botId: 'gemini',
+    outcome: 'ok',
+    detail: { approvalId: 'appr_demo_docs_publish', action: 'external_post', decision: 'approved' },
+    createdAt: new Date(seen - 18 * 60 * 1000).toISOString(),
+  });
   store.insertApproval({
     id: 'appr_demo_release_v030',
     botId: 'codex',
@@ -281,6 +310,15 @@ export async function seedDemo(store: Store, publicUrl = 'http://127.0.0.1:3737'
       branch: 'main',
       requires: ['review/bug', 'human merge'],
     }),
+    createdAt: new Date(seen - 2 * 60 * 1000).toISOString(),
+  });
+  recordAuditSafe(store, {
+    eventType: 'approval_request',
+    actorKind: 'bot',
+    actorId: 'codex',
+    botId: 'codex',
+    outcome: 'ok',
+    detail: { approvalId: 'appr_demo_release_v030', action: 'release' },
     createdAt: new Date(seen - 2 * 60 * 1000).toISOString(),
   });
 }

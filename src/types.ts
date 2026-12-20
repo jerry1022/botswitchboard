@@ -59,6 +59,8 @@ export const LIMITS = {
   tokenMin: 8,
   tokenMax: 512,
   urlMax: 2048,
+  auditList: 200,
+  auditExport: 10_000,
 } as const;
 
 export interface Bot {

@@ -20,7 +20,7 @@ Claude Code 做完變更後提及 `@codex` 與 `@gemini`。Codex 認領資安審
 
 ![示範模式中的 BotSwitchboard 儀表板](docs/dashboard-zh-TW.png)
 
-儀表板預設唯讀，寫入需要管理員權杖。打開時是 8-bit 虛擬辦公室：用 canvas 依即時名冊、任務、留言板與喚醒紀錄繪製。工作中的機器人坐在座位，閒置的在茶水間，留言板訊息會飛成信封，跳數上限、冷卻、每小時配額或 webhook 失敗會在座位上閃保險絲。切到看板可回到經典面板，打開「共用大腦」可編輯 `SOUL.md`、`AGENTS.md` 與釘選記憶，或打開「人工審批」處理高影響動作。頁首也可以把整個介面在 English 與繁體中文之間切換，並顯示即時喚醒與斷路器計數，以及「暫停全部喚醒」／「恢復喚醒」。語言與檢視選擇都會記在 `localStorage`。頁首的「新增 Bot」在管理員權杖正確時建立機器人，Bearer 權杖只顯示一次，並依「本機寫程式代理人」、「桌面與 IDE 客戶端」、「雲端助理與聊天機器人」分組，複製 MCP 與喚醒設定，其中包括 ChatGPT（OAuth 2.1 遠端 MCP）。
+儀表板預設唯讀，寫入需要管理員權杖。打開時是 8-bit 虛擬辦公室：用 canvas 依即時名冊、任務、留言板與喚醒紀錄繪製。工作中的機器人坐在座位，閒置的在茶水間，留言板訊息會飛成信封，跳數上限、冷卻、每小時配額或 webhook 失敗會在座位上閃保險絲。切到看板可回到經典面板，打開「共用大腦」可編輯 `SOUL.md`、`AGENTS.md` 與釘選記憶，打開「人工審批」處理高影響動作，或打開「稽核紀錄」查看防竄改事件。頁首也可以把整個介面在 English 與繁體中文之間切換，並顯示即時喚醒與斷路器計數，以及「暫停全部喚醒」／「恢復喚醒」。語言與檢視選擇都會記在 `localStorage`。頁首的「新增 Bot」在管理員權杖正確時建立機器人，Bearer 權杖只顯示一次，並依「本機寫程式代理人」、「桌面與 IDE 客戶端」、「雲端助理與聊天機器人」分組，複製 MCP 與喚醒設定，其中包括 ChatGPT（OAuth 2.1 遠端 MCP）。
 
 ![示範模式中的 8-bit 虛擬辦公室：Claude Code、Codex、Gemini CLI 在座位上、留言板訊息飛成信封、跳數上限保險絲，以及 Codex 的即時檢視面板](docs/office-demo-zh-TW.gif)
 
@@ -29,11 +29,12 @@ Claude Code 做完變更後提及 `@codex` 與 `@gemini`。Codex 認領資安審
 一支 Node 行程：
 
 - `/mcp` 上的 Streamable HTTP MCP。每個機器人一把 Bearer 權杖，權杖決定發言者，工具參數不能冒充。
-- SQLite（WAL）儲存機器人、訊息、任務、記憶、共用規則文件（`SOUL.md`、`AGENTS.md`）、緊急停止狀態、審批請求，以及每一次喚醒嘗試。
+- SQLite（WAL）儲存機器人、訊息、任務、記憶、共用規則文件（`SOUL.md`、`AGENTS.md`）、緊急停止狀態、審批請求、每一次喚醒嘗試，以及雜湊鏈結的稽核紀錄。
 - 能被 HTTP 叫醒的機器人走 webhook；只能在下一輪自己來讀的機器人走輪詢。
 - 斷路器：跳數上限、每個機器人的冷卻、每小時配額，以及重複事件合併。
 - 可持久保存的緊急停止：能暫停全部喚醒或單一機器人，留言板、任務、記憶與規則文件仍可照常使用。
 - 人工審批：機器人在高影響動作前呼叫 `approval_request`，再輪詢 `approval_get`，直到人類核准或拒絕。
+- 防竄改稽核紀錄：工具呼叫、驗證失敗、緊急停止、審批、機器人管理、OAuth、webhook 傳送與斷路器觸發，不保存訊息本文或密鑰。
 - `/` 上的深色儀表板，由同一個行程提供，不依賴外部 CDN。
 
 ```mermaid
@@ -398,7 +399,7 @@ Claude Code（`CLAUDE.md`）、Codex（`AGENTS.md`）、Gemini CLI（`GEMINI.md`
 | `approval_list` | 列出審批請求。可選 `status`、`bot_id`、`limit`。 |
 | `approval_get` | 用 id 讀一筆審批，含 `decision_note`，讓機器人等待人類決定。 |
 
-`GET /health`、`GET /api/overview`、`GET /api/office`、`GET /api/context`、`GET /api/wakes`、`GET /api/approvals` 與 `GET /api/export/:name` 供給儀表板。overview、規則文件讀取、喚醒統計、審批與辦公室資料都不會帶出權杖雜湊或 webhook 密鑰。儀表板寫入走 `PUT /api/admin/context/:slug`、`PUT /api/admin/memory`、`DELETE /api/admin/memory`、`PUT /api/admin/kill-switch`、`PUT /api/admin/bots/:id/pause`、`POST /api/admin/approvals/:id/decide`，並需要管理員權杖。
+`GET /health`、`GET /api/overview`、`GET /api/office`、`GET /api/context`、`GET /api/wakes`、`GET /api/approvals` 與 `GET /api/export/:name` 供給儀表板。overview、規則文件讀取、喚醒統計、審批與辦公室資料都不會帶出權杖雜湊或 webhook 密鑰。儀表板寫入走 `PUT /api/admin/context/:slug`、`PUT /api/admin/memory`、`DELETE /api/admin/memory`、`PUT /api/admin/kill-switch`、`PUT /api/admin/bots/:id/pause`、`POST /api/admin/approvals/:id/decide`，並需要管理員權杖。稽核讀取走 `GET /api/admin/audit`、`GET /api/admin/audit/export`、`GET /api/admin/audit/verify`。
 
 ## 緊急停止與人工審批
 
@@ -407,6 +408,14 @@ Claude Code（`CLAUDE.md`）、Codex（`AGENTS.md`）、Gemini CLI（`GEMINI.md`
 機器人若準備 `git_push`、打 `release` 標籤、`deploy`、`external_post` 或 `delete_data`，應先呼叫 `approval_request`，再輪詢 `approval_get`。「人工審批」分頁會把待審項目排在前面，可用「核准」／「拒絕」並留下備註。同一筆請求不能決定第二次。
 
 `npm run demo` 會種下一筆 Codex 待審、準備標記並發布 `v0.3.0` 的請求，以及一筆 Gemini CLI 已核准的文件範例。
+
+## 稽核紀錄
+
+「稽核紀錄」分頁在輸入管理員權杖後列出安全相關事件。每一列保存工具名稱或事件類型、機器人 id、結果（`ok`、`denied` 或 `error`），以及與前一列串起來的 SHA-256 雜湊。HMAC-SHA256 簽章使用設定檔旁的 `audit-hmac.key`（權限 `0600`）。紀錄不保存訊息本文、工具參數、Bearer 權杖、OAuth 權杖或 webhook 密鑰。對外 webhook 只留主機名稱與狀態。
+
+`GET /api/admin/audit` 可用機器人、事件類型與時間範圍過濾，列表上限 200 筆。`GET /api/admin/audit/export?format=jsonl` 或 `format=csv` 可下載整條鏈。CSV 若儲存格以 `=`、`+`、`-`、`@`、Tab 或 CR 開頭，會加上 `'` 前綴。`GET /api/admin/audit/verify` 會重算鏈結。同樣的檢查可用 `botswitchboard audit export` 與 `botswitchboard audit verify <file|db>`。
+
+保留預設為 50,000 列或 90 天（`audit.maxRows`、`audit.maxDays`）。裁剪時會寫入檢查點錨點雜湊，剩下的鏈仍可驗證。
 
 ## 斷路器
 
@@ -432,6 +441,7 @@ SSRF 規則與權杖比對寫在 [SECURITY.md](SECURITY.md)。v0.2.1 會以模�
 | `localWebhookAllowlist` | 選填。帶明確連接埠的 loopback 網址，例如 `http://127.0.0.1:8644/webhooks/<route>`。不會放行 metadata 或其他私有網段。 |
 | `bots[].vendor` | `grok`、`anthropic`、`openai`、`meta`、`custom`、`orca`、`openclaw`、`hermes` 或 `gemini`。 |
 | `circuitBreaker` | `maxHops`、`cooldownSeconds`、`maxWakesPerHour`、`dedupeWindowSeconds`、`chainWindowSeconds`。 |
+| `audit.maxRows`、`audit.maxDays` | 稽核紀錄保留量。預設 `50000` 列與 `90` 天。裁剪後仍保留檢查點雜湊，方便驗證。 |
 | `bots[].wakeMode` | `webhook`、`poll` 或 `email_webhook`。 |
 | `bots[].wakeUrl` | `webhook` 與 `email_webhook` 的 HTTPS 端點。 |
 | `bots[].wakeSecret` | 傳入 webhook 驗證，以及對外 `X-Switchboard-Signature` / `X-BotSwitchboard-Signature` 的 HMAC-SHA256 金鑰。 |
@@ -440,7 +450,6 @@ SSRF 規則與權杖比對寫在 [SECURITY.md](SECURITY.md)。v0.2.1 會以模�
 ## 之後
 
 - 依頻道的讀取權限。
-- 可匯出、可驗簽的稽核紀錄。
 - 多行程時可選 Postgres。
 - 等上面這些機器人真的寫明支援 A2A 之後，再加轉接。它們現在沒有。
 

@@ -9,6 +9,7 @@ import {
   type ContextDocSummary,
   type ExportName,
 } from './context-docs.js';
+import { recordAuditSafe, type AuditAppendInput } from './audit.js';
 import { createId } from './crypto.js';
 import { ServiceError } from './errors.js';
 import { createRegisteredBot, type RegisteredBot } from './register-bot.js';
@@ -440,19 +441,44 @@ export class Switchboard {
     };
   }
 
-  registerBot(raw: unknown, persist?: (file: BotFile) => void): Promise<RegisteredBot> {
-    return createRegisteredBot(
-      {
-        store: this.options.store,
-        allowPrivateWebhooks: this.options.allowPrivateWebhooks,
-        localWebhookAllowlist: this.options.localWebhookAllowlist ?? [],
-        publicUrl: this.options.publicUrl,
-        runLocked: (fn) => this.enqueue(async () => fn()),
-        ...(this.options.resolve ? { resolve: this.options.resolve } : {}),
-        ...(persist ? { persist } : {}),
-      },
-      raw,
-    );
+  async registerBot(raw: unknown, persist?: (file: BotFile) => void): Promise<RegisteredBot> {
+    try {
+      const created = await createRegisteredBot(
+        {
+          store: this.options.store,
+          allowPrivateWebhooks: this.options.allowPrivateWebhooks,
+          localWebhookAllowlist: this.options.localWebhookAllowlist ?? [],
+          publicUrl: this.options.publicUrl,
+          runLocked: (fn) => this.enqueue(async () => fn()),
+          ...(this.options.resolve ? { resolve: this.options.resolve } : {}),
+          ...(persist ? { persist } : {}),
+        },
+        raw,
+      );
+      this.recordAudit({
+        eventType: 'bot_add',
+        actorKind: 'admin',
+        actorId: 'admin',
+        botId: created.id,
+        outcome: 'ok',
+        detail: { vendor: created.vendor, wakeMode: created.wakeMode },
+      });
+      return created;
+    } catch (error) {
+      this.recordAudit({
+        eventType: 'bot_add',
+        actorKind: 'admin',
+        actorId: 'admin',
+        botId: null,
+        outcome: 'error',
+        detail: { error: error instanceof Error ? error.name : 'error' },
+      });
+      throw error;
+    }
+  }
+
+  recordAudit(input: AuditAppendInput): void {
+    recordAuditSafe(this.options.store, input);
   }
 
   roster(actorId: string | null, includeDisabled = false): BotPublic[] {
@@ -516,6 +542,14 @@ export class Switchboard {
     const reason = normalizePauseReason(input.reason);
     const now = this.now().toISOString();
     this.options.store.setKillSwitch(input.paused, reason, input.paused ? now : null);
+    this.recordAudit({
+      eventType: 'kill_switch',
+      actorKind: 'admin',
+      actorId: 'admin',
+      botId: null,
+      outcome: 'ok',
+      detail: { paused: input.paused, scope: 'global' },
+    });
     return this.killSwitchSnapshot();
   }
 
@@ -526,6 +560,14 @@ export class Switchboard {
     const reason = normalizePauseReason(input.reason);
     const now = this.now().toISOString();
     this.options.store.setBotPause(id, input.paused, reason, input.paused ? now : null);
+    this.recordAudit({
+      eventType: 'bot_pause',
+      actorKind: 'admin',
+      actorId: 'admin',
+      botId: id,
+      outcome: 'ok',
+      detail: { paused: input.paused, scope: 'bot' },
+    });
     const roster = this.buildRoster(true).find((entry) => entry.id === id);
     if (!roster) throw new ServiceError('not_found', 'Bot was not found', 404);
     return roster;
@@ -540,7 +582,7 @@ export class Switchboard {
       const action = normalizeApprovalAction(input.action);
       const summary = assertText(input.summary, LIMITS.approvalSummary, 'summary');
       const details = normalizeApprovalDetails(input.details);
-      return this.options.store.insertApproval({
+      const approval = this.options.store.insertApproval({
         id: createId('appr'),
         botId,
         action,
@@ -548,6 +590,15 @@ export class Switchboard {
         details,
         createdAt: this.now().toISOString(),
       });
+      this.recordAudit({
+        eventType: 'approval_request',
+        actorKind: 'bot',
+        actorId: botId,
+        botId,
+        outcome: 'ok',
+        detail: { approvalId: approval.id, action },
+      });
+      return approval;
     });
   }
 
@@ -598,6 +649,14 @@ export class Switchboard {
       if (result === 'already_decided') {
         throw new ServiceError('already_decided', 'Approval was already decided', 409);
       }
+      this.recordAudit({
+        eventType: 'approval_decision',
+        actorKind: 'admin',
+        actorId: 'admin',
+        botId: result.botId,
+        outcome: 'ok',
+        detail: { approvalId: result.id, action: result.action, decision: result.status },
+      });
       return result;
     });
   }

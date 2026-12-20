@@ -1,0 +1,273 @@
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  AUDIT_GENESIS_HASH,
+  auditEventsToCsv,
+  auditExportJsonl,
+  csvCell,
+  loadOrCreateAuditHmacKey,
+  parseAuditJsonl,
+  sanitizeAuditDetail,
+  verifyAuditChain,
+  type AuditEvent,
+} from '../src/audit.js';
+import { hashToken } from '../src/crypto.js';
+import { Store } from '../src/store.js';
+
+const dirs: string[] = [];
+const stores: Store[] = [];
+
+afterEach(() => {
+  while (stores.length) stores.pop()?.close();
+  while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
+});
+
+function tempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'botswitchboard-audit-'));
+  dirs.push(dir);
+  return dir;
+}
+
+function openStore(options?: { key?: string; maxRows?: number; maxDays?: number }): Store {
+  const dir = tempDir();
+  const store = new Store(join(dir, 'audit.sqlite'), {
+    auditHmacKey: options?.key ?? 'audit-hmac-key-for-tests-32b',
+    auditRetention: {
+      ...(options?.maxRows !== undefined ? { maxRows: options.maxRows } : {}),
+      ...(options?.maxDays !== undefined ? { maxDays: options.maxDays } : {}),
+    },
+  });
+  stores.push(store);
+  return store;
+}
+
+function seedRows(store: Store, count: number): AuditEvent[] {
+  const events: AuditEvent[] = [];
+  for (let i = 0; i < count; i += 1) {
+    events.push(
+      store.appendAudit({
+        eventType: 'tool_call',
+        actorKind: 'bot',
+        actorId: 'codex',
+        botId: 'codex',
+        outcome: 'ok',
+        detail: { tool: 'board_read', n: i },
+      }),
+    );
+  }
+  return events;
+}
+
+describe('audit hash chain', () => {
+  it('links each row to the previous hash and verifies HMAC', () => {
+    const store = openStore();
+    const first = store.appendAudit({
+      eventType: 'tool_call',
+      actorKind: 'bot',
+      actorId: 'claude',
+      botId: 'claude',
+      outcome: 'ok',
+      detail: { tool: 'board_post' },
+    });
+    const second = store.appendAudit({
+      eventType: 'kill_switch',
+      actorKind: 'admin',
+      actorId: 'admin',
+      botId: null,
+      outcome: 'ok',
+      detail: { paused: true, scope: 'global' },
+    });
+    expect(first.prevHash).toBe(AUDIT_GENESIS_HASH);
+    expect(second.prevHash).toBe(first.hash);
+    expect(first.signature).toHaveLength(64);
+    const verified = store.verifyAudit();
+    expect(verified.ok).toBe(true);
+    expect(verified.hmacChecked).toBe(true);
+    expect(verified.checked).toBe(2);
+  });
+
+  it('detects an edited row', () => {
+    const store = openStore();
+    seedRows(store, 3);
+    const events = store.listAllAuditEvents();
+    events[1] = { ...events[1]!, outcome: 'denied' };
+    const result = verifyAuditChain(events, store.getAuditCheckpoint(), store.getAuditHmacKey());
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe('hash_mismatch');
+  });
+
+  it('detects a deleted row', () => {
+    const store = openStore();
+    seedRows(store, 3);
+    const events = store.listAllAuditEvents().filter((event) => event.seq !== 2);
+    const result = verifyAuditChain(events, store.getAuditCheckpoint(), store.getAuditHmacKey());
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe('deleted_row');
+  });
+
+  it('detects reordered rows', () => {
+    const store = openStore();
+    seedRows(store, 3);
+    const events = store.listAllAuditEvents();
+    const swapped = [events[1]!, events[0]!, events[2]!];
+    const result = verifyAuditChain(swapped, store.getAuditCheckpoint(), store.getAuditHmacKey());
+    expect(result.ok).toBe(false);
+  });
+
+  it('rejects a wrong HMAC key', () => {
+    const store = openStore();
+    seedRows(store, 2);
+    const result = store.verifyAudit('different-hmac-key-for-tests');
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe('hmac_mismatch');
+  });
+
+  it('round-trips JSONL export verification', () => {
+    const store = openStore();
+    seedRows(store, 2);
+    const jsonl = auditExportJsonl(store.getAuditCheckpoint(), store.listAuditForExport(100));
+    const parsed = parseAuditJsonl(jsonl);
+    const result = verifyAuditChain(parsed.events, parsed.checkpoint, store.getAuditHmacKey());
+    expect(result.ok).toBe(true);
+  });
+});
+
+describe('audit CSV and sanitization', () => {
+  it('prefixes spreadsheet formula cells', () => {
+    expect(csvCell('=1+1')).toBe("'=1+1");
+    expect(csvCell('+cmd')).toBe("'+cmd");
+    expect(csvCell('-2')).toBe("'-2");
+    expect(csvCell('@SUM(A1)')).toBe("'@SUM(A1)");
+    expect(csvCell('\tsecret')).toBe("'\tsecret");
+    expect(csvCell('\rfoo')).toBe('"\'\rfoo"');
+    expect(csvCell('ok')).toBe('ok');
+  });
+
+  it('escapes CSV injection in exported rows', () => {
+    const store = openStore();
+    store.appendAudit({
+      eventType: 'tool_call',
+      actorKind: 'bot',
+      actorId: '=cmd',
+      botId: 'codex',
+      outcome: 'ok',
+      detail: { tool: 'board_read' },
+    });
+    const csv = auditEventsToCsv(store.listAuditForExport(10));
+    expect(csv).toContain("'=cmd");
+    expect(csv.split('\n')[1]?.startsWith('1,')).toBe(true);
+  });
+
+  it('drops secret-bearing detail keys and values', () => {
+    const cleaned = sanitizeAuditDetail({
+      tool: 'board_post',
+      token: 'bsb_should_not_land',
+      wakeSecret: 'abc',
+      nested: { authorization: 'Bearer xyz', host: 'hooks.example.com' },
+      note: 'Bearer leaked-token',
+    });
+    expect(cleaned).toEqual({
+      tool: 'board_post',
+      nested: { host: 'hooks.example.com' },
+      note: '[redacted]',
+    });
+  });
+});
+
+describe('audit retention', () => {
+  it('prunes overflow rows and keeps the remaining chain verifiable from the anchor', () => {
+    const store = openStore({ maxRows: 5 });
+    seedRows(store, 8);
+    const verified = store.verifyAudit();
+    expect(verified.ok).toBe(true);
+    const checkpoint = store.getAuditCheckpoint();
+    expect(checkpoint).not.toBeNull();
+    expect(checkpoint!.prunedCount).toBeGreaterThan(0);
+    const remaining = store.listAllAuditEvents();
+    expect(remaining[0]?.prevHash).toBe(checkpoint!.anchorHash);
+    expect(remaining.some((event) => event.eventType === 'audit_prune')).toBe(true);
+    expect(remaining.length).toBeLessThanOrEqual(6);
+  });
+
+  it('prunes rows older than maxDays', () => {
+    const store = openStore({ maxDays: 1, maxRows: 1000 });
+    store.appendAudit({
+      eventType: 'auth_failure',
+      actorKind: 'bot',
+      actorId: null,
+      botId: null,
+      outcome: 'denied',
+      detail: { path: '/mcp', reason: 'unauthorized' },
+      createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
+    });
+    store.appendAudit({
+      eventType: 'tool_call',
+      actorKind: 'bot',
+      actorId: 'codex',
+      botId: 'codex',
+      outcome: 'ok',
+      detail: { tool: 'bot_roster' },
+    });
+    const verified = store.verifyAudit();
+    expect(verified.ok).toBe(true);
+    expect(store.getAuditCheckpoint()?.prunedCount).toBeGreaterThan(0);
+    expect(store.listAllAuditEvents().some((event) => event.eventType === 'auth_failure')).toBe(false);
+  });
+});
+
+describe('audit persistence', () => {
+  it('creates the HMAC key file at mode 0600 and migrates an older database', () => {
+    const dir = tempDir();
+    const key = loadOrCreateAuditHmacKey(dir);
+    expect(key.length).toBeGreaterThan(16);
+    expect(statSync(join(dir, 'audit-hmac.key')).mode & 0o777).toBe(0o600);
+
+    const path = join(dir, 'legacy.sqlite');
+    const legacy = new DatabaseSync(path);
+    legacy.exec(`
+      CREATE TABLE schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      INSERT INTO schema_meta (key, value) VALUES ('version', '5');
+      CREATE TABLE bots (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        vendor TEXT NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        wake_mode TEXT NOT NULL,
+        wake_url TEXT,
+        wake_secret TEXT,
+        wake_authorization TEXT,
+        email TEXT,
+        created_at TEXT NOT NULL,
+        last_seen_at TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1
+      );
+    `);
+    legacy
+      .prepare(
+        `INSERT INTO bots (id, name, vendor, token_hash, wake_mode, created_at, enabled)
+         VALUES ('claude', 'Claude Code', 'anthropic', ?, 'poll', ?, 1)`,
+      )
+      .run(hashToken('token-claude-audit'), new Date().toISOString());
+    legacy.close();
+
+    const store = new Store(path, { auditHmacKey: key });
+    stores.push(store);
+    store.appendAudit({
+      eventType: 'bot_add',
+      actorKind: 'admin',
+      actorId: 'admin',
+      botId: 'claude',
+      outcome: 'ok',
+      detail: { vendor: 'anthropic', wakeMode: 'poll' },
+    });
+    expect(store.verifyAudit().ok).toBe(true);
+    const version = new DatabaseSync(path);
+    const row = version.prepare(`SELECT value FROM schema_meta WHERE key = 'version'`).get() as { value: string };
+    expect(row.value).toBe('6');
+    version.close();
+    expect(readFileSync(join(dir, 'audit-hmac.key'), 'utf8').trim()).toBe(key);
+  });
+});
