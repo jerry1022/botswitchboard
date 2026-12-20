@@ -280,21 +280,30 @@ describe('audit hash inputs stay clear of oauth token hashes', () => {
     const source = readFileSync(new URL('../src/store.ts', import.meta.url), 'utf8');
     const server = readFileSync(new URL('../src/server.ts', import.meta.url), 'utf8');
     expect(source).toContain('SELECT revoked, access_expires_at FROM oauth_grants');
-    expect(source).toContain('enabledBotIdForLiveOauthAccess');
+    expect(source).toContain('enabledBotIdForLiveGrant');
     expect(source).toContain('SELECT id FROM bots WHERE enabled = 1');
     expect(source).not.toContain('SELECT bot_id FROM oauth_grants');
-    const authStart = source.indexOf('oauthAccessTokenAccepted');
+    expect(source).not.toContain('oauthAccessTokenAccepted');
+    expect(source).not.toContain('enabledBotIdForLiveOauthAccess');
+    const authStart = source.indexOf('liveGrantAccepted');
     const authEnd = source.indexOf('findOauthGrantByRefreshHash');
     const authSlice = source.slice(authStart, authEnd);
     expect(authSlice).not.toContain('SELECT * FROM oauth_grants');
     expect(authSlice).not.toContain('SELECT bot_id');
     expect(authSlice).toContain('SELECT 1 AS present FROM oauth_grants');
     expect(authSlice).toContain('WHERE bot_id = ?');
-    expect(server).toContain('oauthAccessTokenAccepted');
-    expect(server).toContain('enabledBotIdForLiveOauthAccess');
+    expect(server).toContain('liveGrantAccepted');
+    expect(server).toContain('enabledBotIdForLiveGrant');
+    expect(server).toContain('grantBotId');
+    expect(server).not.toContain('oauthBotId');
+    expect(server).not.toContain('oauthAccessTokenAccepted');
+    expect(server).not.toContain('enabledBotIdForLiveOauthAccess');
     expect(server).not.toContain('authenticateOauthAccessToken');
     expect(server).not.toContain('botForAcceptedOauthAccessToken');
     expect(server).not.toContain('resolveKnownBotId');
+    const authenticateStart = server.indexOf('function authenticate');
+    const authenticateEnd = server.indexOf('function requireAdmin');
+    expect(server.slice(authenticateStart, authenticateEnd).toLowerCase()).not.toContain('oauth');
     const auditSource = readFileSync(new URL('../src/audit.ts', import.meta.url), 'utf8');
     expect(auditSource).not.toContain('codeql[');
     expect(auditSource).toContain('const publicPayload');
@@ -337,8 +346,8 @@ describe('audit hash inputs stay clear of oauth token hashes', () => {
       refreshExpiresAt: new Date(Date.now() + 60_000).toISOString(),
       createdAt: new Date().toISOString(),
     });
-    expect(store.oauthAccessTokenAccepted(access, new Date().toISOString())).toBe(true);
-    const botId = store.enabledBotIdForLiveOauthAccess(access, new Date().toISOString());
+    expect(store.liveGrantAccepted(access, new Date().toISOString())).toBe(true);
+    const botId = store.enabledBotIdForLiveGrant(access, new Date().toISOString());
     expect(botId).toBe('oauth-bot');
     store.appendAudit({
       eventType: 'tool_call',

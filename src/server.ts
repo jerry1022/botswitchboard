@@ -153,11 +153,11 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
       return { id: bearerBot.id };
     }
     const now = new Date().toISOString();
-    if (!store.oauthAccessTokenAccepted(token, now)) return null;
-    const oauthBotId = store.enabledBotIdForLiveOauthAccess(token, now);
-    if (!oauthBotId) return null;
-    store.touchLastSeen(oauthBotId, now);
-    return { id: oauthBotId };
+    if (!store.liveGrantAccepted(token, now)) return null;
+    const grantBotId = store.enabledBotIdForLiveGrant(token, now);
+    if (!grantBotId) return null;
+    store.touchLastSeen(grantBotId, now);
+    return { id: grantBotId };
   }
 
   function requireAdmin(req: Request, res: Response): boolean {

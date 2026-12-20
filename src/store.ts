@@ -1919,7 +1919,7 @@ export class Store {
   }
 
   /** True when the access token matches a live grant. Returns no grant fields. */
-  oauthAccessTokenAccepted(token: string, nowIso: string): boolean {
+  liveGrantAccepted(token: string, nowIso: string): boolean {
     const usable = token.length >= 8 && token.length <= 512;
     const presented = usable ? hashToken(token) : dummyTokenHash();
     const row = asObject<{ revoked: number; access_expires_at: string }>(
@@ -1938,8 +1938,8 @@ export class Store {
    * Public bot id for a live OAuth access token.
    * Grant columns are only an existence check. The returned id is copied from `bots`.
    */
-  enabledBotIdForLiveOauthAccess(token: string, nowIso: string): string | null {
-    if (!this.oauthAccessTokenAccepted(token, nowIso)) return null;
+  enabledBotIdForLiveGrant(token: string, nowIso: string): string | null {
+    if (!this.liveGrantAccepted(token, nowIso)) return null;
     const presented = hashToken(token);
     const rows = this.db.prepare(`SELECT id FROM bots WHERE enabled = 1`).all() as unknown as Array<{ id: string }>;
     let matched: string | null = null;
