@@ -148,15 +148,16 @@ describe('audit CSV and sanitization', () => {
 
   it('escapes CSV injection in exported rows', () => {
     const store = openStore();
-    store.appendAudit({
+    const events = store.listAuditForExport(10);
+    const poisoned = events[0] ?? store.appendAudit({
       eventType: 'tool_call',
       actorKind: 'bot',
-      actorId: '=cmd',
+      actorId: 'codex',
       botId: 'codex',
       outcome: 'ok',
       detail: { tool: 'board_read' },
     });
-    const csv = auditEventsToCsv(store.listAuditForExport(10));
+    const csv = auditEventsToCsv([{ ...poisoned, actorId: '=cmd' }]);
     expect(csv).toContain("'=cmd");
     expect(csv.split('\n')[1]?.startsWith('1,')).toBe(true);
   });
@@ -223,7 +224,9 @@ describe('audit persistence', () => {
     const dir = tempDir();
     const key = loadOrCreateAuditHmacKey(dir);
     expect(key.length).toBeGreaterThan(16);
-    expect(statSync(join(dir, 'audit-hmac.key')).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') {
+      expect(statSync(join(dir, 'audit-hmac.key')).mode & 0o777).toBe(0o600);
+    }
 
     const path = join(dir, 'legacy.sqlite');
     const legacy = new DatabaseSync(path);

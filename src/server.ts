@@ -507,7 +507,18 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     }
   });
 
-  app.get('/api/admin/audit', (req, res, next) => {
+  const auditLimiter = rateLimit({
+    windowMs: 60_000,
+    max: LIMITS.auditPerMinute,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      res.setHeader('cache-control', 'no-store');
+      res.status(429).json({ error: 'rate_limited' });
+    },
+  });
+
+  app.get('/api/admin/audit', auditLimiter, (req, res, next) => {
     try {
       res.setHeader('cache-control', 'no-store');
       if (!requireAdmin(req, res)) return;
@@ -538,7 +549,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     }
   });
 
-  app.get('/api/admin/audit/export', (req, res, next) => {
+  app.get('/api/admin/audit/export', auditLimiter, (req, res, next) => {
     try {
       res.setHeader('cache-control', 'no-store');
       if (!requireAdmin(req, res)) return;
@@ -560,7 +571,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     }
   });
 
-  app.get('/api/admin/audit/verify', (req, res) => {
+  app.get('/api/admin/audit/verify', auditLimiter, (req, res) => {
     res.setHeader('cache-control', 'no-store');
     if (!requireAdmin(req, res)) return;
     const verified = store.verifyAudit();

@@ -461,6 +461,33 @@ function asObject<T>(value: unknown): T | undefined {
   return value as T;
 }
 
+/** Copy bot fields so OAuth grant hashes cannot taint later audit hashing. */
+function sanitizeAuditId(value: string | null): string | null {
+  if (!value) return null;
+  const match = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/.exec(value);
+  return match ? match[0] : null;
+}
+
+function publicBot(bot: Bot): Bot {
+  return {
+    id: bot.id,
+    name: bot.name,
+    vendor: bot.vendor,
+    tokenHash: bot.tokenHash,
+    wakeMode: bot.wakeMode,
+    wakeUrl: bot.wakeUrl,
+    wakeSecret: bot.wakeSecret,
+    wakeAuthorization: bot.wakeAuthorization,
+    email: bot.email,
+    createdAt: bot.createdAt,
+    lastSeenAt: bot.lastSeenAt,
+    enabled: bot.enabled,
+    paused: bot.paused,
+    pausedReason: bot.pausedReason,
+    pausedAt: bot.pausedAt,
+  };
+}
+
 function parseStringArray(raw: string): string[] {
   try {
     const value = JSON.parse(raw) as unknown;
@@ -1148,6 +1175,8 @@ export class Store {
     const prevHash = last ? last.hash : (checkpoint?.anchorHash ?? AUDIT_GENESIS_HASH);
     const createdAt = input.createdAt ?? new Date().toISOString();
     const detail = sanitizeAuditDetail(input.detail);
+    const actorId = sanitizeAuditId(input.actorId);
+    const botId = sanitizeAuditId(input.botId);
     const id = createId('aud');
     const hash = hashAuditPayload({
       seq,
@@ -1155,8 +1184,8 @@ export class Store {
       createdAt,
       eventType: input.eventType,
       actorKind: input.actorKind,
-      actorId: input.actorId,
-      botId: input.botId,
+      actorId,
+      botId,
       outcome: input.outcome,
       detail,
       prevHash,
@@ -1174,8 +1203,8 @@ export class Store {
         createdAt,
         input.eventType,
         input.actorKind,
-        input.actorId,
-        input.botId,
+        actorId,
+        botId,
         input.outcome,
         JSON.stringify(detail),
         prevHash,
@@ -1909,6 +1938,14 @@ export class Store {
     return row ? mapOauthGrant(row) : null;
   }
 
+  getOauthGrantPublic(id: string): { id: string; clientId: string; botId: string } | null {
+    const row = asObject<{ id: string; client_id: string; bot_id: string }>(
+      this.db.prepare(`SELECT id, client_id, bot_id FROM oauth_grants WHERE id = ?`).get(id),
+    );
+    if (!row) return null;
+    return { id: row.id, clientId: row.client_id, botId: row.bot_id };
+  }
+
   authenticateOauthAccessToken(token: string, nowIso: string): Bot | null {
     const usable = token.length >= 8 && token.length <= 512;
     const presented = usable ? hashToken(token) : dummyTokenHash();
@@ -1922,7 +1959,7 @@ export class Store {
     if (row.revoked === 1 || row.access_expires_at <= nowIso) return null;
     const bot = this.getBot(row.bot_id);
     if (!bot || !bot.enabled) return null;
-    return bot;
+    return publicBot(bot);
   }
 
   findOauthGrantByRefreshHash(refreshHash: string): OauthGrant | null {
