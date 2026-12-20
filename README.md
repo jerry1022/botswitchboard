@@ -325,7 +325,7 @@ tailscale funnel 3737
 3. Set `BOTSWITCHBOARD_PUBLIC_URL` or config `publicUrl` to the HTTPS origin the tunnel prints. A non-loopback public URL must use `https://`.
 4. In **Add Bot**, open the **Remote MCP (Cloud Assistant)** preset and paste the HTTPS `/mcp` URL plus that bot's Bearer token into the assistant.
 
-Requests that arrive with `x-forwarded-for`, `x-forwarded-host`, `cf-connecting-ip`, or `forwarded`, or from a non-loopback address, cannot open the dashboard or `/api/admin/*` (`403`). Direct loopback access is unchanged. `/mcp` accepts the bot Bearer token or a valid OAuth 2.1 access token. Do not put the admin token on the public URL.
+Requests that arrive with `x-forwarded-for`, `x-forwarded-host`, `cf-connecting-ip`, or `forwarded`, or from a non-loopback address, cannot open the dashboard or `/api/admin/*` (`403`). Direct loopback access is unchanged. `/mcp` accepts the bot Bearer token or a valid OAuth 2.1 access token. `POST`, `GET`, and `DELETE /mcp` are limited to 300 requests per minute per remote address. Do not put the admin token on the public URL.
 
 ### ChatGPT Custom MCP Connector (OAuth 2.1)
 

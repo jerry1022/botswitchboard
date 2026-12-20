@@ -855,7 +855,21 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   app.options('/mcp', mcpCors);
   app.use('/mcp', mcpCors);
 
-  app.post('/mcp', async (req, res) => {
+  // Streamable HTTP sessions issue many POSTs plus GET/DELETE. Key by the TCP
+  // peer so a tunnel cannot bypass the limit by rotating X-Forwarded-For.
+  const mcpLimiter = rateLimit({
+    windowMs: 60_000,
+    max: LIMITS.mcpPerMinute,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => req.socket.remoteAddress ?? 'unknown',
+    handler: (_req, res) => {
+      res.setHeader('cache-control', 'no-store');
+      res.status(429).json({ error: 'rate_limited' });
+    },
+  });
+
+  app.post('/mcp', mcpLimiter, async (req, res) => {
     const bot = authenticate(req);
     if (!bot) {
       recordAuditSafe(store, {
@@ -953,10 +967,10 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     await existing.transport.handleRequest(req, res);
   };
 
-  app.get('/mcp', (req, res, next) => {
+  app.get('/mcp', mcpLimiter, (req, res, next) => {
     sessionRequest(req, res).catch(next);
   });
-  app.delete('/mcp', (req, res, next) => {
+  app.delete('/mcp', mcpLimiter, (req, res, next) => {
     sessionRequest(req, res).catch(next);
   });
 
