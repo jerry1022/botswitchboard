@@ -1938,14 +1938,6 @@ export class Store {
     return row ? mapOauthGrant(row) : null;
   }
 
-  getOauthGrantPublic(id: string): { id: string; clientId: string; botId: string } | null {
-    const row = asObject<{ id: string; client_id: string; bot_id: string }>(
-      this.db.prepare(`SELECT id, client_id, bot_id FROM oauth_grants WHERE id = ?`).get(id),
-    );
-    if (!row) return null;
-    return { id: row.id, clientId: row.client_id, botId: row.bot_id };
-  }
-
   authenticateOauthAccessToken(token: string, nowIso: string): Bot | null {
     const usable = token.length >= 8 && token.length <= 512;
     const presented = usable ? hashToken(token) : dummyTokenHash();

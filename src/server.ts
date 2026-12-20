@@ -149,8 +149,10 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     if (!token) return null;
     const bot = store.authenticate(token) ?? store.authenticateOauthAccessToken(token, new Date().toISOString());
     if (!bot) return null;
-    store.touchLastSeen(bot.id, new Date().toISOString());
-    return { id: bot.id };
+    const fresh = store.getBot(bot.id);
+    if (!fresh || !fresh.enabled) return null;
+    store.touchLastSeen(fresh.id, new Date().toISOString());
+    return { id: fresh.id };
   }
 
   function requireAdmin(req: Request, res: Response): boolean {

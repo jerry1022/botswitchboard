@@ -463,14 +463,13 @@ export function handleToken(store: Store, issuer: string, req: Request, res: Res
       res.status(400).json({ error: 'invalid_grant' });
       return;
     }
-    const issued = store.getOauthGrantPublic(grant.id);
     recordAuditSafe(store, {
       eventType: 'oauth_token_issue',
       actorKind: 'oauth',
       actorId: clientId,
-      botId: issued?.botId ?? null,
+      botId: null,
       outcome: 'ok',
-      detail: { clientId, grantId: issued?.id ?? grant.id, grant: 'refresh_token' },
+      detail: { clientId, grant: 'refresh_token' },
     });
     res.status(200).json({
       access_token: access,
@@ -496,7 +495,7 @@ export function handleRevokeOauthToken(store: Store, id: string, res: Response):
     res.status(400).json({ error: 'invalid_input' });
     return;
   }
-  const existing = store.getOauthGrantPublic(id);
+  const existing = store.getOauthGrant(id);
   if (!existing) {
     res.status(404).json({ error: 'not_found' });
     return;
@@ -506,9 +505,9 @@ export function handleRevokeOauthToken(store: Store, id: string, res: Response):
     eventType: 'oauth_token_revoke',
     actorKind: 'admin',
     actorId: 'admin',
-    botId: existing.botId,
+    botId: null,
     outcome: 'ok',
-    detail: { grantId: existing.id, clientId: existing.clientId },
+    detail: { grantId: id, revoked: true },
   });
   res.status(200).json({ revoked: true, id });
 }
