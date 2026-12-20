@@ -89,7 +89,7 @@ export interface AuditVerifyResult {
 }
 
 const SECRET_KEY = /token|secret|authorization|password|bearer|verifier|refresh|cookie|credential|admin/i;
-const SECRET_VALUE = /(?:Bearer\s+\S+)|(?:\bbsb_[A-Za-z0-9_-]+\b)|(?:sha256=[a-f0-9]{16,})/i;
+const SECRET_VALUE = /(?:Bearer\s+\S+)|(?:\bbsb_[A-Za-z0-9_-]+\b)|(?:sha256=[a-f0-9]{16,})|(?:\b[a-f0-9]{64}\b)/i;
 const CSV_INJECTION = /^[=+\-@\t\r]/;
 
 export function isAuditEventType(value: string): value is AuditEventType {
@@ -167,7 +167,20 @@ export function hashAuditPayload(payload: {
   detail: Record<string, unknown>;
   prevHash: string;
 }, hmacKey: string): string {
-  return createHmac('sha256', hmacKey).update(canonicalJson(payload), 'utf8').digest('hex');
+  // Hash only the public audit fields. Tokens, token hashes, and the HMAC key stay out of the serialized payload.
+  const publicPayload = {
+    seq: payload.seq,
+    id: payload.id,
+    createdAt: payload.createdAt,
+    eventType: payload.eventType,
+    actorKind: payload.actorKind,
+    actorId: payload.actorId,
+    botId: payload.botId,
+    outcome: payload.outcome,
+    detail: sanitizeAuditDetail(payload.detail),
+    prevHash: payload.prevHash,
+  };
+  return createHmac('sha256', hmacKey).update(canonicalJson(publicPayload), 'utf8').digest('hex');
 }
 
 export function signAuditHash(hash: string, hmacKey: string): string {

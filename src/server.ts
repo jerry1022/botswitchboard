@@ -152,11 +152,12 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
       store.touchLastSeen(bearerBot.id, new Date().toISOString());
       return { id: bearerBot.id };
     }
-    if (!store.oauthAccessTokenAccepted(token, new Date().toISOString())) return null;
-    const oauthBot = store.botForAcceptedOauthAccessToken(token);
-    if (!oauthBot) return null;
-    store.touchLastSeen(oauthBot.id, new Date().toISOString());
-    return { id: oauthBot.id };
+    const now = new Date().toISOString();
+    if (!store.oauthAccessTokenAccepted(token, now)) return null;
+    const oauthBotId = store.enabledBotIdForLiveOauthAccess(token, now);
+    if (!oauthBotId) return null;
+    store.touchLastSeen(oauthBotId, now);
+    return { id: oauthBotId };
   }
 
   function requireAdmin(req: Request, res: Response): boolean {

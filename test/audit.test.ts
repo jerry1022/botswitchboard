@@ -280,15 +280,25 @@ describe('audit hash inputs stay clear of oauth token hashes', () => {
     const source = readFileSync(new URL('../src/store.ts', import.meta.url), 'utf8');
     const server = readFileSync(new URL('../src/server.ts', import.meta.url), 'utf8');
     expect(source).toContain('SELECT revoked, access_expires_at FROM oauth_grants');
-    expect(source).toContain('botForAcceptedOauthAccessToken');
+    expect(source).toContain('enabledBotIdForLiveOauthAccess');
+    expect(source).toContain('SELECT id FROM bots WHERE enabled = 1');
+    expect(source).not.toContain('SELECT bot_id FROM oauth_grants');
     const authStart = source.indexOf('oauthAccessTokenAccepted');
     const authEnd = source.indexOf('findOauthGrantByRefreshHash');
-    expect(source.slice(authStart, authEnd)).not.toContain('SELECT * FROM oauth_grants');
+    const authSlice = source.slice(authStart, authEnd);
+    expect(authSlice).not.toContain('SELECT * FROM oauth_grants');
+    expect(authSlice).not.toContain('SELECT bot_id');
+    expect(authSlice).toContain('SELECT 1 AS present FROM oauth_grants');
+    expect(authSlice).toContain('WHERE bot_id = ?');
     expect(server).toContain('oauthAccessTokenAccepted');
-    expect(server).toContain('botForAcceptedOauthAccessToken');
+    expect(server).toContain('enabledBotIdForLiveOauthAccess');
     expect(server).not.toContain('authenticateOauthAccessToken');
+    expect(server).not.toContain('botForAcceptedOauthAccessToken');
     expect(server).not.toContain('resolveKnownBotId');
-    expect(readFileSync(new URL('../src/audit.ts', import.meta.url), 'utf8')).not.toContain('codeql[');
+    const auditSource = readFileSync(new URL('../src/audit.ts', import.meta.url), 'utf8');
+    expect(auditSource).not.toContain('codeql[');
+    expect(auditSource).toContain('const publicPayload');
+    expect(auditSource).not.toContain('hmacKey,');
     expect(readFileSync(new URL('../src/crypto.ts', import.meta.url), 'utf8')).toContain('export function safeEqual');
   });
 
@@ -327,15 +337,16 @@ describe('audit hash inputs stay clear of oauth token hashes', () => {
       refreshExpiresAt: new Date(Date.now() + 60_000).toISOString(),
       createdAt: new Date().toISOString(),
     });
-    const bot = store.authenticateOauthAccessToken(access, new Date().toISOString());
-    expect(bot?.id).toBe('oauth-bot');
+    expect(store.oauthAccessTokenAccepted(access, new Date().toISOString())).toBe(true);
+    const botId = store.enabledBotIdForLiveOauthAccess(access, new Date().toISOString());
+    expect(botId).toBe('oauth-bot');
     store.appendAudit({
       eventType: 'tool_call',
       actorKind: 'bot',
-      actorId: bot!.id,
-      botId: bot!.id,
+      actorId: botId,
+      botId,
       outcome: 'ok',
-      detail: { tool: 'bot_roster' },
+      detail: { tool: 'bot_roster', note: accessHash },
     });
     const blob = JSON.stringify(store.listAllAuditEvents());
     expect(blob).toContain('oauth-bot');
@@ -343,6 +354,23 @@ describe('audit hash inputs stay clear of oauth token hashes', () => {
     expect(blob).not.toContain(refresh);
     expect(blob).not.toContain(accessHash);
     expect(blob).not.toContain(refreshHash);
+    expect(blob).toContain('[redacted]');
+    expect(store.verifyAudit().ok).toBe(true);
+  });
+
+  it('drops token hashes from the payload that the audit HMAC serializes', () => {
+    const store = openStore();
+    const tokenHash = hashToken('should-not-be-hashed-into-audit');
+    const event = store.appendAudit({
+      eventType: 'auth_failure',
+      actorKind: 'system',
+      actorId: 'system',
+      botId: null,
+      outcome: 'denied',
+      detail: { reason: 'bad_token', digest: tokenHash },
+    });
+    expect(event.detail.digest).toBe('[redacted]');
+    expect(JSON.stringify(event)).not.toContain(tokenHash);
     expect(store.verifyAudit().ok).toBe(true);
   });
 });

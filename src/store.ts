@@ -1155,8 +1155,8 @@ export class Store {
     const prevHash = last ? last.hash : (checkpoint?.anchorHash ?? AUDIT_GENESIS_HASH);
     const createdAt = input.createdAt ?? new Date().toISOString();
     const detail = sanitizeAuditDetail(input.detail);
-    const actorId = sanitizeAuditId(input.actorId);
-    const botId = sanitizeAuditId(input.botId);
+    const actorId = this.publicAuditId(input.actorId);
+    const botId = this.publicAuditId(input.botId);
     const id = createId('aud');
     const hash = hashAuditPayload({
       seq,
@@ -1935,23 +1935,36 @@ export class Store {
   }
 
   /**
-   * Return the enabled bot for a live OAuth access token.
-   * Call only after `oauthAccessTokenAccepted`. The id is read from `bots`.
+   * Public bot id for a live OAuth access token.
+   * Grant columns are only an existence check. The returned id is copied from `bots`.
    */
-  botForAcceptedOauthAccessToken(token: string): Bot | null {
+  enabledBotIdForLiveOauthAccess(token: string, nowIso: string): string | null {
+    if (!this.oauthAccessTokenAccepted(token, nowIso)) return null;
     const presented = hashToken(token);
-    const row = asObject<{ bot_id: string }>(
-      this.db.prepare(`SELECT bot_id FROM oauth_grants WHERE access_token_hash = ?`).get(presented),
-    );
-    if (!row) return null;
-    const bot = this.getBot(row.bot_id);
-    if (!bot || !bot.enabled) return null;
-    return bot;
+    const rows = this.db.prepare(`SELECT id FROM bots WHERE enabled = 1`).all() as unknown as Array<{ id: string }>;
+    let matched: string | null = null;
+    for (const row of rows) {
+      const publicId = row.id;
+      const hit = this.db
+        .prepare(
+          `SELECT 1 AS present FROM oauth_grants
+           WHERE bot_id = ? AND access_token_hash = ? AND revoked = 0 AND access_expires_at > ?`,
+        )
+        .get(publicId, presented, nowIso);
+      if (hit) matched = publicId;
+    }
+    return matched;
   }
 
-  authenticateOauthAccessToken(token: string, nowIso: string): Bot | null {
-    if (!this.oauthAccessTokenAccepted(token, nowIso)) return null;
-    return this.botForAcceptedOauthAccessToken(token);
+  /** Replace a caller-supplied id with the matching `bots.id` when one exists. */
+  private publicAuditId(value: string | null): string | null {
+    const cleaned = sanitizeAuditId(value);
+    if (!cleaned) return null;
+    const rows = this.db.prepare(`SELECT id FROM bots`).all() as unknown as Array<{ id: string }>;
+    for (const row of rows) {
+      if (row.id === cleaned) return row.id;
+    }
+    return cleaned;
   }
 
   findOauthGrantByRefreshHash(refreshHash: string): OauthGrant | null {
