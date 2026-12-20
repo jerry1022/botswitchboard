@@ -153,12 +153,10 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
       return { id: bearerBot.id };
     }
     if (!store.oauthAccessTokenAccepted(token, new Date().toISOString())) return null;
-    const oauthBot = store.authenticateOauthAccessToken(token, new Date().toISOString());
+    const oauthBot = store.botForAcceptedOauthAccessToken(token);
     if (!oauthBot) return null;
-    const knownId = store.resolveKnownBotId(oauthBot.id);
-    if (!knownId) return null;
-    store.touchLastSeen(knownId, new Date().toISOString());
-    return { id: knownId };
+    store.touchLastSeen(oauthBot.id, new Date().toISOString());
+    return { id: oauthBot.id };
   }
 
   function requireAdmin(req: Request, res: Response): boolean {

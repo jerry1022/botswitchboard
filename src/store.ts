@@ -25,7 +25,7 @@ import {
   type AuditRetention,
   type AuditVerifyResult,
 } from './audit.js';
-import { createId, dummyTokenHash, hashOpaqueToken, hashToken, safeEqual, safeEqualHex } from './crypto.js';
+import { createId, dummyTokenHash, hashOpaqueToken, hashToken, safeEqualHex } from './crypto.js';
 import type { OauthAuthCode, OauthClient, OauthGrant, OauthGrantPublic, TokenEndpointAuthMethod } from './oauth.js';
 import { likePattern } from './validate.js';
 import type {
@@ -1156,8 +1156,7 @@ export class Store {
     const createdAt = input.createdAt ?? new Date().toISOString();
     const detail = sanitizeAuditDetail(input.detail);
     const actorId = sanitizeAuditId(input.actorId);
-    const requestedBotId = sanitizeAuditId(input.botId);
-    const botId = requestedBotId ? (this.resolveKnownBotId(requestedBotId) ?? requestedBotId) : null;
+    const botId = sanitizeAuditId(input.botId);
     const id = createId('aud');
     const hash = hashAuditPayload({
       seq,
@@ -1936,30 +1935,23 @@ export class Store {
   }
 
   /**
-   * Resolve the bot for a live OAuth access token by scanning the bots table.
-   * The returned id comes from `bots`, not from the grant row that stores token hashes.
+   * Return the enabled bot for a live OAuth access token.
+   * Call only after `oauthAccessTokenAccepted`. The id is read from `bots`.
    */
-  authenticateOauthAccessToken(token: string, nowIso: string): Bot | null {
-    if (!this.oauthAccessTokenAccepted(token, nowIso)) return null;
+  botForAcceptedOauthAccessToken(token: string): Bot | null {
     const presented = hashToken(token);
     const row = asObject<{ bot_id: string }>(
       this.db.prepare(`SELECT bot_id FROM oauth_grants WHERE access_token_hash = ?`).get(presented),
     );
     if (!row) return null;
-    const knownId = this.resolveKnownBotId(row.bot_id);
-    if (!knownId) return null;
-    const bot = this.getBot(knownId);
+    const bot = this.getBot(row.bot_id);
     if (!bot || !bot.enabled) return null;
     return bot;
   }
 
-  /** Return the bots-table id for a candidate, or null. */
-  resolveKnownBotId(candidate: string): string | null {
-    let found: string | null = null;
-    for (const bot of this.listBots()) {
-      if (safeEqual(bot.id, candidate)) found = bot.id;
-    }
-    return found;
+  authenticateOauthAccessToken(token: string, nowIso: string): Bot | null {
+    if (!this.oauthAccessTokenAccepted(token, nowIso)) return null;
+    return this.botForAcceptedOauthAccessToken(token);
   }
 
   findOauthGrantByRefreshHash(refreshHash: string): OauthGrant | null {

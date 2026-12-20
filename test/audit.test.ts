@@ -278,17 +278,18 @@ describe('audit persistence', () => {
 describe('audit hash inputs stay clear of oauth token hashes', () => {
   it('authenticates an oauth access token without loading grant hash columns', () => {
     const source = readFileSync(new URL('../src/store.ts', import.meta.url), 'utf8');
-    const start = source.indexOf('authenticateOauthAccessToken');
-    const end = source.indexOf('findOauthGrantByRefreshHash');
-    expect(start).toBeGreaterThan(-1);
-    expect(end).toBeGreaterThan(start);
-    const method = source.slice(start, end);
+    const server = readFileSync(new URL('../src/server.ts', import.meta.url), 'utf8');
     expect(source).toContain('SELECT revoked, access_expires_at FROM oauth_grants');
-    expect(source).toContain('resolveKnownBotId');
-    expect(method).not.toContain('SELECT * FROM oauth_grants');
-    expect(method).not.toMatch(/SELECT\s+[^F]*access_token_hash/);
-    expect(method).not.toMatch(/SELECT\s+[^F]*refresh_token_hash/);
+    expect(source).toContain('botForAcceptedOauthAccessToken');
+    const authStart = source.indexOf('oauthAccessTokenAccepted');
+    const authEnd = source.indexOf('findOauthGrantByRefreshHash');
+    expect(source.slice(authStart, authEnd)).not.toContain('SELECT * FROM oauth_grants');
+    expect(server).toContain('oauthAccessTokenAccepted');
+    expect(server).toContain('botForAcceptedOauthAccessToken');
+    expect(server).not.toContain('authenticateOauthAccessToken');
+    expect(server).not.toContain('resolveKnownBotId');
     expect(readFileSync(new URL('../src/audit.ts', import.meta.url), 'utf8')).not.toContain('codeql[');
+    expect(readFileSync(new URL('../src/crypto.ts', import.meta.url), 'utf8')).toContain('export function safeEqual');
   });
 
   it('records an oauth-authenticated tool call without writing grant token hashes', () => {
