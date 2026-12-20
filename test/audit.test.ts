@@ -274,3 +274,73 @@ describe('audit persistence', () => {
     expect(readFileSync(join(dir, 'audit-hmac.key'), 'utf8').trim()).toBe(key);
   });
 });
+
+describe('audit hash inputs stay clear of oauth token hashes', () => {
+  it('authenticates an oauth access token without loading grant hash columns', () => {
+    const source = readFileSync(new URL('../src/store.ts', import.meta.url), 'utf8');
+    const start = source.indexOf('authenticateOauthAccessToken');
+    const end = source.indexOf('findOauthGrantByRefreshHash');
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const method = source.slice(start, end);
+    expect(method).toContain('SELECT bot_id, revoked, access_expires_at FROM oauth_grants');
+    expect(method).not.toContain('SELECT * FROM oauth_grants');
+    expect(method).not.toMatch(/SELECT\s+[^F]*access_token_hash/);
+    expect(method).not.toMatch(/SELECT\s+[^F]*refresh_token_hash/);
+    expect(readFileSync(new URL('../src/audit.ts', import.meta.url), 'utf8')).not.toContain('codeql[');
+  });
+
+  it('records an oauth-authenticated tool call without writing grant token hashes', () => {
+    const store = openStore();
+    store.upsertBot({
+      id: 'oauth-bot',
+      name: 'OAuth Bot',
+      vendor: 'openai',
+      tokenHash: hashToken('token-oauth-audit'),
+      wakeMode: 'poll',
+      wakeUrl: null,
+      wakeSecret: null,
+      wakeAuthorization: null,
+      email: null,
+    });
+    const access = 'oauth-access-token-value';
+    const refresh = 'oauth-refresh-token-value';
+    const accessHash = hashToken(access);
+    const refreshHash = hashToken(refresh);
+    store.insertOauthClient({
+      clientId: 'cli_audit',
+      clientName: 'Audit Client',
+      redirectUris: ['https://chatgpt.com/connector_platform_oauth_redirect'],
+      tokenEndpointAuthMethod: 'none',
+      clientSecretHash: null,
+      createdAt: new Date().toISOString(),
+    });
+    store.insertOauthGrant({
+      id: 'ogr_audit',
+      clientId: 'cli_audit',
+      botId: 'oauth-bot',
+      accessTokenHash: accessHash,
+      refreshTokenHash: refreshHash,
+      accessExpiresAt: new Date(Date.now() + 60_000).toISOString(),
+      refreshExpiresAt: new Date(Date.now() + 60_000).toISOString(),
+      createdAt: new Date().toISOString(),
+    });
+    const bot = store.authenticateOauthAccessToken(access, new Date().toISOString());
+    expect(bot?.id).toBe('oauth-bot');
+    store.appendAudit({
+      eventType: 'tool_call',
+      actorKind: 'bot',
+      actorId: bot!.id,
+      botId: bot!.id,
+      outcome: 'ok',
+      detail: { tool: 'bot_roster' },
+    });
+    const blob = JSON.stringify(store.listAllAuditEvents());
+    expect(blob).toContain('oauth-bot');
+    expect(blob).not.toContain(access);
+    expect(blob).not.toContain(refresh);
+    expect(blob).not.toContain(accessHash);
+    expect(blob).not.toContain(refreshHash);
+    expect(store.verifyAudit().ok).toBe(true);
+  });
+});

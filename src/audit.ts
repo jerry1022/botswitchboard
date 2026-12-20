@@ -167,8 +167,6 @@ export function hashAuditPayload(payload: {
   detail: Record<string, unknown>;
   prevHash: string;
 }, hmacKey: string): string {
-  // Chain HMAC is an integrity check over public audit fields, not password storage.
-  // codeql[js/insufficient-password-hash]
   return createHmac('sha256', hmacKey).update(canonicalJson(payload), 'utf8').digest('hex');
 }
 

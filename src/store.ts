@@ -468,26 +468,6 @@ function sanitizeAuditId(value: string | null): string | null {
   return match ? match[0] : null;
 }
 
-function publicBot(bot: Bot): Bot {
-  return {
-    id: bot.id,
-    name: bot.name,
-    vendor: bot.vendor,
-    tokenHash: bot.tokenHash,
-    wakeMode: bot.wakeMode,
-    wakeUrl: bot.wakeUrl,
-    wakeSecret: bot.wakeSecret,
-    wakeAuthorization: bot.wakeAuthorization,
-    email: bot.email,
-    createdAt: bot.createdAt,
-    lastSeenAt: bot.lastSeenAt,
-    enabled: bot.enabled,
-    paused: bot.paused,
-    pausedReason: bot.pausedReason,
-    pausedAt: bot.pausedAt,
-  };
-}
-
 function parseStringArray(raw: string): string[] {
   try {
     const value = JSON.parse(raw) as unknown;
@@ -1941,8 +1921,12 @@ export class Store {
   authenticateOauthAccessToken(token: string, nowIso: string): Bot | null {
     const usable = token.length >= 8 && token.length <= 512;
     const presented = usable ? hashToken(token) : dummyTokenHash();
-    const row = asObject<OauthGrantRow>(
-      this.db.prepare(`SELECT * FROM oauth_grants WHERE access_token_hash = ?`).get(presented),
+    // Select only public grant fields. Token hashes stay in the WHERE clause and
+    // are never loaded into values that later enter the audit hash.
+    const row = asObject<{ bot_id: string; revoked: number; access_expires_at: string }>(
+      this.db
+        .prepare(`SELECT bot_id, revoked, access_expires_at FROM oauth_grants WHERE access_token_hash = ?`)
+        .get(presented),
     );
     if (!row || !usable) {
       safeEqualHex(presented, dummyTokenHash());
@@ -1951,7 +1935,7 @@ export class Store {
     if (row.revoked === 1 || row.access_expires_at <= nowIso) return null;
     const bot = this.getBot(row.bot_id);
     if (!bot || !bot.enabled) return null;
-    return publicBot(bot);
+    return bot;
   }
 
   findOauthGrantByRefreshHash(refreshHash: string): OauthGrant | null {
