@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { safeEqualHex } from './crypto.js';
@@ -166,8 +166,8 @@ export function hashAuditPayload(payload: {
   outcome: string;
   detail: Record<string, unknown>;
   prevHash: string;
-}): string {
-  return createHash('sha256').update(canonicalJson(payload), 'utf8').digest('hex');
+}, hmacKey: string): string {
+  return createHmac('sha256', hmacKey).update(canonicalJson(payload), 'utf8').digest('hex');
 }
 
 export function signAuditHash(hash: string, hmacKey: string): string {
@@ -403,7 +403,7 @@ export function verifyAuditChain(
       outcome: event.outcome,
       detail: event.detail,
       prevHash: event.prevHash,
-    });
+    }, hmacKey ?? 'botswitchboard-audit-chain');
     if (!safeEqualHex(computed, event.hash)) {
       return fail(ordered.length, hmacChecked, checkpoint, 'hash_mismatch');
     }

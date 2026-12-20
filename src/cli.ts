@@ -355,6 +355,11 @@ async function auditVerify(flags: Map<string, string | true>, target: string | u
     configPath: configPath ?? (existsSync(defaultConfigPath()) ? defaultConfigPath() : null),
     databasePath: absolute.endsWith('.jsonl') ? null : absolute,
   });
+  if (!hmacKey) {
+    console.error('audit verify requires the HMAC key (--key or --config)');
+    process.exitCode = 1;
+    return;
+  }
   const looksJsonl = absolute.endsWith('.jsonl') || absolute.endsWith('.json');
   if (looksJsonl) {
     const parsed = parseAuditJsonl(readFileSync(absolute, 'utf8'));
@@ -362,7 +367,7 @@ async function auditVerify(flags: Map<string, string | true>, target: string | u
     printVerify(result);
     return;
   }
-  const store = new Store(absolute, hmacKey ? { auditHmacKey: hmacKey } : {});
+  const store = new Store(absolute, { auditHmacKey: hmacKey });
   try {
     printVerify(store.verifyAudit(hmacKey));
   } finally {

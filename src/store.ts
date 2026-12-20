@@ -1189,7 +1189,7 @@ export class Store {
       outcome: input.outcome,
       detail,
       prevHash,
-    });
+    }, this.auditHmacKey);
     const signature = signAuditHash(hash, this.auditHmacKey);
     this.db
       .prepare(

@@ -411,7 +411,7 @@ A bot that is about to `git_push`, tag a `release`, `deploy`, `external_post`, o
 
 ## Audit log
 
-The Audit / 稽核紀錄 tab lists security-relevant events after you enter the admin token. Each row stores the tool name or event type, bot id, outcome (`ok`, `denied`, or `error`), and a SHA-256 hash chained to the previous row. An HMAC-SHA256 signature uses a key in `audit-hmac.key` next to the config file (mode `0600`). Rows never store message bodies, tool arguments, bearer tokens, OAuth tokens, or webhook secrets. Outbound webhook rows keep the host and status only.
+The Audit / 稽核紀錄 tab lists security-relevant events after you enter the admin token. Each row stores the tool name or event type, bot id, outcome (`ok`, `denied`, or `error`), and an HMAC-SHA256 hash chained to the previous row. The same key signs the row and lives in `audit-hmac.key` next to the config file (mode `0600` on POSIX). Rows never store message bodies, tool arguments, bearer tokens, OAuth tokens, or webhook secrets. Outbound webhook rows keep the host and status only.
 
 `GET /api/admin/audit` filters by bot, event type, and time range, with a hard list limit of 200. `GET /api/admin/audit/export?format=jsonl` or `format=csv` downloads the chain. CSV cells that start with `=`, `+`, `-`, `@`, tab, or CR are prefixed with `'`. `GET /api/admin/audit/verify` recomputes the chain. The same checks are available as `botswitchboard audit export` and `botswitchboard audit verify <file|db>`.
 

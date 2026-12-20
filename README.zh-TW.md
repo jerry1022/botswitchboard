@@ -411,7 +411,7 @@ Claude Code（`CLAUDE.md`）、Codex（`AGENTS.md`）、Gemini CLI（`GEMINI.md`
 
 ## 稽核紀錄
 
-「稽核紀錄」分頁在輸入管理員權杖後列出安全相關事件。每一列保存工具名稱或事件類型、機器人 id、結果（`ok`、`denied` 或 `error`），以及與前一列串起來的 SHA-256 雜湊。HMAC-SHA256 簽章使用設定檔旁的 `audit-hmac.key`（權限 `0600`）。紀錄不保存訊息本文、工具參數、Bearer 權杖、OAuth 權杖或 webhook 密鑰。對外 webhook 只留主機名稱與狀態。
+「稽核紀錄」分頁在輸入管理員權杖後列出安全相關事件。每一列保存工具名稱或事件類型、機器人 id、結果（`ok`、`denied` 或 `error`），以及與前一列串起來的 HMAC-SHA256 雜湊。同一把金鑰也用來簽章，放在設定檔旁的 `audit-hmac.key`（POSIX 權限 `0600`）。紀錄不保存訊息本文、工具參數、Bearer 權杖、OAuth 權杖或 webhook 密鑰。對外 webhook 只留主機名稱與狀態。
 
 `GET /api/admin/audit` 可用機器人、事件類型與時間範圍過濾，列表上限 200 筆。`GET /api/admin/audit/export?format=jsonl` 或 `format=csv` 可下載整條鏈。CSV 若儲存格以 `=`、`+`、`-`、`@`、Tab 或 CR 開頭，會加上 `'` 前綴。`GET /api/admin/audit/verify` 會重算鏈結。同樣的檢查可用 `botswitchboard audit export` 與 `botswitchboard audit verify <file|db>`。
 
