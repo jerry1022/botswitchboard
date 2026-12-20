@@ -13,6 +13,10 @@
     "dedupeWindowSeconds": 600,
     "chainWindowSeconds": 900
   },
+  "audit": {
+    "maxRows": 50000,
+    "maxDays": 90
+  },
   "bots": [
     {
       "id": "grok-bot",

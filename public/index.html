@@ -34,6 +34,7 @@
           <span data-i18n="viewApprovals">Approvals</span>
           <span class="pending-badge" id="approvals-badge" hidden>0</span>
         </button>
+        <button type="button" id="view-audit" data-view="audit" aria-pressed="false" data-i18n="viewAudit">Audit</button>
       </div>
       <button type="button" id="add-bot" class="add-bot" data-i18n="addBot">Add Bot</button>
       <div class="lang" role="group" id="lang-switch" data-i18n-aria="language">
@@ -185,6 +186,47 @@
           </section>
         </div>
         <p id="approvals-result" class="compose-result" role="status"></p>
+      </section>
+      <section id="audit-view" class="audit-view" hidden>
+        <div class="brain-toolbar">
+          <h2 data-i18n="auditTitle">Audit</h2>
+          <p class="office-hint" data-i18n="auditHint">Tamper-evident log of tool calls, auth failures, kill-switch changes, approvals, bot admin, OAuth, and webhook deliveries. Message bodies and secrets are not stored.</p>
+          <span class="badge" id="audit-integrity" data-i18n="auditNeedToken">Admin token required</span>
+        </div>
+        <div class="audit-toolbar">
+          <label class="brain-field">
+            <span data-i18n="adminToken">Admin token</span>
+            <input id="audit-admin-token" type="password" autocomplete="off" data-i18n-placeholder="adminPlaceholder" placeholder="This tab only" />
+          </label>
+          <label>
+            <span data-i18n="auditBot">Bot</span>
+            <input id="audit-bot" type="text" autocomplete="off" spellcheck="false" />
+          </label>
+          <label>
+            <span data-i18n="auditEvent">Event</span>
+            <select id="audit-event"></select>
+          </label>
+          <label>
+            <span data-i18n="auditSince">Since</span>
+            <input id="audit-since" type="datetime-local" />
+          </label>
+          <label>
+            <span data-i18n="auditUntil">Until</span>
+            <input id="audit-until" type="datetime-local" />
+          </label>
+          <button type="button" id="audit-refresh" data-i18n="auditRefresh">Refresh</button>
+          <button type="button" id="audit-export-jsonl" data-i18n="auditExportJsonl">Export JSONL</button>
+          <button type="button" id="audit-export-csv" data-i18n="auditExportCsv">Export CSV</button>
+          <button type="button" id="audit-verify" data-i18n="auditVerify">Verify chain</button>
+        </div>
+        <p id="audit-result" class="compose-result" role="status"></p>
+        <section class="panel audit-panel">
+          <header>
+            <h2 data-i18n="auditLog">Audit log</h2>
+            <span class="hint" id="audit-count"></span>
+          </header>
+          <div class="panel-body" id="audit-list"></div>
+        </section>
       </section>
       <section id="office-view" class="office-view">
         <div class="office-toolbar">

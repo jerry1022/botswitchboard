@@ -1,6 +1,14 @@
 import './quiet.js';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import {
+  auditEventsToCsv,
+  auditExportJsonl,
+  loadOrCreateAuditHmacKey,
+  parseAuditJsonl,
+  resolveAuditHmacKey,
+  verifyAuditChain,
+} from './audit.js';
 import { buildInitialConfig, defaultConfigPath, loadConfig, syncBots, writeConfig, type BotFile } from './config.js';
 import { createSecret, createToken, redactSecrets } from './crypto.js';
 import { ensurePrivateDirectory, protectDesktopScope } from './permissions.js';
@@ -62,10 +70,22 @@ Usage:
   botswitchboard start [--config path] [--port 3737] [--host 127.0.0.1]
   botswitchboard demo [--port 3737] [--host 127.0.0.1]
   botswitchboard add-bot --id <id> --name <name> --vendor <vendor> [--wake-mode poll]
+  botswitchboard audit verify <file|db> [--config path] [--key path]
+  botswitchboard audit export [--config path] [--format jsonl|csv] [--out path]
 
 Vendors: ${VENDORS.join(', ')}
 Wake modes: webhook, poll, email_webhook
 `);
+}
+
+function openConfiguredStore(configPath: string): { store: Store; loaded: ReturnType<typeof loadConfig> } {
+  const loaded = loadConfig(configPath);
+  const auditHmacKey = loadOrCreateAuditHmacKey(dirname(loaded.configPath));
+  const store = new Store(loaded.databasePath, {
+    auditHmacKey,
+    auditRetention: loaded.audit,
+  });
+  return { store, loaded };
 }
 
 function protectDesktopFiles(configPath: string | null, databasePath: string | null): void {
@@ -96,6 +116,7 @@ async function init(flags: Map<string, string | true>): Promise<void> {
   if (isDesktopManaged()) ensurePrivateDirectory(dirname(configPath));
   const file = buildInitialConfig();
   writeConfig(configPath, file);
+  loadOrCreateAuditHmacKey(dirname(configPath));
   protectDesktopFiles(configPath, null);
   printIssued(file, configPath);
 }
@@ -117,7 +138,11 @@ async function start(flags: Map<string, string | true>): Promise<void> {
   });
   const host = resolveListenHost(loaded.host);
   const port = loaded.port;
-  const store = new Store(loaded.databasePath);
+  const auditHmacKey = loadOrCreateAuditHmacKey(dirname(loaded.configPath));
+  const store = new Store(loaded.databasePath, {
+    auditHmacKey,
+    auditRetention: loaded.audit,
+  });
   syncBots(store, loaded.file.bots);
   protectDesktopFiles(loaded.configPath, loaded.databasePath);
   const board = new Switchboard({
@@ -217,7 +242,10 @@ async function addBot(flags: Map<string, string | true>): Promise<void> {
   };
   const next = { ...loaded.file, bots: [...loaded.file.bots, bot] };
   writeConfig(configPath, next);
-  const store = new Store(loaded.databasePath);
+  const store = new Store(loaded.databasePath, {
+    auditHmacKey: loadOrCreateAuditHmacKey(dirname(loaded.configPath)),
+    auditRetention: loaded.audit,
+  });
   try {
     syncBots(store, [bot]);
   } finally {
@@ -300,6 +328,82 @@ async function serve(
   });
 }
 
+async function auditCommand(flags: Map<string, string | true>, positionals: string[]): Promise<void> {
+  const sub = positionals[1];
+  if (sub === 'verify') return auditVerify(flags, positionals[2]);
+  if (sub === 'export') return auditExport(flags);
+  console.error('audit requires verify or export');
+  process.exitCode = 1;
+}
+
+async function auditVerify(flags: Map<string, string | true>, target: string | undefined): Promise<void> {
+  if (!target) {
+    console.error('audit verify requires a JSONL file or SQLite database path');
+    process.exitCode = 1;
+    return;
+  }
+  const absolute = resolve(target);
+  if (!existsSync(absolute)) {
+    console.error(`Not found: ${absolute}`);
+    process.exitCode = 1;
+    return;
+  }
+  const configPath = flagString(flags, 'config');
+  const keyPath = flagString(flags, 'key');
+  const hmacKey = resolveAuditHmacKey({
+    keyPath: keyPath ?? null,
+    configPath: configPath ?? (existsSync(defaultConfigPath()) ? defaultConfigPath() : null),
+    databasePath: absolute.endsWith('.jsonl') ? null : absolute,
+  });
+  if (!hmacKey) {
+    console.error('audit verify requires the HMAC key (--key or --config)');
+    process.exitCode = 1;
+    return;
+  }
+  const looksJsonl = absolute.endsWith('.jsonl') || absolute.endsWith('.json');
+  if (looksJsonl) {
+    const parsed = parseAuditJsonl(readFileSync(absolute, 'utf8'));
+    const result = verifyAuditChain(parsed.events, parsed.checkpoint, hmacKey);
+    printVerify(result);
+    return;
+  }
+  const store = new Store(absolute, { auditHmacKey: hmacKey });
+  try {
+    printVerify(store.verifyAudit(hmacKey));
+  } finally {
+    store.close();
+  }
+}
+
+function printVerify(result: { ok: boolean; checked: number; hmacChecked: boolean; reason: string | null }): void {
+  if (result.ok) {
+    console.log(`audit chain ok (${result.checked} row(s)${result.hmacChecked ? ', hmac verified' : ', hash chain only'})`);
+    return;
+  }
+  console.error(`audit chain failed: ${result.reason ?? 'unknown'} (${result.checked} row(s) checked)`);
+  process.exitCode = 1;
+}
+
+async function auditExport(flags: Map<string, string | true>): Promise<void> {
+  const configPath = resolve(flagString(flags, 'config') ?? defaultConfigPath());
+  const format = flagString(flags, 'format') ?? 'jsonl';
+  if (format !== 'jsonl' && format !== 'csv') {
+    console.error('format must be jsonl or csv');
+    process.exitCode = 1;
+    return;
+  }
+  const { store } = openConfiguredStore(configPath);
+  try {
+    const events = store.listAuditForExport(10_000);
+    const body = format === 'csv' ? auditEventsToCsv(events) : auditExportJsonl(store.getAuditCheckpoint(), events);
+    const out = flagString(flags, 'out');
+    if (out) writeFileSync(resolve(out), body, { encoding: 'utf8', mode: 0o600 });
+    else process.stdout.write(body);
+  } finally {
+    store.close();
+  }
+}
+
 async function main(): Promise<void> {
   const { flags, positionals } = parseArgs(process.argv.slice(2));
   const command = positionals[0] ?? 'help';
@@ -311,6 +415,7 @@ async function main(): Promise<void> {
   if (command === 'start') return start(flags);
   if (command === 'demo') return demo(flags);
   if (command === 'add-bot') return addBot(flags);
+  if (command === 'audit') return auditCommand(flags, positionals);
   console.error(`Unknown command ${command}`);
   help();
   process.exitCode = 1;

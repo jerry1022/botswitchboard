@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { recordAuditSafe } from './audit.js';
 import { createId, createToken, hashClientSecret, hashToken, safeEqual, verifyClientSecret } from './crypto.js';
 import {
   ACCESS_TOKEN_TTL_MS,
@@ -121,6 +122,14 @@ export function handleRegister(store: Store, req: Request, res: Response): void 
     tokenEndpointAuthMethod: method,
     clientSecretHash: clientSecret ? hashClientSecret(clientSecret) : null,
     createdAt,
+  });
+  recordAuditSafe(store, {
+    eventType: 'oauth_client_register',
+    actorKind: 'oauth',
+    actorId: clientId,
+    botId: null,
+    outcome: 'ok',
+    detail: { clientId, authMethod: method },
   });
   res.status(201).json({
     client_id: clientId,
@@ -342,8 +351,9 @@ function issueTokens(store: Store, clientId: string, botId: string): {
   const now = Date.now();
   const access = createToken();
   const refresh = createOpaqueToken();
+  const grantId = createId('ogr');
   store.insertOauthGrant({
-    id: createId('ogr'),
+    id: grantId,
     clientId,
     botId,
     accessTokenHash: hashToken(access),
@@ -351,6 +361,14 @@ function issueTokens(store: Store, clientId: string, botId: string): {
     accessExpiresAt: isoAfter(ACCESS_TOKEN_TTL_MS, now),
     refreshExpiresAt: isoAfter(REFRESH_TOKEN_TTL_MS, now),
     createdAt: new Date(now).toISOString(),
+  });
+  recordAuditSafe(store, {
+    eventType: 'oauth_token_issue',
+    actorKind: 'oauth',
+    actorId: clientId,
+    botId,
+    outcome: 'ok',
+    detail: { clientId, grantId, grant: 'authorization_code' },
   });
   return {
     access_token: access,
@@ -369,6 +387,14 @@ export function handleToken(store: Store, issuer: string, req: Request, res: Res
   const clientId = bodyString(body, 'client_id');
   const clientSecret = bodyString(body, 'client_secret');
   if (!clientId || !clientAuthOk(store, clientId, clientSecret)) {
+    recordAuditSafe(store, {
+      eventType: 'auth_failure',
+      actorKind: 'oauth',
+      actorId: clientId || null,
+      botId: null,
+      outcome: 'denied',
+      detail: { path: '/oauth/token', reason: 'invalid_client' },
+    });
     res.status(401).json({ error: 'invalid_client' });
     return;
   }
@@ -437,6 +463,14 @@ export function handleToken(store: Store, issuer: string, req: Request, res: Res
       res.status(400).json({ error: 'invalid_grant' });
       return;
     }
+    recordAuditSafe(store, {
+      eventType: 'oauth_token_issue',
+      actorKind: 'oauth',
+      actorId: clientId,
+      botId: null,
+      outcome: 'ok',
+      detail: { clientId, grant: 'refresh_token' },
+    });
     res.status(200).json({
       access_token: access,
       token_type: 'Bearer',
@@ -467,5 +501,13 @@ export function handleRevokeOauthToken(store: Store, id: string, res: Response):
     return;
   }
   store.revokeOauthGrant(id, new Date().toISOString());
+  recordAuditSafe(store, {
+    eventType: 'oauth_token_revoke',
+    actorKind: 'admin',
+    actorId: 'admin',
+    botId: null,
+    outcome: 'ok',
+    detail: { grantId: id, revoked: true },
+  });
   res.status(200).json({ revoked: true, id });
 }

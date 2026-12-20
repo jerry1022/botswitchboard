@@ -9,6 +9,12 @@ import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { adminFromRequest, bearerFromRequest } from './auth.js';
+import {
+  AUDIT_EXPORT_MAX,
+  auditEventsToCsv,
+  auditExportJsonl,
+  recordAuditSafe,
+} from './audit.js';
 import { appendBotConfig } from './config.js';
 import { safeEqual } from './crypto.js';
 import { ServiceError } from './errors.js';
@@ -35,7 +41,7 @@ import type { Switchboard } from './service.js';
 import type { Store } from './store.js';
 import { resolveListenHost } from './runtime-policy.js';
 import { LIMITS } from './types.js';
-import { normalizeBotId } from './validate.js';
+import { normalizeBotId, parseAuditQuery } from './validate.js';
 import { VERSION } from './version.js';
 
 export const CONTENT_SECURITY_POLICY =
@@ -141,19 +147,42 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   function authenticate(req: Request): { id: string } | null {
     const token = bearerFromRequest(req.get('authorization'), req.originalUrl);
     if (!token) return null;
-    const bot = store.authenticate(token) ?? store.authenticateOauthAccessToken(token, new Date().toISOString());
-    if (!bot) return null;
-    store.touchLastSeen(bot.id, new Date().toISOString());
-    return { id: bot.id };
+    const bearerBot = store.authenticate(token);
+    if (bearerBot) {
+      store.touchLastSeen(bearerBot.id, new Date().toISOString());
+      return { id: bearerBot.id };
+    }
+    const now = new Date().toISOString();
+    if (!store.liveGrantAccepted(token, now)) return null;
+    const grantBotId = store.enabledBotIdForLiveGrant(token, now);
+    if (!grantBotId) return null;
+    store.touchLastSeen(grantBotId, now);
+    return { id: grantBotId };
   }
 
   function requireAdmin(req: Request, res: Response): boolean {
     if (!runtime.adminToken) {
+      recordAuditSafe(store, {
+        eventType: 'auth_failure',
+        actorKind: 'admin',
+        actorId: null,
+        botId: null,
+        outcome: 'denied',
+        detail: { path: req.path, reason: 'admin_disabled' },
+      });
       res.status(401).json({ error: 'admin_disabled' });
       return false;
     }
     const presented = adminFromRequest(req.get('authorization'), req.get('x-admin-token')) ?? '';
     if (!safeEqual(presented, runtime.adminToken)) {
+      recordAuditSafe(store, {
+        eventType: 'auth_failure',
+        actorKind: 'admin',
+        actorId: null,
+        botId: null,
+        outcome: 'denied',
+        detail: { path: req.path, reason: 'unauthorized' },
+      });
       res.status(401).json({ error: 'unauthorized' });
       return false;
     }
@@ -485,6 +514,83 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     }
   });
 
+  const auditLimiter = rateLimit({
+    windowMs: 60_000,
+    max: LIMITS.auditPerMinute,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      res.setHeader('cache-control', 'no-store');
+      res.status(429).json({ error: 'rate_limited' });
+    },
+  });
+
+  app.get('/api/admin/audit', auditLimiter, (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const query = parseAuditQuery(req.query as Record<string, unknown>);
+      const listed = store.listAudit({
+        botId: query.botId,
+        eventType: query.eventType,
+        since: query.since,
+        until: query.until,
+        limit: query.limit,
+        offset: query.offset,
+      });
+      const verified = store.verifyAudit();
+      res.json({
+        events: listed.events,
+        total: listed.total,
+        limit: query.limit,
+        offset: query.offset,
+        integrity: {
+          ok: verified.ok,
+          checked: verified.checked,
+          hmacChecked: verified.hmacChecked,
+          reason: verified.reason,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/admin/audit/export', auditLimiter, (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const query = parseAuditQuery(req.query as Record<string, unknown>, AUDIT_EXPORT_MAX, AUDIT_EXPORT_MAX);
+      const format = query.format;
+      const events = store.listAuditForExport(Math.min(query.limit, AUDIT_EXPORT_MAX));
+      const checkpoint = store.getAuditCheckpoint();
+      if (format === 'csv') {
+        res.setHeader('content-type', 'text/csv; charset=utf-8');
+        res.setHeader('content-disposition', 'attachment; filename="botswitchboard-audit.csv"');
+        res.status(200).send(auditEventsToCsv(events));
+        return;
+      }
+      res.setHeader('content-type', 'application/x-ndjson; charset=utf-8');
+      res.setHeader('content-disposition', 'attachment; filename="botswitchboard-audit.jsonl"');
+      res.status(200).send(auditExportJsonl(checkpoint, events));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/admin/audit/verify', auditLimiter, (req, res) => {
+    res.setHeader('cache-control', 'no-store');
+    if (!requireAdmin(req, res)) return;
+    const verified = store.verifyAudit();
+    res.status(verified.ok ? 200 : 409).json({
+      ok: verified.ok,
+      checked: verified.checked,
+      hmacChecked: verified.hmacChecked,
+      reason: verified.reason,
+      checkpoint: verified.checkpoint,
+    });
+  });
+
   app.get('/api/admin/oauth/tokens', oauthLimiter, (req, res) => {
     res.setHeader('cache-control', 'no-store');
     if (!requireAdmin(req, res)) return;
@@ -549,15 +655,28 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
         return;
       }
       const rawBody = (req as RequestWithRawBody).rawBody ?? '';
-      const auth = authenticateInboundWebhook({
-        store,
-        botId,
-        authorization: req.get('authorization'),
-        originalUrl: req.originalUrl,
-        signature: req.get('x-botswitchboard-signature'),
-        timestamp: req.get('x-botswitchboard-timestamp'),
-        rawBody,
-      });
+      let auth;
+      try {
+        auth = authenticateInboundWebhook({
+          store,
+          botId,
+          authorization: req.get('authorization'),
+          originalUrl: req.originalUrl,
+          signature: req.get('x-botswitchboard-signature'),
+          timestamp: req.get('x-botswitchboard-timestamp'),
+          rawBody,
+        });
+      } catch (error) {
+        recordAuditSafe(store, {
+          eventType: 'auth_failure',
+          actorKind: 'bot',
+          actorId: botId,
+          botId,
+          outcome: 'denied',
+          detail: { path: '/api/webhooks/inbound', reason: 'unauthorized' },
+        });
+        throw error;
+      }
       const killSwitch = store.getKillSwitch();
       if (killSwitch.wakesPaused || auth.bot.paused) {
         res.status(503).json({
@@ -580,6 +699,14 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
           res.status(400).json({ error: 'invalid_input' });
           return;
         }
+        recordAuditSafe(store, {
+          eventType: 'inbound_webhook',
+          actorKind: 'bot',
+          actorId: auth.bot.id,
+          botId: auth.bot.id,
+          outcome: 'ok',
+          detail: { kind: 'task', method: auth.method },
+        });
         const result = await switchboard.createTask(auth.bot.id, {
           title: body.title,
           ...(typeof body.description === 'string' ? { description: body.description } : {}),
@@ -596,6 +723,14 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
         res.status(400).json({ error: 'invalid_input' });
         return;
       }
+      recordAuditSafe(store, {
+        eventType: 'inbound_webhook',
+        actorKind: 'bot',
+        actorId: auth.bot.id,
+        botId: auth.bot.id,
+        outcome: 'ok',
+        detail: { kind: 'message', method: auth.method },
+      });
       const result = await switchboard.postMessage(auth.bot.id, {
         body: body.body,
         ...(typeof body.channel === 'string' ? { channel: body.channel } : {}),
@@ -723,6 +858,14 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   app.post('/mcp', async (req, res) => {
     const bot = authenticate(req);
     if (!bot) {
+      recordAuditSafe(store, {
+        eventType: 'auth_failure',
+        actorKind: 'bot',
+        actorId: null,
+        botId: null,
+        outcome: 'denied',
+        detail: { path: '/mcp', reason: 'unauthorized' },
+      });
       sendUnauthorizedMcp(res, issuer);
       return;
     }
@@ -735,6 +878,14 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
           return;
         }
         if (existing.botId !== bot.id) {
+          recordAuditSafe(store, {
+            eventType: 'auth_failure',
+            actorKind: 'bot',
+            actorId: bot.id,
+            botId: bot.id,
+            outcome: 'denied',
+            detail: { path: '/mcp', reason: 'session_mismatch' },
+          });
           res.status(403).json({ jsonrpc: '2.0', error: { code: -32001, message: 'Forbidden' }, id: null });
           return;
         }
@@ -781,6 +932,14 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   const sessionRequest = async (req: Request, res: Response) => {
     const bot = authenticate(req);
     if (!bot) {
+      recordAuditSafe(store, {
+        eventType: 'auth_failure',
+        actorKind: 'bot',
+        actorId: null,
+        botId: null,
+        outcome: 'denied',
+        detail: { path: '/mcp', reason: 'unauthorized' },
+      });
       sendUnauthorizedMcp(res, issuer);
       return;
     }

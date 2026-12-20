@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { toolCallOutcome } from './audit.js';
 import { ServiceError } from './errors.js';
 import { describeWakes, TRUST_NOTICE, type Switchboard } from './service.js';
 import type { ApprovalStatus, TaskPriority, TaskStatus } from './types.js';
@@ -50,11 +51,32 @@ function errorResult(message: string) {
   };
 }
 
-async function run(fn: () => Promise<{ summary: string; data: Record<string, unknown> }>) {
+async function run(
+  switchboard: Switchboard,
+  botId: string,
+  tool: string,
+  fn: () => Promise<{ summary: string; data: Record<string, unknown> }>,
+) {
   try {
     const result = await fn();
+    switchboard.recordAudit({
+      eventType: 'tool_call',
+      actorKind: 'bot',
+      actorId: botId,
+      botId,
+      outcome: 'ok',
+      detail: { tool },
+    });
     return textResult(result.summary, result.data);
   } catch (error) {
+    switchboard.recordAudit({
+      eventType: 'tool_call',
+      actorKind: 'bot',
+      actorId: botId,
+      botId,
+      outcome: toolCallOutcome(error),
+      detail: { tool },
+    });
     if (error instanceof ServiceError) return errorResult(error.message);
     console.error('tool failed');
     return errorResult('Internal error');
@@ -101,7 +123,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
       },
     },
     async (args) =>
-      run(async () => {
+      run(switchboard, botId, 'board_post', async () => {
         const result = await switchboard.postMessage(botId, {
           body: args.body,
           ...(args.channel !== undefined ? { channel: args.channel } : {}),
@@ -134,7 +156,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
       },
     },
     async (args) =>
-      run(async () => {
+      run(switchboard, botId, 'board_read', async () => {
         const result = await switchboard.readBoard(botId, {
           ...(args.channel !== undefined ? { channel: args.channel } : {}),
           ...(args.since !== undefined ? { since: args.since } : {}),
@@ -170,7 +192,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
       },
     },
     async (args) =>
-      run(async () => {
+      run(switchboard, botId, 'task_create', async () => {
         const result = await switchboard.createTask(botId, {
           title: args.title,
           ...(args.description !== undefined ? { description: args.description } : {}),
@@ -197,7 +219,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
       },
     },
     async (args) =>
-      run(async () => {
+      run(switchboard, botId, 'task_claim', async () => {
         const task = await switchboard.claimTask(botId, args.task_id);
         return { summary: `Claimed ${task.id}. Status is in_progress.`, data: { task } };
       }),
@@ -220,7 +242,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
       },
     },
     async (args) =>
-      run(async () => {
+      run(switchboard, botId, 'task_update', async () => {
         const task = await switchboard.updateTask(botId, {
           taskId: args.task_id,
           ...(args.status !== undefined ? { status: args.status as TaskStatus } : {}),
@@ -250,7 +272,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
       },
     },
     async (args) =>
-      run(async () => {
+      run(switchboard, botId, 'task_list', async () => {
         const tasks = await switchboard.listTasks(botId, {
           ...(args.status !== undefined ? { status: args.status as TaskStatus } : {}),
           ...(args.assignee !== undefined ? { assignee: args.assignee } : {}),
@@ -284,7 +306,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
       },
     },
     async (args) =>
-      run(async () => {
+      run(switchboard, botId, 'memory_set', async () => {
         const entry = await switchboard.setMemory(botId, {
           key: args.key,
           value: args.value,
@@ -309,7 +331,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
       },
     },
     async (args) =>
-      run(async () => {
+      run(switchboard, botId, 'memory_get', async () => {
         const entry = await switchboard.getMemory(botId, args.namespace, args.key);
         return { summary: `Found ${entry.namespace}/${entry.key}.`, data: { entry } };
       }),
@@ -329,7 +351,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
       },
     },
     async (args) =>
-      run(async () => {
+      run(switchboard, botId, 'memory_search', async () => {
         const entries = await switchboard.searchMemory(botId, {
           query: args.query,
           ...(args.namespace !== undefined ? { namespace: args.namespace } : {}),
@@ -349,7 +371,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
       inputSchema: {},
     },
     async () =>
-      run(async () => {
+      run(switchboard, botId, 'context_list', async () => {
         const docs = await switchboard.listContext(botId);
         return { summary: `${docs.length} context document(s).`, data: { docs } };
       }),
@@ -367,7 +389,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
       },
     },
     async (args) =>
-      run(async () => {
+      run(switchboard, botId, 'context_get', async () => {
         const doc = await switchboard.getContext(botId, args.slug);
         return { summary: `Read ${doc.slug} version ${doc.version}.`, data: { doc } };
       }),
@@ -387,7 +409,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
       },
     },
     async (args) =>
-      run(async () => {
+      run(switchboard, botId, 'context_set', async () => {
         const doc = await switchboard.setContext(botId, {
           slug: args.slug,
           content: args.content,
@@ -412,7 +434,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
       },
     },
     async (args) =>
-      run(async () => {
+      run(switchboard, botId, 'bot_roster', async () => {
         const bots = switchboard.roster(botId, args.include_disabled === true);
         return { summary: `${bots.length} bot(s). You are ${botId}.`, data: { bots } };
       }),
@@ -439,7 +461,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
       },
     },
     async (args) =>
-      run(async () => {
+      run(switchboard, botId, 'approval_request', async () => {
         const approval = await switchboard.requestApproval(botId, {
           action: args.action,
           summary: args.summary,
@@ -469,7 +491,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
       },
     },
     async (args) =>
-      run(async () => {
+      run(switchboard, botId, 'approval_list', async () => {
         const approvals = await switchboard.listApprovals(botId, {
           ...(args.status !== undefined ? { status: args.status as ApprovalStatus } : {}),
           ...(args.bot_id !== undefined ? { botId: args.bot_id } : {}),
@@ -491,7 +513,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
       },
     },
     async (args) =>
-      run(async () => {
+      run(switchboard, botId, 'approval_get', async () => {
         const approval = await switchboard.getApproval(botId, args.id);
         return {
           summary: `Approval ${approval.id} is ${approval.status}.`,

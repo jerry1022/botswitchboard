@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { AUDIT_EVENT_TYPES, AUDIT_LIST_DEFAULT, AUDIT_LIST_MAX } from './audit.js';
 import { CONTEXT_SLUG_PATTERN, isContextSlug, type ContextSlug } from './context-docs.js';
 import { LIMITS } from './types.js';
 import { ServiceError } from './errors.js';
@@ -109,6 +111,54 @@ export function parseSince(value: string | undefined): string | null {
   const ms = Date.parse(value);
   if (Number.isNaN(ms)) throw new ServiceError('invalid_since', 'since must be an ISO timestamp');
   return new Date(ms).toISOString();
+}
+
+function auditQuerySchema(maxLimit: number) {
+  return z
+    .object({
+      bot: z.string().max(63).optional(),
+      event: z.enum(AUDIT_EVENT_TYPES).optional(),
+      since: z.string().max(40).optional(),
+      until: z.string().max(40).optional(),
+      limit: z.coerce.number().int().min(1).max(maxLimit).optional(),
+      offset: z.coerce.number().int().min(0).max(1_000_000).optional(),
+      format: z.enum(['jsonl', 'csv']).optional(),
+    })
+    .strict();
+}
+
+export interface AuditQuery {
+  botId: string | null;
+  eventType: string | null;
+  since: string | null;
+  until: string | null;
+  limit: number;
+  offset: number;
+  format: 'jsonl' | 'csv';
+}
+
+export function parseAuditQuery(
+  query: Record<string, unknown>,
+  fallbackLimit = AUDIT_LIST_DEFAULT,
+  maxLimit = AUDIT_LIST_MAX,
+): AuditQuery {
+  const raw: Record<string, unknown> = {};
+  for (const key of ['bot', 'event', 'since', 'until', 'limit', 'offset', 'format'] as const) {
+    const value = query[key];
+    if (typeof value === 'string' && value !== '') raw[key] = value;
+  }
+  const parsed = auditQuerySchema(maxLimit).safeParse(raw);
+  if (!parsed.success) throw new ServiceError('invalid_input', 'Invalid audit query', 400);
+  const botId = parsed.data.bot ? normalizeBotId(parsed.data.bot) : null;
+  return {
+    botId,
+    eventType: parsed.data.event ?? null,
+    since: parseSince(parsed.data.since),
+    until: parseSince(parsed.data.until),
+    limit: parsed.data.limit ?? fallbackLimit,
+    offset: parsed.data.offset ?? 0,
+    format: parsed.data.format ?? 'jsonl',
+  };
 }
 
 export function clampLimit(value: number | undefined, fallback: number, max: number): number {

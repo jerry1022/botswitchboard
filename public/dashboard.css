@@ -138,9 +138,39 @@ button { cursor: pointer; }
 
 .layout { min-height: 0; display: flex; flex-direction: column; }
 .classic-view { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1.35fr) minmax(0, 0.9fr); }
-.classic-view[hidden], .office-view[hidden], .brain-view[hidden], .approvals-view[hidden] { display: none !important; }
+.classic-view[hidden], .office-view[hidden], .brain-view[hidden], .approvals-view[hidden], .audit-view[hidden] { display: none !important; }
 .brain-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .approvals-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.audit-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); }
+.audit-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 0 16px 12px; }
+.audit-toolbar label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.audit-toolbar input, .audit-toolbar select {
+  min-width: 140px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+.audit-toolbar button {
+  background: var(--bg);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+.audit-toolbar button#audit-refresh, .audit-toolbar button#audit-verify {
+  background: var(--amber);
+  color: var(--amber-ink);
+  border-color: transparent;
+  font-weight: 700;
+}
+.audit-panel { min-height: 0; }
+.audit-row { display: grid; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.audit-row .meta { color: var(--muted); font-size: 12px; }
+.audit-row .mono { overflow-wrap: anywhere; word-break: break-word; }
+.integrity-ok { color: #8fdfb0; }
+.integrity-bad { color: var(--red); }
 .approvals-grid { min-height: 0; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); }
 .approvals-token { min-width: 180px; }
 .pending-badge {
@@ -563,11 +593,11 @@ select:focus, input:focus { border-color: #6a5420; }
 @media (max-width: 1100px) {
   body { height: auto; overflow: auto; }
   .classic-view, .top, .bottom { display: block; }
-  .classic-view[hidden], .office-view[hidden], .brain-view[hidden], .approvals-view[hidden] { display: none !important; }
+  .classic-view[hidden], .office-view[hidden], .brain-view[hidden], .approvals-view[hidden], .audit-view[hidden] { display: none !important; }
   .panel { border-right: 0; border-bottom: 1px solid var(--line); min-height: 280px; }
   .office-view { min-height: 720px; }
   .brain-grid, .approvals-grid { display: block; }
-  .brain-view, .approvals-view { min-height: 720px; }
+  .brain-view, .approvals-view, .audit-view { min-height: 720px; }
 }
 
 @media (max-width: 900px) {

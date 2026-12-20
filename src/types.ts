@@ -54,11 +54,14 @@ export const LIMITS = {
   jsonBody: '256kb',
   inboundWebhookPerMinute: 60,
   oauthPerMinute: 60,
+  auditPerMinute: 120,
   webhookTimeoutMs: 5000,
   webhookBodyBytes: 64 * 1024,
   tokenMin: 8,
   tokenMax: 512,
   urlMax: 2048,
+  auditList: 200,
+  auditExport: 10_000,
 } as const;
 
 export interface Bot {

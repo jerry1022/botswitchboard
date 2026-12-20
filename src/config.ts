@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
+import { DEFAULT_AUDIT_RETENTION, recordAuditSafe, type AuditRetention } from './audit.js';
 import { createSecret, createToken, hashToken } from './crypto.js';
 import { ServiceError } from './errors.js';
 import { writePrivateFile } from './permissions.js';
@@ -42,6 +43,13 @@ const fileSchema = z
       })
       .strict()
       .optional(),
+    audit: z
+      .object({
+        maxRows: z.number().int().min(100).max(1_000_000).optional(),
+        maxDays: z.number().int().min(1).max(3650).optional(),
+      })
+      .strict()
+      .optional(),
     bots: z.array(botSchema),
   })
   .strict();
@@ -60,6 +68,7 @@ export interface LoadedConfig {
   allowPrivateWebhooks: boolean;
   localWebhookAllowlist: string[];
   circuit: CircuitConfig;
+  audit: AuditRetention;
 }
 
 export function defaultConfigPath(): string {
@@ -75,6 +84,7 @@ export function buildInitialConfig(): FileConfig {
     publicUrl: 'http://127.0.0.1:3737',
     allowPrivateWebhooks: false,
     circuitBreaker: { ...DEFAULT_CIRCUIT },
+    audit: { ...DEFAULT_AUDIT_RETENTION },
     bots: [
       {
         id: 'grok-bot',
@@ -181,6 +191,10 @@ export function loadConfig(configPath: string, overrides?: { host?: string; port
     allowPrivateWebhooks: file.allowPrivateWebhooks === true,
     localWebhookAllowlist,
     circuit,
+    audit: {
+      maxRows: file.audit?.maxRows ?? DEFAULT_AUDIT_RETENTION.maxRows,
+      maxDays: file.audit?.maxDays ?? DEFAULT_AUDIT_RETENTION.maxDays,
+    },
   };
 }
 
@@ -190,6 +204,7 @@ export function syncBots(store: Store, bots: BotFile[]): void {
     const tokenHash = hashToken(bot.token);
     if (hashes.has(tokenHash)) throw new Error(`Duplicate token for bot ${bot.id}`);
     hashes.add(tokenHash);
+    const existing = store.getBot(bot.id);
     store.upsertBot({
       id: bot.id,
       name: bot.name,
@@ -202,6 +217,25 @@ export function syncBots(store: Store, bots: BotFile[]): void {
       email: emptyToNull(bot.email),
       enabled: true,
     });
+    if (!existing) {
+      recordAuditSafe(store, {
+        eventType: 'bot_add',
+        actorKind: 'admin',
+        actorId: 'admin',
+        botId: bot.id,
+        outcome: 'ok',
+        detail: { vendor: bot.vendor, wakeMode: bot.wakeMode },
+      });
+    } else if (existing.tokenHash !== tokenHash) {
+      recordAuditSafe(store, {
+        eventType: 'token_rotation',
+        actorKind: 'admin',
+        actorId: 'admin',
+        botId: bot.id,
+        outcome: 'ok',
+        detail: { rotated: true },
+      });
+    }
   }
 }
 
