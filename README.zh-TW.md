@@ -325,7 +325,7 @@ tailscale funnel 3737
 3. 把通道印出的 HTTPS 來源設成 `BOTSWITCHBOARD_PUBLIC_URL` 或設定檔的 `publicUrl`。非 loopback 的公開網址必須使用 `https://`。
 4. 在「新增 Bot」打開「遠端 MCP（雲端助理）」預設，把 HTTPS `/mcp` 網址與該機器人的 Bearer 權杖貼進助理。
 
-帶有 `x-forwarded-for`、`x-forwarded-host`、`cf-connecting-ip` 或 `forwarded`，或來自非 loopback 位址的請求，無法開啟儀表板或 `/api/admin/*`（`403`）。本機直接 loopback 存取不變。`/mcp` 接受機器人 Bearer 權杖，或有效的 OAuth 2.1 存取權杖。不要把管理員權杖放到公開網址上。
+帶有 `x-forwarded-for`、`x-forwarded-host`、`cf-connecting-ip` 或 `forwarded`，或來自非 loopback 位址的請求，無法開啟儀表板或 `/api/admin/*`（`403`）。本機直接 loopback 存取不變。`/mcp` 接受機器人 Bearer 權杖，或有效的 OAuth 2.1 存取權杖。`POST`、`GET` 與 `DELETE /mcp` 限制為每個遠端位址每分鐘 300 次請求。不要把管理員權杖放到公開網址上。
 
 ### ChatGPT 自訂 MCP 連接器（OAuth 2.1）
 
