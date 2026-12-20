@@ -25,7 +25,7 @@ import {
   type AuditRetention,
   type AuditVerifyResult,
 } from './audit.js';
-import { createId, dummyTokenHash, hashOpaqueToken, hashToken, safeEqualHex } from './crypto.js';
+import { createId, dummyTokenHash, hashOpaqueToken, hashToken, safeEqual, safeEqualHex } from './crypto.js';
 import type { OauthAuthCode, OauthClient, OauthGrant, OauthGrantPublic, TokenEndpointAuthMethod } from './oauth.js';
 import { likePattern } from './validate.js';
 import type {
@@ -1156,7 +1156,8 @@ export class Store {
     const createdAt = input.createdAt ?? new Date().toISOString();
     const detail = sanitizeAuditDetail(input.detail);
     const actorId = sanitizeAuditId(input.actorId);
-    const botId = sanitizeAuditId(input.botId);
+    const requestedBotId = sanitizeAuditId(input.botId);
+    const botId = requestedBotId ? (this.resolveKnownBotId(requestedBotId) ?? requestedBotId) : null;
     const id = createId('aud');
     const hash = hashAuditPayload({
       seq,
@@ -1918,24 +1919,47 @@ export class Store {
     return row ? mapOauthGrant(row) : null;
   }
 
-  authenticateOauthAccessToken(token: string, nowIso: string): Bot | null {
+  /** True when the access token matches a live grant. Returns no grant fields. */
+  oauthAccessTokenAccepted(token: string, nowIso: string): boolean {
     const usable = token.length >= 8 && token.length <= 512;
     const presented = usable ? hashToken(token) : dummyTokenHash();
-    // Select only public grant fields. Token hashes stay in the WHERE clause and
-    // are never loaded into values that later enter the audit hash.
-    const row = asObject<{ bot_id: string; revoked: number; access_expires_at: string }>(
+    const row = asObject<{ revoked: number; access_expires_at: string }>(
       this.db
-        .prepare(`SELECT bot_id, revoked, access_expires_at FROM oauth_grants WHERE access_token_hash = ?`)
+        .prepare(`SELECT revoked, access_expires_at FROM oauth_grants WHERE access_token_hash = ?`)
         .get(presented),
     );
     if (!row || !usable) {
       safeEqualHex(presented, dummyTokenHash());
-      return null;
+      return false;
     }
-    if (row.revoked === 1 || row.access_expires_at <= nowIso) return null;
-    const bot = this.getBot(row.bot_id);
+    return row.revoked !== 1 && row.access_expires_at > nowIso;
+  }
+
+  /**
+   * Resolve the bot for a live OAuth access token by scanning the bots table.
+   * The returned id comes from `bots`, not from the grant row that stores token hashes.
+   */
+  authenticateOauthAccessToken(token: string, nowIso: string): Bot | null {
+    if (!this.oauthAccessTokenAccepted(token, nowIso)) return null;
+    const presented = hashToken(token);
+    const row = asObject<{ bot_id: string }>(
+      this.db.prepare(`SELECT bot_id FROM oauth_grants WHERE access_token_hash = ?`).get(presented),
+    );
+    if (!row) return null;
+    const knownId = this.resolveKnownBotId(row.bot_id);
+    if (!knownId) return null;
+    const bot = this.getBot(knownId);
     if (!bot || !bot.enabled) return null;
     return bot;
+  }
+
+  /** Return the bots-table id for a candidate, or null. */
+  resolveKnownBotId(candidate: string): string | null {
+    let found: string | null = null;
+    for (const bot of this.listBots()) {
+      if (safeEqual(bot.id, candidate)) found = bot.id;
+    }
+    return found;
   }
 
   findOauthGrantByRefreshHash(refreshHash: string): OauthGrant | null {

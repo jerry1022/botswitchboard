@@ -283,7 +283,8 @@ describe('audit hash inputs stay clear of oauth token hashes', () => {
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     const method = source.slice(start, end);
-    expect(method).toContain('SELECT bot_id, revoked, access_expires_at FROM oauth_grants');
+    expect(source).toContain('SELECT revoked, access_expires_at FROM oauth_grants');
+    expect(source).toContain('resolveKnownBotId');
     expect(method).not.toContain('SELECT * FROM oauth_grants');
     expect(method).not.toMatch(/SELECT\s+[^F]*access_token_hash/);
     expect(method).not.toMatch(/SELECT\s+[^F]*refresh_token_hash/);

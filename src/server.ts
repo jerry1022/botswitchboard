@@ -147,12 +147,18 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   function authenticate(req: Request): { id: string } | null {
     const token = bearerFromRequest(req.get('authorization'), req.originalUrl);
     if (!token) return null;
-    const bot = store.authenticate(token) ?? store.authenticateOauthAccessToken(token, new Date().toISOString());
-    if (!bot) return null;
-    const fresh = store.getBot(bot.id);
-    if (!fresh || !fresh.enabled) return null;
-    store.touchLastSeen(fresh.id, new Date().toISOString());
-    return { id: fresh.id };
+    const bearerBot = store.authenticate(token);
+    if (bearerBot) {
+      store.touchLastSeen(bearerBot.id, new Date().toISOString());
+      return { id: bearerBot.id };
+    }
+    if (!store.oauthAccessTokenAccepted(token, new Date().toISOString())) return null;
+    const oauthBot = store.authenticateOauthAccessToken(token, new Date().toISOString());
+    if (!oauthBot) return null;
+    const knownId = store.resolveKnownBotId(oauthBot.id);
+    if (!knownId) return null;
+    store.touchLastSeen(knownId, new Date().toISOString());
+    return { id: knownId };
   }
 
   function requireAdmin(req: Request, res: Response): boolean {
