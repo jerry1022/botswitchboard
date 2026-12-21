@@ -1,9 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { request } from 'node:http';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createDemoServer, decodeRequestPath } from '../scripts/serve-site.mjs';
 import { decideWake as decideWakeServer } from '../src/circuit.js';
 import type { CircuitDecisionInput } from '../src/circuit.js';
 import type { WakeEvent } from '../src/types.js';
@@ -153,5 +155,80 @@ describe('browser demo source safety', () => {
     expect(html).not.toContain('unsafe-inline');
     expect(html).not.toContain('unsafe-eval');
     expect(html).toContain('aria-live="polite"');
+  });
+});
+
+function ensureSiteBuilt(): void {
+  if (existsSync(join(siteDir, 'dist/index.html'))) return;
+  const built = spawnSync(process.execPath, [join(root, 'scripts/build-site.mjs')], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  expect(built.status, built.stderr || built.stdout).toBe(0);
+}
+
+function get(port: number, path: string): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port, path, method: 'GET' }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk) => chunks.push(chunk as Buffer));
+      res.on('end', () => {
+        resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') });
+      });
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+describe('browser demo preview server', () => {
+  const servers: Array<ReturnType<typeof createDemoServer>> = [];
+
+  afterEach(async () => {
+    while (servers.length) {
+      const server = servers.pop();
+      if (!server) continue;
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+    }
+  });
+
+  async function listen(): Promise<number> {
+    ensureSiteBuilt();
+    const server = createDemoServer();
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('preview server did not bind a port');
+    return address.port;
+  }
+
+  it('serves only the allowlisted built files', async () => {
+    const port = await listen();
+    expect((await get(port, '/')).status).toBe(200);
+    expect((await get(port, '/index.html')).status).toBe(200);
+    expect((await get(port, '/demo.js')).status).toBe(200);
+    expect((await get(port, '/styles.css')).status).toBe(200);
+    expect((await get(port, '/favicon.svg')).status).toBe(200);
+  });
+
+  it('rejects path traversal without reading outside site/dist', async () => {
+    const port = await listen();
+    for (const path of ['/../package.json', '/../../etc/passwd', '/%2e%2e/package.json', '/site/dist/../../package.json']) {
+      const response = await get(port, path);
+      expect(response.status, path).toBe(404);
+      expect(response.body).not.toContain('botswitchboard');
+    }
+  });
+
+  it('returns 400 for malformed percent-encoding and stays up', async () => {
+    expect(decodeRequestPath('/%E0%A4%A')).toBeNull();
+    const port = await listen();
+    const bad = await get(port, '/%E0%A4%A');
+    expect(bad.status).toBe(400);
+    expect(bad.body).toBe('Bad Request');
+    const again = await get(port, '/');
+    expect(again.status).toBe(200);
   });
 });

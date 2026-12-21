@@ -1,56 +1,88 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const dist = fileURLToPath(new URL('../site/dist', import.meta.url));
+const INDEX_HTML = fileURLToPath(new URL('../site/dist/index.html', import.meta.url));
+const STYLES_CSS = fileURLToPath(new URL('../site/dist/styles.css', import.meta.url));
+const DEMO_JS = fileURLToPath(new URL('../site/dist/demo.js', import.meta.url));
+const FAVICON_SVG = fileURLToPath(new URL('../site/dist/favicon.svg', import.meta.url));
+
 const port = Number(process.env.PORT ?? 4173);
 const host = '127.0.0.1';
 
-const FILES = {
-  '/': 'index.html',
-  '/index.html': 'index.html',
-  '/styles.css': 'styles.css',
-  '/demo.js': 'demo.js',
-  '/favicon.svg': 'favicon.svg',
-};
+const CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-const TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.svg': 'image/svg+xml',
-};
-
-if (!existsSync(join(dist, 'index.html'))) {
-  process.stderr.write('site/dist is missing. Run npm run site:build first.\n');
-  process.exit(1);
+function knownFile(pathname) {
+  if (pathname === '/' || pathname === '/index.html') {
+    return { file: INDEX_HTML, type: 'text/html; charset=utf-8' };
+  }
+  if (pathname === '/styles.css') {
+    return { file: STYLES_CSS, type: 'text/css; charset=utf-8' };
+  }
+  if (pathname === '/demo.js') {
+    return { file: DEMO_JS, type: 'text/javascript; charset=utf-8' };
+  }
+  if (pathname === '/favicon.svg') {
+    return { file: FAVICON_SVG, type: 'image/svg+xml' };
+  }
+  return null;
 }
 
-function allowedFile(urlPath) {
-  const path = String(urlPath || '/').split('?')[0];
-  const name = FILES[path];
-  if (!name) return null;
-  return join(dist, name);
+export function decodeRequestPath(rawUrl) {
+  const rawPath = String(rawUrl || '/').split('?')[0] || '/';
+  try {
+    return decodeURIComponent(rawPath);
+  } catch {
+    return null;
+  }
 }
 
-const server = createServer((req, res) => {
-  const file = allowedFile(req.url);
-  if (!file || !existsSync(file) || !statSync(file).isFile()) {
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end('Not found');
+function send(res, status, type, body) {
+  res.writeHead(status, {
+    'Content-Type': type,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': CSP,
+  });
+  res.end(body);
+}
+
+export function handleDemoRequest(req, res) {
+  const pathname = decodeRequestPath(req.url);
+  if (pathname === null) {
+    send(res, 400, 'text/plain; charset=utf-8', 'Bad Request');
+    return;
+  }
+  const known = knownFile(pathname);
+  if (!known || !existsSync(known.file) || !statSync(known.file).isFile()) {
+    send(res, 404, 'text/plain; charset=utf-8', 'Not found');
     return;
   }
   res.writeHead(200, {
-    'Content-Type': TYPES[extname(file)] || 'application/octet-stream',
+    'Content-Type': known.type,
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
-    'Content-Security-Policy':
-      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    'Content-Security-Policy': CSP,
   });
-  createReadStream(file).pipe(res);
-});
+  createReadStream(known.file).pipe(res);
+}
 
-server.listen(port, host, () => {
-  process.stdout.write(`browser demo: http://${host}:${port}/\n`);
-});
+export function createDemoServer() {
+  return createServer(handleDemoRequest);
+}
+
+function isMain() {
+  const entry = process.argv[1];
+  return Boolean(entry) && pathToFileURL(entry).href === import.meta.url;
+}
+
+if (isMain()) {
+  if (!existsSync(INDEX_HTML)) {
+    process.stderr.write('site/dist is missing. Run npm run site:build first.\n');
+    process.exit(1);
+  }
+  createDemoServer().listen(port, host, () => {
+    process.stdout.write(`browser demo: http://${host}:${port}/\n`);
+  });
+}
