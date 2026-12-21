@@ -1,0 +1,234 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { request } from 'node:http';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createDemoServer, decodeRequestPath } from '../scripts/serve-site.mjs';
+import { decideWake as decideWakeServer } from '../src/circuit.js';
+import type { CircuitDecisionInput } from '../src/circuit.js';
+import type { WakeEvent } from '../src/types.js';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const siteDir = join(root, 'site');
+
+function walk(dir: string, files: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    if (name === 'dist' || name === '.build') continue;
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) walk(path, files);
+    else files.push(path);
+  }
+  return files;
+}
+
+function compileBrowserCircuit(): string {
+  const tsc = join(root, 'node_modules/typescript/bin/tsc');
+  const compiled = spawnSync(process.execPath, [tsc, '-p', join(siteDir, 'tsconfig.circuit.json')], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  expect(compiled.status, compiled.stderr || compiled.stdout).toBe(0);
+  return join(siteDir, '.build/circuit.js');
+}
+
+const prior: WakeEvent = {
+  id: 'wake_prior',
+  botId: 'claude-duet',
+  eventId: 'mention:msg_1',
+  reason: 'mention',
+  status: 'sent',
+  hopCount: 1,
+  detail: null,
+  createdAt: '2026-12-18T00:00:00.000Z',
+};
+
+const cases: CircuitDecisionInput[] = [
+  {
+    hopCount: 1,
+    nowMs: Date.parse('2026-12-18T00:00:30.000Z'),
+    maxHops: 4,
+    cooldownSeconds: 30,
+    maxWakesPerHour: 60,
+    duplicate: null,
+    lastSentAtMs: null,
+    sentLastHourBot: 0,
+    sentLastHourGlobal: 0,
+  },
+  {
+    hopCount: 5,
+    nowMs: Date.parse('2026-12-18T00:00:30.000Z'),
+    maxHops: 4,
+    cooldownSeconds: 30,
+    maxWakesPerHour: 60,
+    duplicate: null,
+    lastSentAtMs: null,
+    sentLastHourBot: 0,
+    sentLastHourGlobal: 0,
+  },
+  {
+    hopCount: 1,
+    nowMs: Date.parse('2026-12-18T00:00:30.000Z'),
+    maxHops: 4,
+    cooldownSeconds: 30,
+    maxWakesPerHour: 60,
+    duplicate: null,
+    lastSentAtMs: Date.parse('2026-12-18T00:00:20.000Z'),
+    sentLastHourBot: 0,
+    sentLastHourGlobal: 0,
+  },
+  {
+    hopCount: 1,
+    nowMs: Date.parse('2026-12-18T00:00:30.000Z'),
+    maxHops: 4,
+    cooldownSeconds: 30,
+    maxWakesPerHour: 60,
+    duplicate: null,
+    lastSentAtMs: null,
+    sentLastHourBot: 60,
+    sentLastHourGlobal: 0,
+  },
+  {
+    hopCount: 9,
+    nowMs: Date.parse('2026-12-18T00:00:30.000Z'),
+    maxHops: 4,
+    cooldownSeconds: 30,
+    maxWakesPerHour: 60,
+    duplicate: prior,
+    lastSentAtMs: null,
+    sentLastHourBot: 0,
+    sentLastHourGlobal: 0,
+  },
+];
+
+describe('browser demo circuit parity', () => {
+  it('emits a browser module with the same decisions as the server', async () => {
+    const browserPath = compileBrowserCircuit();
+    const source = readFileSync(browserPath, 'utf8');
+    expect(source).not.toMatch(/from\s+['"]node:/);
+    expect(source).not.toMatch(/from\s+['"]\.\//);
+    const browser = (await import(pathToFileURL(browserPath).href)) as {
+      decideWake: typeof decideWakeServer;
+    };
+    for (const input of cases) {
+      expect(browser.decideWake(input)).toEqual(decideWakeServer(input));
+    }
+  });
+});
+
+describe('browser demo i18n', () => {
+  it('keeps English and zh-TW keys in parity', () => {
+    const source = readFileSync(join(siteDir, 'i18n.js'), 'utf8');
+    const sandbox: { DEMO_I18N?: { en: Record<string, string>; 'zh-TW': Record<string, string> } } = {};
+    runInNewContext(`${source}\nthis.DEMO_I18N = DEMO_I18N;`, sandbox);
+    const table = sandbox.DEMO_I18N;
+    expect(table).toBeTruthy();
+    if (!table) return;
+    const en = Object.keys(table.en).sort();
+    const zh = Object.keys(table['zh-TW']).sort();
+    expect(en.length).toBeGreaterThan(20);
+    expect(zh).toEqual(en);
+    expect(table.en.banner).toBe('Simulation — runs locally in your browser; no data leaves your machine');
+    expect(table['zh-TW'].banner).toBe('模擬展示：全部在你的瀏覽器內執行，不會傳送任何資料');
+  });
+});
+
+describe('browser demo source safety', () => {
+  it('rejects HTML injection, eval, inline handlers, and external script or style URLs', () => {
+    const files = walk(siteDir).filter((file) => /\.(html|js|css|svg)$/.test(file));
+    expect(files.length).toBeGreaterThan(3);
+    const banned = ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function'];
+    for (const file of files) {
+      const source = readFileSync(file, 'utf8');
+      const label = relative(root, file);
+      for (const token of banned) {
+        expect(source.includes(token), `${label} ${token}`).toBe(false);
+      }
+      expect(source, label).not.toMatch(/\son[a-z]+\s*=/i);
+      expect(source, label).not.toMatch(/<(script|link)\b[^>]+(?:src|href)\s*=\s*['"]https?:\/\//i);
+      expect(source, label).not.toMatch(/url\(\s*['"]?https?:\/\//i);
+    }
+    const html = readFileSync(join(siteDir, 'index.html'), 'utf8');
+    expect(html).toContain("default-src 'self'");
+    expect(html).toContain("script-src 'self'");
+    expect(html).not.toContain('unsafe-inline');
+    expect(html).not.toContain('unsafe-eval');
+    expect(html).toContain('aria-live="polite"');
+  });
+});
+
+function ensureSiteBuilt(): void {
+  if (existsSync(join(siteDir, 'dist/index.html'))) return;
+  const built = spawnSync(process.execPath, [join(root, 'scripts/build-site.mjs')], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  expect(built.status, built.stderr || built.stdout).toBe(0);
+}
+
+function get(port: number, path: string): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port, path, method: 'GET' }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk) => chunks.push(chunk as Buffer));
+      res.on('end', () => {
+        resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') });
+      });
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+describe('browser demo preview server', () => {
+  const servers: Array<ReturnType<typeof createDemoServer>> = [];
+
+  afterEach(async () => {
+    while (servers.length) {
+      const server = servers.pop();
+      if (!server) continue;
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+    }
+  });
+
+  async function listen(): Promise<number> {
+    ensureSiteBuilt();
+    const server = createDemoServer();
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('preview server did not bind a port');
+    return address.port;
+  }
+
+  it('serves only the allowlisted built files', async () => {
+    const port = await listen();
+    expect((await get(port, '/')).status).toBe(200);
+    expect((await get(port, '/index.html')).status).toBe(200);
+    expect((await get(port, '/demo.js')).status).toBe(200);
+    expect((await get(port, '/styles.css')).status).toBe(200);
+    expect((await get(port, '/favicon.svg')).status).toBe(200);
+  });
+
+  it('rejects path traversal without reading outside site/dist', async () => {
+    const port = await listen();
+    for (const path of ['/../package.json', '/../../etc/passwd', '/%2e%2e/package.json', '/site/dist/../../package.json']) {
+      const response = await get(port, path);
+      expect(response.status, path).toBe(404);
+      expect(response.body).not.toContain('botswitchboard');
+    }
+  });
+
+  it('returns 400 for malformed percent-encoding and stays up', async () => {
+    expect(decodeRequestPath('/%E0%A4%A')).toBeNull();
+    const port = await listen();
+    const bad = await get(port, '/%E0%A4%A');
+    expect(bad.status).toBe(400);
+    expect(bad.body).toBe('Bad Request');
+    const again = await get(port, '/');
+    expect(again.status).toBe(200);
+  });
+});

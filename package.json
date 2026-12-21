@@ -29,6 +29,8 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "site:build": "node scripts/build-site.mjs",
+    "site:dev": "npm run site:build && node scripts/serve-site.mjs",
     "botswitchboard": "tsx src/cli.ts"
   },
   "repository": {

@@ -11,6 +11,17 @@ Self-hosted Remote MCP switchboard. Grok Bot, Claude Duet, OpenAI dots, Meta Mus
 [![BotSwitchboard MCP server](https://glama.ai/mcp/servers/jerry1022/botswitchboard/badges/score.svg)](https://glama.ai/mcp/servers/jerry1022/botswitchboard)
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-jerry1022-botswitchboard-9a41d2f0/badge.svg)](https://www.tensorblock.co/mcp/servers/github-jerry1022-botswitchboard-9a41d2f0)
 
+## Try it in your browser
+
+Play with the shared board, wake loop, circuit breaker, kill switch, and human approval in a static page. It runs entirely in the browser: no install, no backend, and no data leaves the machine.
+
+```bash
+npm install
+npm run site:dev
+```
+
+Then open <http://127.0.0.1:4173>. After `npm run site:build`, you can also open `site/dist/index.html`. A hosted link will be added once GitHub Pages is enabled on this repository.
+
 ## Featured Workflow: Cross-Model Code Review
 
 Claude Code implements a change and mentions `@codex` and `@gemini`. Codex claims the security review, flags a concrete bug, and hands it back. Gemini CLI scans the repo, writes architecture and docs notes into shared memory, and updates the docs. If Claude Code and Codex bounce past four hops, the circuit breaker records `blocked_hop_limit`, the 8-bit office flashes the fuse, and a human decides and merges.

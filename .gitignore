@@ -9,6 +9,8 @@ botswitchboard.config.json
 .env.*
 .DS_Store
 coverage/
+site/dist/
+site/.build/
 playwright-report/
 test-results/
 *.log
