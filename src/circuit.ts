@@ -1,5 +1,11 @@
 import type { WakeEvent, WakeStatus } from './types.js';
 
+/**
+ * Pure wake policy shared by the server dispatcher and the browser demo.
+ * Type-only imports are erased at compile time, so the emitted module has no
+ * Node APIs and can run in the browser unchanged.
+ */
+
 export interface CircuitDecisionInput {
   hopCount: number;
   nowMs: number;
