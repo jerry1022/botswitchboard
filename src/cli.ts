@@ -72,6 +72,8 @@ Usage:
   botswitchboard add-bot --id <id> --name <name> --vendor <vendor> [--wake-mode poll]
   botswitchboard audit verify <file|db> [--config path] [--key path]
   botswitchboard audit export [--config path] [--format jsonl|csv] [--out path]
+  botswitchboard checkpoint list [--config path] [--status status] [--from-bot id] [--to-bot id] [--reason reason]
+  botswitchboard checkpoint export <id> [--config path] [--format md|json] [--out path]
 
 Vendors: ${VENDORS.join(', ')}
 Wake modes: webhook, poll, email_webhook
@@ -404,6 +406,66 @@ async function auditExport(flags: Map<string, string | true>): Promise<void> {
   }
 }
 
+async function checkpointCommand(flags: Map<string, string | true>, positionals: string[]): Promise<void> {
+  const sub = positionals[1];
+  if (sub === 'list') return checkpointList(flags);
+  if (sub === 'export') return checkpointExport(flags, positionals[2]);
+  console.error('checkpoint requires list or export');
+  process.exitCode = 1;
+}
+
+function openCheckpointBoard(configPath: string): { store: Store; board: Switchboard } {
+  const { store, loaded } = openConfiguredStore(configPath);
+  const board = new Switchboard({
+    store,
+    circuit: loaded.circuit,
+    allowPrivateWebhooks: loaded.allowPrivateWebhooks,
+    localWebhookAllowlist: loaded.localWebhookAllowlist,
+    publicUrl: loaded.publicUrl || 'http://127.0.0.1',
+  });
+  return { store, board };
+}
+
+async function checkpointList(flags: Map<string, string | true>): Promise<void> {
+  const configPath = resolve(flagString(flags, 'config') ?? defaultConfigPath());
+  const { store, board } = openCheckpointBoard(configPath);
+  try {
+    const checkpoints = await board.listCheckpoints(null, {
+      ...(flagString(flags, 'status') ? { status: flagString(flags, 'status') } : {}),
+      ...(flagString(flags, 'from-bot') ? { fromBot: flagString(flags, 'from-bot') } : {}),
+      ...(flagString(flags, 'to-bot') ? { toBot: flagString(flags, 'to-bot') } : {}),
+      ...(flagString(flags, 'reason') ? { reason: flagString(flags, 'reason') } : {}),
+    });
+    process.stdout.write(`${JSON.stringify({ checkpoints }, null, 2)}\n`);
+  } finally {
+    store.close();
+  }
+}
+
+async function checkpointExport(flags: Map<string, string | true>, id: string | undefined): Promise<void> {
+  if (!id) {
+    console.error('checkpoint export requires a checkpoint id');
+    process.exitCode = 1;
+    return;
+  }
+  const formatFlag = flagString(flags, 'format') ?? 'md';
+  if (formatFlag !== 'md' && formatFlag !== 'markdown' && formatFlag !== 'json') {
+    console.error('format must be md or json');
+    process.exitCode = 1;
+    return;
+  }
+  const configPath = resolve(flagString(flags, 'config') ?? defaultConfigPath());
+  const { store, board } = openCheckpointBoard(configPath);
+  try {
+    const exported = board.exportCheckpoint(id, formatFlag === 'json' ? 'json' : 'markdown');
+    const out = flagString(flags, 'out');
+    if (out) writeFileSync(resolve(out), exported.body, { encoding: 'utf8', mode: 0o600 });
+    else process.stdout.write(exported.body);
+  } finally {
+    store.close();
+  }
+}
+
 async function main(): Promise<void> {
   const { flags, positionals } = parseArgs(process.argv.slice(2));
   const command = positionals[0] ?? 'help';
@@ -416,6 +478,7 @@ async function main(): Promise<void> {
   if (command === 'demo') return demo(flags);
   if (command === 'add-bot') return addBot(flags);
   if (command === 'audit') return auditCommand(flags, positionals);
+  if (command === 'checkpoint') return checkpointCommand(flags, positionals);
   console.error(`Unknown command ${command}`);
   help();
   process.exitCode = 1;

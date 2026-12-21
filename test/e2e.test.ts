@@ -207,9 +207,14 @@ describe('http and mcp', () => {
     expect(script).toContain('恢復喚醒');
     expect(script).toContain('人工審批');
     expect(script).toContain('核准');
+    expect(script).toContain('交接');
+    expect(script).toContain('複製 Markdown');
+    expect(script).toContain('失敗做法');
+    expect(script).toContain('目前懷疑');
     expect(html).toContain('Shared Brain');
     expect(html).toContain('Pause all wakes');
     expect(html).toContain('Approvals');
+    expect(html).toContain('Handoffs');
     expect(officeScript).toContain('fillText');
     expect(officeScript).toContain('textContent');
 

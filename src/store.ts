@@ -47,7 +47,11 @@ import type {
   WakeReason,
   WakeStats,
   WakeStatus,
+  Checkpoint,
+  CheckpointReason,
+  CheckpointStatus,
 } from './types.js';
+import { CHECKPOINT_SCHEMA_VERSION } from './types.js';
 
 interface BotRow {
   id: string;
@@ -136,6 +140,29 @@ interface KillSwitchRow {
   wakes_paused: number;
   paused_reason: string | null;
   paused_at: string | null;
+}
+
+interface CheckpointRow {
+  id: string;
+  schema_version: string;
+  goal: string;
+  status: string;
+  done: string;
+  tried: string;
+  failed_approaches: string;
+  current_suspicions: string;
+  next_steps: string;
+  files_touched: string;
+  repo: string | null;
+  branch: string | null;
+  commit_sha: string | null;
+  constraints_json: string;
+  from_bot: string;
+  to_bot: string | null;
+  reason: string;
+  approval_id: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 interface ApprovalRow {
@@ -343,7 +370,7 @@ CREATE TABLE IF NOT EXISTS wake_events (
   id TEXT PRIMARY KEY,
   bot_id TEXT NOT NULL,
   event_id TEXT NOT NULL,
-  reason TEXT NOT NULL CHECK (reason IN ('mention', 'assignment')),
+  reason TEXT NOT NULL CHECK (reason IN ('mention', 'assignment', 'handoff')),
   status TEXT NOT NULL CHECK (status IN ('sent', 'blocked_hop_limit', 'blocked_cooldown', 'blocked_budget', 'failed', 'skipped_paused')),
   hop_count INTEGER NOT NULL,
   detail TEXT,
@@ -454,6 +481,36 @@ CREATE TABLE IF NOT EXISTS audit_checkpoint (
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at);
 CREATE INDEX IF NOT EXISTS idx_audit_bot_created ON audit_log(bot_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_audit_type_created ON audit_log(event_type, created_at);
+
+CREATE TABLE IF NOT EXISTS checkpoints (
+  id TEXT PRIMARY KEY,
+  schema_version TEXT NOT NULL,
+  goal TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('open', 'handed_off', 'claimed', 'acked', 'completed', 'cancelled')),
+  done TEXT NOT NULL,
+  tried TEXT NOT NULL,
+  failed_approaches TEXT NOT NULL,
+  current_suspicions TEXT NOT NULL,
+  next_steps TEXT NOT NULL,
+  files_touched TEXT NOT NULL,
+  repo TEXT,
+  branch TEXT,
+  commit_sha TEXT,
+  constraints_json TEXT NOT NULL,
+  from_bot TEXT NOT NULL,
+  to_bot TEXT,
+  reason TEXT NOT NULL CHECK (reason IN ('usage_limit', 'context_full', 'handoff', 'end_of_day', 'blocked', 'other')),
+  approval_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (from_bot) REFERENCES bots(id),
+  FOREIGN KEY (to_bot) REFERENCES bots(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_checkpoints_status_updated ON checkpoints(status, updated_at);
+CREATE INDEX IF NOT EXISTS idx_checkpoints_from_bot ON checkpoints(from_bot, updated_at);
+CREATE INDEX IF NOT EXISTS idx_checkpoints_to_bot ON checkpoints(to_bot, updated_at);
+CREATE INDEX IF NOT EXISTS idx_checkpoints_reason ON checkpoints(reason, updated_at);
 `;
 
 function asObject<T>(value: unknown): T | undefined {
@@ -599,6 +656,31 @@ function mapKillSwitch(row: KillSwitchRow | undefined): KillSwitchState {
   };
 }
 
+function mapCheckpoint(row: CheckpointRow): Checkpoint {
+  return {
+    schemaVersion: CHECKPOINT_SCHEMA_VERSION,
+    id: row.id,
+    goal: row.goal,
+    status: row.status as CheckpointStatus,
+    done: parseStringArray(row.done),
+    tried: parseStringArray(row.tried),
+    failedApproaches: parseStringArray(row.failed_approaches),
+    currentSuspicions: parseStringArray(row.current_suspicions),
+    nextSteps: parseStringArray(row.next_steps),
+    filesTouched: parseStringArray(row.files_touched),
+    repo: row.repo,
+    branch: row.branch,
+    commit: row.commit_sha,
+    constraints: parseStringArray(row.constraints_json),
+    fromBot: row.from_bot,
+    toBot: row.to_bot,
+    reason: row.reason as CheckpointReason,
+    approvalId: row.approval_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 function mapApproval(row: ApprovalRow): Approval {
   return {
     id: row.id,
@@ -694,7 +776,8 @@ export class Store {
       version.value !== '3' &&
       version.value !== '4' &&
       version.value !== '5' &&
-      version.value !== '6'
+      version.value !== '6' &&
+      version.value !== '7'
     ) {
       throw new Error(`Unsupported database schema version ${version.value}`);
     }
@@ -761,17 +844,51 @@ export class Store {
     `);
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_approvals_status_created ON approvals(status, created_at)`);
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_approvals_bot_created ON approvals(bot_id, created_at)`);
-    if (!this.wakeEventsAllowPaused()) {
+    if (!this.wakeEventsAllowPaused() || !this.wakeEventsAllowHandoff()) {
       this.rebuildWakeEvents();
     }
     this.ensureKillSwitchRow();
     this.ensureOauthTables();
     this.ensureAuditTables();
+    this.ensureCheckpointTables();
     if (!version) {
-      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '6')`).run();
-    } else if (version.value !== '6') {
-      this.db.prepare(`UPDATE schema_meta SET value = '6' WHERE key = 'version'`).run();
+      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '7')`).run();
+    } else if (version.value !== '7') {
+      this.db.prepare(`UPDATE schema_meta SET value = '7' WHERE key = 'version'`).run();
     }
+  }
+
+  private ensureCheckpointTables(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS checkpoints (
+        id TEXT PRIMARY KEY,
+        schema_version TEXT NOT NULL,
+        goal TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('open', 'handed_off', 'claimed', 'acked', 'completed', 'cancelled')),
+        done TEXT NOT NULL,
+        tried TEXT NOT NULL,
+        failed_approaches TEXT NOT NULL,
+        current_suspicions TEXT NOT NULL,
+        next_steps TEXT NOT NULL,
+        files_touched TEXT NOT NULL,
+        repo TEXT,
+        branch TEXT,
+        commit_sha TEXT,
+        constraints_json TEXT NOT NULL,
+        from_bot TEXT NOT NULL,
+        to_bot TEXT,
+        reason TEXT NOT NULL CHECK (reason IN ('usage_limit', 'context_full', 'handoff', 'end_of_day', 'blocked', 'other')),
+        approval_id TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (from_bot) REFERENCES bots(id),
+        FOREIGN KEY (to_bot) REFERENCES bots(id)
+      )
+    `);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_checkpoints_status_updated ON checkpoints(status, updated_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_checkpoints_from_bot ON checkpoints(from_bot, updated_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_checkpoints_to_bot ON checkpoints(to_bot, updated_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_checkpoints_reason ON checkpoints(reason, updated_at)`);
   }
 
   private ensureAuditTables(): void {
@@ -865,6 +982,13 @@ export class Store {
     return Boolean(row?.sql && row.sql.includes('skipped_paused'));
   }
 
+  private wakeEventsAllowHandoff(): boolean {
+    const row = asObject<{ sql: string | null }>(
+      this.db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'wake_events'`).get(),
+    );
+    return Boolean(row?.sql && row.sql.includes("'handoff'"));
+  }
+
   private rebuildWakeEvents(): void {
     this.db.exec('PRAGMA foreign_keys = OFF');
     this.db.exec('BEGIN');
@@ -874,7 +998,7 @@ export class Store {
           id TEXT PRIMARY KEY,
           bot_id TEXT NOT NULL,
           event_id TEXT NOT NULL,
-          reason TEXT NOT NULL CHECK (reason IN ('mention', 'assignment')),
+          reason TEXT NOT NULL CHECK (reason IN ('mention', 'assignment', 'handoff')),
           status TEXT NOT NULL CHECK (status IN ('sent', 'blocked_hop_limit', 'blocked_cooldown', 'blocked_budget', 'failed', 'skipped_paused')),
           hop_count INTEGER NOT NULL,
           detail TEXT,
@@ -2052,6 +2176,130 @@ export class Store {
 
   private purgeExpiredOauthCsrf(nowIso: string): void {
     this.db.prepare(`DELETE FROM oauth_csrf WHERE expires_at <= ?`).run(nowIso);
+  }
+
+  insertCheckpoint(input: Checkpoint): Checkpoint {
+    this.db
+      .prepare(
+        `INSERT INTO checkpoints (
+          id, schema_version, goal, status, done, tried, failed_approaches, current_suspicions, next_steps,
+          files_touched, repo, branch, commit_sha, constraints_json, from_bot, to_bot, reason, approval_id,
+          created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.id,
+        input.schemaVersion,
+        input.goal,
+        input.status,
+        JSON.stringify(input.done),
+        JSON.stringify(input.tried),
+        JSON.stringify(input.failedApproaches),
+        JSON.stringify(input.currentSuspicions),
+        JSON.stringify(input.nextSteps),
+        JSON.stringify(input.filesTouched),
+        input.repo,
+        input.branch,
+        input.commit,
+        JSON.stringify(input.constraints),
+        input.fromBot,
+        input.toBot,
+        input.reason,
+        input.approvalId,
+        input.createdAt,
+        input.updatedAt,
+      );
+    const saved = this.getCheckpoint(input.id);
+    if (!saved) throw new Error('checkpoint insert failed');
+    return saved;
+  }
+
+  updateCheckpoint(input: Checkpoint): Checkpoint {
+    const result = this.db
+      .prepare(
+        `UPDATE checkpoints SET
+          schema_version = ?, goal = ?, status = ?, done = ?, tried = ?, failed_approaches = ?,
+          current_suspicions = ?, next_steps = ?, files_touched = ?, repo = ?, branch = ?, commit_sha = ?,
+          constraints_json = ?, from_bot = ?, to_bot = ?, reason = ?, approval_id = ?, updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(
+        input.schemaVersion,
+        input.goal,
+        input.status,
+        JSON.stringify(input.done),
+        JSON.stringify(input.tried),
+        JSON.stringify(input.failedApproaches),
+        JSON.stringify(input.currentSuspicions),
+        JSON.stringify(input.nextSteps),
+        JSON.stringify(input.filesTouched),
+        input.repo,
+        input.branch,
+        input.commit,
+        JSON.stringify(input.constraints),
+        input.fromBot,
+        input.toBot,
+        input.reason,
+        input.approvalId,
+        input.updatedAt,
+        input.id,
+      );
+    if (Number(result.changes) !== 1) throw new Error('checkpoint update failed');
+    const saved = this.getCheckpoint(input.id);
+    if (!saved) throw new Error('checkpoint update failed');
+    return saved;
+  }
+
+  getCheckpoint(id: string): Checkpoint | null {
+    const row = asObject<CheckpointRow>(this.db.prepare(`SELECT * FROM checkpoints WHERE id = ?`).get(id));
+    return row ? mapCheckpoint(row) : null;
+  }
+
+  listCheckpoints(options: {
+    status: CheckpointStatus | null;
+    fromBot: string | null;
+    toBot: string | null;
+    reason: CheckpointReason | null;
+    limit: number;
+  }): Checkpoint[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM checkpoints
+         WHERE (? IS NULL OR status = ?)
+           AND (? IS NULL OR from_bot = ?)
+           AND (? IS NULL OR to_bot = ?)
+           AND (? IS NULL OR reason = ?)
+         ORDER BY updated_at DESC
+         LIMIT ?`,
+      )
+      .all(
+        options.status,
+        options.status,
+        options.fromBot,
+        options.fromBot,
+        options.toBot,
+        options.toBot,
+        options.reason,
+        options.reason,
+        options.limit,
+      ) as unknown as CheckpointRow[];
+    return rows.map(mapCheckpoint);
+  }
+
+  findPendingHandoffApproval(botId: string, checkpointId: string): Approval | null {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM approvals
+         WHERE bot_id = ? AND action = 'checkpoint_handoff' AND status = 'pending'
+         ORDER BY created_at DESC
+         LIMIT 20`,
+      )
+      .all(botId) as unknown as ApprovalRow[];
+    for (const row of rows) {
+      const approval = mapApproval(row);
+      if (approval.details && approval.details.includes(checkpointId)) return approval;
+    }
+    return null;
   }
 
   private hydrateTasks(rows: TaskRow[]): Task[] {

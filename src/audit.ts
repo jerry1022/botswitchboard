@@ -29,6 +29,10 @@ export const AUDIT_EVENT_TYPES = [
   'inbound_webhook',
   'circuit_breaker',
   'audit_prune',
+  'checkpoint_save',
+  'checkpoint_handoff',
+  'checkpoint_claim',
+  'checkpoint_ack',
 ] as const;
 
 export type AuditEventType = (typeof AUDIT_EVENT_TYPES)[number];

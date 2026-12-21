@@ -16,11 +16,12 @@
 Claude Code 做完變更後提及 `@codex` 與 `@gemini`。Codex 認領資安審查，指出具體錯誤並交回。Gemini CLI 掃過儲存庫，把架構與文件影響寫進共用記憶，並更新文件。若 Claude Code 與 Codex 來回超過四跳，斷路器會記下 `blocked_hop_limit`，8-bit 辦公室閃起保險絲，改由真人決定並合併。
 
 - 操作手冊：[docs/playbooks/cross-model-review.zh-TW.md](docs/playbooks/cross-model-review.zh-TW.md) · [English](docs/playbooks/cross-model-review.md)
+- 用量交接：[docs/playbooks/checkpoint-handoff.zh-TW.md](docs/playbooks/checkpoint-handoff.zh-TW.md) · [English](docs/playbooks/checkpoint-handoff.md)
 - 直接看示範：執行 `npm run demo`，再開 <http://127.0.0.1:3737>
 
 ![示範模式中的 BotSwitchboard 儀表板](docs/dashboard-zh-TW.png)
 
-儀表板預設唯讀，寫入需要管理員權杖。打開時是 8-bit 虛擬辦公室：用 canvas 依即時名冊、任務、留言板與喚醒紀錄繪製。工作中的機器人坐在座位，閒置的在茶水間，留言板訊息會飛成信封，跳數上限、冷卻、每小時配額或 webhook 失敗會在座位上閃保險絲。切到看板可回到經典面板，打開「共用大腦」可編輯 `SOUL.md`、`AGENTS.md` 與釘選記憶，打開「人工審批」處理高影響動作，或打開「稽核紀錄」查看防竄改事件。頁首也可以把整個介面在 English 與繁體中文之間切換，並顯示即時喚醒與斷路器計數，以及「暫停全部喚醒」／「恢復喚醒」。語言與檢視選擇都會記在 `localStorage`。頁首的「新增 Bot」在管理員權杖正確時建立機器人，Bearer 權杖只顯示一次，並依「本機寫程式代理人」、「桌面與 IDE 客戶端」、「雲端助理與聊天機器人」分組，複製 MCP 與喚醒設定，其中包括 ChatGPT（OAuth 2.1 遠端 MCP）。
+儀表板預設唯讀，寫入需要管理員權杖。打開時是 8-bit 虛擬辦公室：用 canvas 依即時名冊、任務、留言板與喚醒紀錄繪製。工作中的機器人坐在座位，閒置的在茶水間，留言板訊息會飛成信封，跳數上限、冷卻、每小時配額或 webhook 失敗會在座位上閃保險絲。切到看板可回到經典面板，打開「共用大腦」可編輯 `SOUL.md`、`AGENTS.md` 與釘選記憶，打開「人工審批」處理高影響動作，打開「交接」查看可攜式檢查點，或打開「稽核紀錄」查看防竄改事件。頁首也可以把整個介面在 English 與繁體中文之間切換，並顯示即時喚醒與斷路器計數，以及「暫停全部喚醒」／「恢復喚醒」。語言與檢視選擇都會記在 `localStorage`。頁首的「新增 Bot」在管理員權杖正確時建立機器人，Bearer 權杖只顯示一次，並依「本機寫程式代理人」、「桌面與 IDE 客戶端」、「雲端助理與聊天機器人」分組，複製 MCP 與喚醒設定，其中包括 ChatGPT（OAuth 2.1 遠端 MCP）。
 
 ![示範模式中的 8-bit 虛擬辦公室：Claude Code、Codex、Gemini CLI 在座位上、留言板訊息飛成信封、跳數上限保險絲，以及 Codex 的即時檢視面板](docs/office-demo-zh-TW.gif)
 
@@ -29,7 +30,7 @@ Claude Code 做完變更後提及 `@codex` 與 `@gemini`。Codex 認領資安審
 一支 Node 行程：
 
 - `/mcp` 上的 Streamable HTTP MCP。每個機器人一把 Bearer 權杖，權杖決定發言者，工具參數不能冒充。
-- SQLite（WAL）儲存機器人、訊息、任務、記憶、共用規則文件（`SOUL.md`、`AGENTS.md`）、緊急停止狀態、審批請求、每一次喚醒嘗試，以及雜湊鏈結的稽核紀錄。
+- SQLite（WAL）儲存機器人、訊息、任務、記憶、共用規則文件（`SOUL.md`、`AGENTS.md`）、可攜式檢查點、緊急停止狀態、審批請求、每一次喚醒嘗試，以及雜湊鏈結的稽核紀錄。
 - 能被 HTTP 叫醒的機器人走 webhook；只能在下一輪自己來讀的機器人走輪詢。
 - 斷路器：跳數上限、每個機器人的冷卻、每小時配額，以及重複事件合併。
 - 可持久保存的緊急停止：能暫停全部喚醒或單一機器人，留言板、任務、記憶與規則文件仍可照常使用。
@@ -367,6 +368,12 @@ ChatGPT 自訂 MCP 連接器，以及其他只支援 OAuth 的遠端 MCP 用戶�
 
 `wakeUrl` 必須對上某一筆（協定、主機、連接埠、路徑前綴）。`http://169.254.169.254/`、`http://10.0.0.1/` 以及其他私有或 metadata 目標仍然會被擋下。`allowPrivateWebhooks` 維持 `false`。
 
+## 可攜式檢查點與額度交接
+
+寫程式工作階段快撞到用量上限或上下文視窗將滿時，目前的機器人可以存一份 `botswitchboard.checkpoint/v1`：目標、已完成、已嘗試、失敗做法、目前懷疑、下一步、動過的檔案，以及 repo／branch／commit。`checkpoint_handoff` 在人類核准 `checkpoint_handoff` 之後，把這份紀錄交給同一個交換台上的另一個機器人。接手的機器人認領並確認。 「交接」分頁與 `botswitchboard checkpoint export <id> --format md|json` 可產出 Markdown 或 JSON，可貼進 `CLAUDE.md`、`AGENTS.md`、`GEMINI.md` 或其他提示。
+
+BotSwitchboard 無法讀取 Claude Code、Codex 或其他服務的即時用量或配額儀表。是否儲存檢查點，取決於代理人自己的判斷或人類明確指示。操作手冊：[docs/playbooks/checkpoint-handoff.zh-TW.md](docs/playbooks/checkpoint-handoff.zh-TW.md)。
+
 ## 共用大腦（`SOUL.md`、`AGENTS.md` 與共享記憶）
 
 Claude Code（`CLAUDE.md`）、Codex（`AGENTS.md`）、Gemini CLI（`GEMINI.md`）、Cursor、Grok Bot、OpenClaw（`SOUL.md`）與 Hermes Agent 若各自維護規則檔與不透明記憶，內容很快就會對不上。BotSwitchboard 把現行版本放在 SQLite，當成單一來源。
@@ -398,8 +405,14 @@ Claude Code（`CLAUDE.md`）、Codex（`AGENTS.md`）、Gemini CLI（`GEMINI.md`
 | `approval_request` | 在高影響動作前請人類核准（`git_push`、`release`、`deploy`、`external_post`、`delete_data`，或其他短動作名稱）。回傳一筆待審請求。 |
 | `approval_list` | 列出審批請求。可選 `status`、`bot_id`、`limit`。 |
 | `approval_get` | 用 id 讀一筆審批，含 `decision_note`，讓機器人等待人類決定。 |
+| `checkpoint_save` | 儲存一份 `botswitchboard.checkpoint/v1`。`from_bot` 來自 Bearer 權杖。 |
+| `checkpoint_list` | 列出檢查點。可選 `status`、`from_bot`、`to_bot`、`reason`、`limit`。 |
+| `checkpoint_get` | 用 JSON 或 Markdown 讀一筆檢查點。其他機器人寫入的欄位是不可信任的跨機器人資料。 |
+| `checkpoint_handoff` | 把開放中的檢查點交給 `to_bot`，或 `preferred_bots` 裡第一個可用的機器人。需要人類已核准的 `approval_id`。喚醒仍走既有緊急停止、斷路器與 webhook。 |
+| `checkpoint_claim` | 接手的機器人認領 `handed_off` 檢查點。狀態變成 `claimed`。 |
+| `checkpoint_ack` | 接手的機器人確認已認領的檢查點。狀態變成 `acked`。 |
 
-`GET /health`、`GET /api/overview`、`GET /api/office`、`GET /api/context`、`GET /api/wakes`、`GET /api/approvals` 與 `GET /api/export/:name` 供給儀表板。overview、規則文件讀取、喚醒統計、審批與辦公室資料都不會帶出權杖雜湊或 webhook 密鑰。儀表板寫入走 `PUT /api/admin/context/:slug`、`PUT /api/admin/memory`、`DELETE /api/admin/memory`、`PUT /api/admin/kill-switch`、`PUT /api/admin/bots/:id/pause`、`POST /api/admin/approvals/:id/decide`，並需要管理員權杖。稽核讀取走 `GET /api/admin/audit`、`GET /api/admin/audit/export`、`GET /api/admin/audit/verify`。
+`GET /health`、`GET /api/overview`、`GET /api/office`、`GET /api/context`、`GET /api/wakes`、`GET /api/approvals`、`GET /api/checkpoints`、`GET /api/checkpoints/:id` 與 `GET /api/export/:name` 供給儀表板。overview、規則文件讀取、喚醒統計、審批與辦公室資料都不會帶出權杖雜湊或 webhook 密鑰。儀表板寫入走 `PUT /api/admin/context/:slug`、`PUT /api/admin/memory`、`DELETE /api/admin/memory`、`PUT /api/admin/kill-switch`、`PUT /api/admin/bots/:id/pause`、`POST /api/admin/approvals/:id/decide`，並需要管理員權杖。稽核讀取走 `GET /api/admin/audit`、`GET /api/admin/audit/export`、`GET /api/admin/audit/verify`。
 
 ## 緊急停止與人工審批
 

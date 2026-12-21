@@ -307,6 +307,50 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     }
   });
 
+  app.get('/api/checkpoints', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+      const fromBot = typeof req.query.from_bot === 'string' ? req.query.from_bot : undefined;
+      const toBot = typeof req.query.to_bot === 'string' ? req.query.to_bot : undefined;
+      const reason = typeof req.query.reason === 'string' ? req.query.reason : undefined;
+      const rawLimit = typeof req.query.limit === 'string' ? Number(req.query.limit) : undefined;
+      const checkpoints = await switchboard.listCheckpoints(null, {
+        ...(status ? { status } : {}),
+        ...(fromBot ? { fromBot } : {}),
+        ...(toBot ? { toBot } : {}),
+        ...(reason ? { reason } : {}),
+        ...(rawLimit !== undefined ? { limit: rawLimit } : {}),
+      });
+      res.json({ checkpoints });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/checkpoints/:id', async (req, res, next) => {
+    try {
+      const id = typeof req.params.id === 'string' ? req.params.id : '';
+      const formatRaw = typeof req.query.format === 'string' ? req.query.format : 'json';
+      if (formatRaw !== 'json' && formatRaw !== 'markdown' && formatRaw !== 'md') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const format = formatRaw === 'json' ? 'json' : 'markdown';
+      const result = await switchboard.getCheckpoint(null, id, format);
+      res.setHeader('cache-control', 'no-store');
+      if (format === 'markdown') {
+        const exported = switchboard.exportCheckpoint(id, 'markdown');
+        res.setHeader('content-type', exported.contentType);
+        res.status(200).send(exported.body);
+        return;
+      }
+      res.json({ checkpoint: result.checkpoint, markdown: result.markdown });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get('/api/presets', (req, res) => {
     const rawId = typeof req.query.botId === 'string' ? req.query.botId : '';
     let botId: string;
