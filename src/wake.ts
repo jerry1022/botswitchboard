@@ -5,7 +5,15 @@ import { decideWake } from './circuit.js';
 import { postPinned } from './http-post.js';
 import { resolveWebhook, WebhookUrlError } from './ssrf.js';
 import type { Store } from './store.js';
-import { LIMITS, type CircuitConfig, type Message, type Task, type WakeEvent, type WakeReason } from './types.js';
+import {
+  LIMITS,
+  type Checkpoint,
+  type CircuitConfig,
+  type Message,
+  type Task,
+  type WakeEvent,
+  type WakeReason,
+} from './types.js';
 import { VERSION } from './version.js';
 
 export type Clock = () => Date;
@@ -17,6 +25,7 @@ export interface WakeRequest {
   hopCount: number;
   message?: Message | null;
   task?: Task | null;
+  checkpoint?: Checkpoint | null;
 }
 
 export interface WakeDependencies {
@@ -172,6 +181,18 @@ export class WakeDispatcher {
             assignee_id: request.task.assigneeId,
             creator_id: request.task.creatorId,
             tags: request.task.tags,
+          }
+        : null,
+      checkpoint: request.checkpoint
+        ? {
+            schema_version: request.checkpoint.schemaVersion,
+            id: request.checkpoint.id,
+            goal: request.checkpoint.goal,
+            status: request.checkpoint.status,
+            from_bot: request.checkpoint.fromBot,
+            to_bot: request.checkpoint.toBot,
+            reason: request.checkpoint.reason,
+            untrusted_cross_bot_data: true,
           }
         : null,
       switchboard: { version: VERSION, public_url: this.deps.publicUrl },

@@ -138,9 +138,23 @@ button { cursor: pointer; }
 
 .layout { min-height: 0; display: flex; flex-direction: column; }
 .classic-view { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1.35fr) minmax(0, 0.9fr); }
-.classic-view[hidden], .office-view[hidden], .brain-view[hidden], .approvals-view[hidden], .audit-view[hidden] { display: none !important; }
+.classic-view[hidden], .office-view[hidden], .brain-view[hidden], .approvals-view[hidden], .handoffs-view[hidden], .audit-view[hidden] { display: none !important; }
 .brain-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .approvals-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.handoffs-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.handoffs-grid { min-height: 0; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); }
+.handoff-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; cursor: pointer; }
+.handoff-card[aria-selected="true"] { border-color: var(--amber); }
+.handoff-meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
+.handoff-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.handoff-actions button {
+  background: var(--bg);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 12px;
+}
+.handoff-block { white-space: pre-wrap; margin: 8px 0 0; }
 .audit-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); }
 .audit-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 0 16px 12px; }
 .audit-toolbar label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
@@ -593,11 +607,11 @@ select:focus, input:focus { border-color: #6a5420; }
 @media (max-width: 1100px) {
   body { height: auto; overflow: auto; }
   .classic-view, .top, .bottom { display: block; }
-  .classic-view[hidden], .office-view[hidden], .brain-view[hidden], .approvals-view[hidden], .audit-view[hidden] { display: none !important; }
+  .classic-view[hidden], .office-view[hidden], .brain-view[hidden], .approvals-view[hidden], .handoffs-view[hidden], .audit-view[hidden] { display: none !important; }
   .panel { border-right: 0; border-bottom: 1px solid var(--line); min-height: 280px; }
   .office-view { min-height: 720px; }
-  .brain-grid, .approvals-grid { display: block; }
-  .brain-view, .approvals-view, .audit-view { min-height: 720px; }
+  .brain-grid, .approvals-grid, .handoffs-grid { display: block; }
+  .brain-view, .approvals-view, .handoffs-view, .audit-view { min-height: 720px; }
 }
 
 @media (max-width: 900px) {

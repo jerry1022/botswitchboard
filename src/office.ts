@@ -17,7 +17,7 @@ const WAKE_MODES = ['webhook', 'poll', 'email_webhook'] as const;
 const TASK_STATUSES = ['open', 'in_progress', 'review', 'done', 'blocked'] as const;
 const PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
 const WAKE_STATUSES = ['sent', 'blocked_hop_limit', 'blocked_cooldown', 'blocked_budget', 'failed', 'skipped_paused'] as const;
-const WAKE_REASONS = ['mention', 'assignment'] as const;
+const WAKE_REASONS = ['mention', 'assignment', 'handoff'] as const;
 const ALERT_KINDS = ['hop_limit', 'cooldown', 'budget', 'webhook_error'] as const;
 const CIRCUIT_STATUSES = ['idle', 'holding', 'capped'] as const;
 

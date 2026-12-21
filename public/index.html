@@ -34,6 +34,7 @@
           <span data-i18n="viewApprovals">Approvals</span>
           <span class="pending-badge" id="approvals-badge" hidden>0</span>
         </button>
+        <button type="button" id="view-handoffs" data-view="handoffs" aria-pressed="false" data-i18n="viewHandoffs">Handoffs</button>
         <button type="button" id="view-audit" data-view="audit" aria-pressed="false" data-i18n="viewAudit">Audit</button>
       </div>
       <button type="button" id="add-bot" class="add-bot" data-i18n="addBot">Add Bot</button>
@@ -186,6 +187,27 @@
           </section>
         </div>
         <p id="approvals-result" class="compose-result" role="status"></p>
+      </section>
+      <section id="handoffs-view" class="handoffs-view" hidden>
+        <div class="brain-toolbar">
+          <h2 data-i18n="handoffsTitle">Handoffs</h2>
+          <p class="office-hint" data-i18n="handoffsHint">Portable checkpoints for quota or context handoff. Copy Markdown or JSON. BotSwitchboard cannot read provider usage meters.</p>
+        </div>
+        <div class="handoffs-grid">
+          <section class="panel">
+            <header>
+              <h2 data-i18n="handoffsList">Checkpoints</h2>
+              <span class="hint" id="handoffs-count"></span>
+            </header>
+            <div class="panel-body" id="handoffs-list"></div>
+          </section>
+          <section class="panel">
+            <header>
+              <h2 data-i18n="handoffDetail">Checkpoint detail</h2>
+            </header>
+            <div class="panel-body" id="handoffs-detail"></div>
+          </section>
+        </div>
       </section>
       <section id="audit-view" class="audit-view" hidden>
         <div class="brain-toolbar">

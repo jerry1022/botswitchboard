@@ -30,3 +30,29 @@ describe('cross-model review playbooks', () => {
     expect(zh).not.toMatch(/服务器|默认|内存|软件|信息|视频/);
   });
 });
+
+describe('checkpoint handoff playbooks', () => {
+  it('ships bilingual quota-handoff steps, snippets, and the honest quota disclaimer', () => {
+    const en = readFileSync(new URL('../docs/playbooks/checkpoint-handoff.md', import.meta.url), 'utf8');
+    const zh = readFileSync(new URL('../docs/playbooks/checkpoint-handoff.zh-TW.md', import.meta.url), 'utf8');
+
+    for (const text of [en, zh]) {
+      expect(text).toContain('checkpoint_save');
+      expect(text).toContain('checkpoint_handoff');
+      expect(text).toContain('checkpoint_claim');
+      expect(text).toContain('checkpoint_ack');
+      expect(text).toContain('botswitchboard.checkpoint/v1');
+      expect(text).toContain('AGENTS.md');
+      expect(text).toContain('CLAUDE.md');
+      expect(text).toContain('botswitchboard checkpoint export');
+    }
+
+    expect(en).toContain('cannot');
+    expect(en).toContain('real-time quota');
+    expect(en).toContain('untrusted cross-bot data');
+    expect(zh).toContain('無法');
+    expect(zh).toContain('即時用量');
+    expect(zh).toContain('不可信任的跨機器人資料');
+    expect(zh).not.toMatch(/服务器|默认|内存|软件|信息|视频/);
+  });
+});

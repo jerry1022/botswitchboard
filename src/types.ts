@@ -10,11 +10,23 @@ export type WakeStatus =
   | 'blocked_budget'
   | 'failed'
   | 'skipped_paused';
-export type WakeReason = 'mention' | 'assignment';
+export type WakeReason = 'mention' | 'assignment' | 'handoff';
+export const CHECKPOINT_SCHEMA_VERSION = 'botswitchboard.checkpoint/v1' as const;
+export const CHECKPOINT_STATUSES = ['open', 'handed_off', 'claimed', 'acked', 'completed', 'cancelled'] as const;
+export type CheckpointStatus = (typeof CHECKPOINT_STATUSES)[number];
+export const CHECKPOINT_REASONS = ['usage_limit', 'context_full', 'handoff', 'end_of_day', 'blocked', 'other'] as const;
+export type CheckpointReason = (typeof CHECKPOINT_REASONS)[number];
 export type BreakerHealth = 'idle' | 'holding' | 'capped';
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
 export const APPROVAL_STATUSES = ['pending', 'approved', 'rejected'] as const;
-export const APPROVAL_ACTIONS = ['git_push', 'release', 'deploy', 'external_post', 'delete_data'] as const;
+export const APPROVAL_ACTIONS = [
+  'git_push',
+  'release',
+  'deploy',
+  'external_post',
+  'delete_data',
+  'checkpoint_handoff',
+] as const;
 
 export interface CircuitConfig {
   maxHops: number;
@@ -63,6 +75,20 @@ export const LIMITS = {
   urlMax: 2048,
   auditList: 200,
   auditExport: 10_000,
+  checkpointGoal: 200,
+  checkpointItem: 2000,
+  checkpointItems: 32,
+  checkpointFiles: 64,
+  checkpointFilePath: 512,
+  checkpointRepo: 200,
+  checkpointBranch: 200,
+  checkpointCommit: 64,
+  checkpointConstraint: 500,
+  checkpointConstraints: 16,
+  checkpointPayloadBytes: 48_000,
+  checkpointId: 80,
+  checkpointPreferredBots: 8,
+  checkpointList: 100,
 } as const;
 
 export interface Bot {
@@ -193,6 +219,51 @@ export interface WakeStats {
   circuitTripped: number;
   suppressed: number;
   skippedPaused: number;
+}
+
+export interface Checkpoint {
+  schemaVersion: typeof CHECKPOINT_SCHEMA_VERSION;
+  id: string;
+  goal: string;
+  status: CheckpointStatus;
+  done: string[];
+  tried: string[];
+  failedApproaches: string[];
+  currentSuspicions: string[];
+  nextSteps: string[];
+  filesTouched: string[];
+  repo: string | null;
+  branch: string | null;
+  commit: string | null;
+  constraints: string[];
+  fromBot: string;
+  toBot: string | null;
+  reason: CheckpointReason;
+  approvalId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CheckpointPublic {
+  schema_version: typeof CHECKPOINT_SCHEMA_VERSION;
+  id: string;
+  goal: string;
+  status: CheckpointStatus;
+  done: string[];
+  tried: string[];
+  failed_approaches: string[];
+  current_suspicions: string[];
+  next_steps: string[];
+  files_touched: string[];
+  repo: string | null;
+  branch: string | null;
+  commit: string | null;
+  constraints: string[];
+  from_bot: string;
+  to_bot: string | null;
+  reason: CheckpointReason;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface Approval {
