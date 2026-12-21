@@ -1,11 +1,19 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, join, normalize, resolve, sep } from 'node:path';
+import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const dist = resolve(fileURLToPath(new URL('../site/dist', import.meta.url)));
+const dist = fileURLToPath(new URL('../site/dist', import.meta.url));
 const port = Number(process.env.PORT ?? 4173);
 const host = '127.0.0.1';
+
+const FILES = {
+  '/': 'index.html',
+  '/index.html': 'index.html',
+  '/styles.css': 'styles.css',
+  '/demo.js': 'demo.js',
+  '/favicon.svg': 'favicon.svg',
+};
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -19,16 +27,15 @@ if (!existsSync(join(dist, 'index.html'))) {
   process.exit(1);
 }
 
-function safePath(urlPath) {
-  const decoded = decodeURIComponent((urlPath || '/').split('?')[0]);
-  const relative = decoded === '/' ? 'index.html' : decoded.replace(/^\/+/, '');
-  const resolved = resolve(dist, normalize(relative));
-  if (resolved !== dist && !resolved.startsWith(dist + sep)) return null;
-  return resolved;
+function allowedFile(urlPath) {
+  const path = String(urlPath || '/').split('?')[0];
+  const name = FILES[path];
+  if (!name) return null;
+  return join(dist, name);
 }
 
 const server = createServer((req, res) => {
-  const file = safePath(req.url || '/');
+  const file = allowedFile(req.url);
   if (!file || !existsSync(file) || !statSync(file).isFile()) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end('Not found');
