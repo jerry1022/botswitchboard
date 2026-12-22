@@ -9,7 +9,7 @@ import {
   resolveAuditHmacKey,
   verifyAuditChain,
 } from './audit.js';
-import { buildInitialConfig, defaultConfigPath, loadConfig, syncBots, writeConfig, type BotFile } from './config.js';
+import { buildInitialConfig, defaultConfigPath, loadConfig, persistHumanAlerts, syncBots, syncHumanAlerts, writeConfig, type BotFile } from './config.js';
 import { createSecret, createToken, redactSecrets } from './crypto.js';
 import { ensurePrivateDirectory, protectDesktopScope } from './permissions.js';
 import {
@@ -146,6 +146,7 @@ async function start(flags: Map<string, string | true>): Promise<void> {
     auditRetention: loaded.audit,
   });
   syncBots(store, loaded.file.bots);
+  syncHumanAlerts(store, loaded.humanAlerts);
   protectDesktopFiles(loaded.configPath, loaded.databasePath);
   const board = new Switchboard({
     store,
@@ -153,6 +154,7 @@ async function start(flags: Map<string, string | true>): Promise<void> {
     allowPrivateWebhooks: loaded.allowPrivateWebhooks,
     localWebhookAllowlist: loaded.localWebhookAllowlist,
     publicUrl: resolvePublicUrl(loaded.publicUrl, port),
+    persistHumanAlerts: (file) => persistHumanAlerts(loaded.configPath, file),
   });
   await serve(board, store, {
     host,

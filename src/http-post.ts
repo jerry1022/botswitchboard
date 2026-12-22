@@ -7,6 +7,7 @@ export interface PinnedPostInput {
   headers: Record<string, string>;
   timeoutMs: number;
   addresses: string[];
+  maxResponseBytes?: number;
 }
 
 export interface PinnedPostResult {
@@ -72,8 +73,23 @@ export function postPinned(input: PinnedPostInput): Promise<PinnedPostResult> {
 
   return new Promise((resolve, reject) => {
     const req = request(options, (res) => {
-      res.resume();
-      resolve({ status: res.statusCode ?? 0 });
+      const maxBytes = input.maxResponseBytes;
+      if (maxBytes === undefined) {
+        res.resume();
+        resolve({ status: res.statusCode ?? 0 });
+        return;
+      }
+      let size = 0;
+      res.on('data', (chunk: Buffer | string) => {
+        size += typeof chunk === 'string' ? Buffer.byteLength(chunk) : chunk.length;
+        if (size > maxBytes) {
+          req.destroy(new Error('response_too_large'));
+        }
+      });
+      res.on('end', () => {
+        resolve({ status: res.statusCode ?? 0 });
+      });
+      res.on('error', reject);
     });
     req.setTimeout(input.timeoutMs, () => {
       req.destroy(new Error('timeout'));

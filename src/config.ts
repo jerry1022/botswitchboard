@@ -1,6 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
+import {
+  ALERT_CHANNEL_TYPES,
+  settingsFromFile,
+  type HumanAlertsFile,
+} from './alerts.js';
 import { DEFAULT_AUDIT_RETENTION, recordAuditSafe, type AuditRetention } from './audit.js';
 import { createSecret, createToken, hashToken } from './crypto.js';
 import { ServiceError } from './errors.js';
@@ -50,6 +55,45 @@ const fileSchema = z
       })
       .strict()
       .optional(),
+    humanAlerts: z
+      .object({
+        enabled: z.boolean().optional(),
+        maxPerChannelPerHour: z.number().int().min(1).max(1000).optional(),
+        dedupeWindowSeconds: z.number().int().min(1).max(86_400).optional(),
+        timeoutMs: z.number().int().min(500).max(30_000).optional(),
+        maxRetries: z.number().int().min(0).max(5).optional(),
+        retryBackoffMs: z.number().int().min(50).max(10_000).optional(),
+        unclaimedAfterSeconds: z.number().int().min(30).max(86_400).optional(),
+        events: z
+          .object({
+            approval_requested: z.boolean().optional(),
+            circuit_breaker_tripped: z.boolean().optional(),
+            kill_switch_on: z.boolean().optional(),
+            kill_switch_off: z.boolean().optional(),
+            checkpoint_handoff_created: z.boolean().optional(),
+            checkpoint_handoff_unclaimed: z.boolean().optional(),
+            audit_verify_failed: z.boolean().optional(),
+          })
+          .strict()
+          .optional(),
+        channels: z
+          .array(
+            z
+              .object({
+                id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+                type: z.enum(ALERT_CHANNEL_TYPES),
+                url: z.string().min(1).max(2048),
+                secret: z.string().min(1).max(512).optional(),
+                authorization: z.string().min(1).max(512).optional(),
+                enabled: z.boolean().optional(),
+              })
+              .strict(),
+          )
+          .max(16)
+          .optional(),
+      })
+      .strict()
+      .optional(),
     bots: z.array(botSchema),
   })
   .strict();
@@ -69,6 +113,7 @@ export interface LoadedConfig {
   localWebhookAllowlist: string[];
   circuit: CircuitConfig;
   audit: AuditRetention;
+  humanAlerts: HumanAlertsFile | undefined;
 }
 
 export function defaultConfigPath(): string {
@@ -195,7 +240,36 @@ export function loadConfig(configPath: string, overrides?: { host?: string; port
       maxRows: file.audit?.maxRows ?? DEFAULT_AUDIT_RETENTION.maxRows,
       maxDays: file.audit?.maxDays ?? DEFAULT_AUDIT_RETENTION.maxDays,
     },
+    humanAlerts: file.humanAlerts,
   };
+}
+
+export function syncHumanAlerts(store: Store, file: HumanAlertsFile | undefined): void {
+  if (!file) return;
+  store.setAlertSettings(settingsFromFile(file));
+  if (!file.channels) return;
+  const now = new Date().toISOString();
+  const channels = file.channels.map((channel) => ({
+    id: channel.id,
+    type: channel.type,
+    url: channel.url,
+    secret: channel.secret?.trim() ? channel.secret.trim() : null,
+    authorization: channel.authorization?.trim() ? channel.authorization.trim() : null,
+    enabled: channel.enabled !== false,
+    createdAt: now,
+    updatedAt: now,
+  }));
+  const ids = new Set<string>();
+  for (const channel of channels) {
+    if (ids.has(channel.id)) throw new Error(`Duplicate alert channel id ${channel.id}`);
+    ids.add(channel.id);
+  }
+  store.replaceAlertChannels(channels);
+}
+
+export function persistHumanAlerts(configPath: string, file: HumanAlertsFile): void {
+  const loaded = loadConfig(configPath);
+  writeConfig(configPath, { ...loaded.file, humanAlerts: file });
 }
 
 export function syncBots(store: Store, bots: BotFile[]): void {

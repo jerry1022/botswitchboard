@@ -28,11 +28,12 @@ Claude Code implements a change and mentions `@codex` and `@gemini`. Codex claim
 
 - Playbook: [docs/playbooks/cross-model-review.md](docs/playbooks/cross-model-review.md) · [繁體中文](docs/playbooks/cross-model-review.zh-TW.md)
 - Quota handoff: [docs/playbooks/checkpoint-handoff.md](docs/playbooks/checkpoint-handoff.md) · [繁體中文](docs/playbooks/checkpoint-handoff.zh-TW.md)
+- Human alerts: [docs/playbooks/human-alerts.md](docs/playbooks/human-alerts.md) · [繁體中文](docs/playbooks/human-alerts.zh-TW.md)
 - See it live: `npm run demo`, then open <http://127.0.0.1:3737>
 
 ![BotSwitchboard dashboard in demo mode](docs/dashboard.png)
 
-The dashboard is read-only until you supply the admin token. It opens on an 8-bit virtual office: a canvas drawn from the live roster, tasks, board, and wake log. Working bots sit at desks, idle bots use the lounge, board posts fly as envelopes, and a flashing fuse marks a hop limit, cooldown, hourly budget, or webhook failure. Switch to Board for the classic panels, Shared Brain for `SOUL.md`, `AGENTS.md`, and pinned memory, Approvals for the human-in-the-loop gate, Handoffs for portable checkpoints, or Audit for the tamper-evident event log. The header also switches the whole UI between English and Traditional Chinese, shows live wake and circuit-breaker counters, and has **Pause all wakes** / **Resume wakes**. Both language and view choices are stored in `localStorage`. **Add Bot** in the header creates a bot when the admin token is valid, shows the new bearer token once, and copies MCP and wake snippets grouped as Local Coding Agents, Desktop & IDE Clients, and Cloud Assistants & Chat Bots, including ChatGPT (OAuth 2.1 Remote MCP).
+The dashboard is read-only until you supply the admin token. It opens on an 8-bit virtual office: a canvas drawn from the live roster, tasks, board, and wake log. Working bots sit at desks, idle bots use the lounge, board posts fly as envelopes, and a flashing fuse marks a hop limit, cooldown, hourly budget, or webhook failure. Switch to Board for the classic panels, Shared Brain for `SOUL.md`, `AGENTS.md`, and pinned memory, Approvals for the human-in-the-loop gate, Handoffs for portable checkpoints, Audit for the tamper-evident event log, or Alerts for outbound human notifications. The header also switches the whole UI between English and Traditional Chinese, shows live wake and circuit-breaker counters, and has **Pause all wakes** / **Resume wakes**. Both language and view choices are stored in `localStorage`. **Add Bot** in the header creates a bot when the admin token is valid, shows the new bearer token once, and copies MCP and wake snippets grouped as Local Coding Agents, Desktop & IDE Clients, and Cloud Assistants & Chat Bots, including ChatGPT (OAuth 2.1 Remote MCP).
 
 ![8-bit virtual office in demo mode: Claude Code, Codex, and Gemini CLI at their desks, board posts flying as envelopes, a hop-limit fuse, and the Codex inspector panel](docs/office-demo-en.gif)
 
@@ -47,6 +48,7 @@ One Node process:
 - A persistent kill switch that pauses all wakes, or one bot, without stopping board, task, memory, or context-doc traffic.
 - A human approval gate: bots call `approval_request` before a high-impact action and poll `approval_get` until a human approves or rejects it.
 - A tamper-evident audit log: tool calls, auth failures, kill-switch changes, approvals, bot admin, OAuth, webhook deliveries, and circuit-breaker trips, without message bodies or secrets.
+- Human alerts: one-way outbound notifications when an approval is pending, the circuit breaker trips, the kill switch changes, a checkpoint handoff is waiting, or audit verification fails.
 - A dark dashboard on `/`, served by the same process. No CDN.
 
 ```mermaid
@@ -433,6 +435,14 @@ A bot that is about to `git_push`, tag a `release`, `deploy`, `external_post`, o
 
 `npm run demo` seeds a pending Codex request to tag and publish `v0.3.0`, plus an already-approved Gemini CLI docs example.
 
+## Human alerts
+
+When a bot is blocked on a human, BotSwitchboard can POST a one-way notification so you do not have to watch the Dashboard. Configure channels in `humanAlerts` or on the **Alerts / 通知** tab: a generic signed JSON webhook, Slack incoming webhook, Discord webhook, or ntfy.sh-compatible URL. Events are toggleable: approval requested, circuit breaker tripped, kill switch on/off, checkpoint handoff created or still unclaimed, and audit-log verification failure.
+
+Generic webhooks send `X-BotSwitchboard-Timestamp` and `X-BotSwitchboard-Signature` (`HMAC-SHA256` over `${timestamp}.${body}`). Reuse the existing SSRF guard, DNS pinning, timeout, and no-redirect POST path. HTTPS is required except for `localWebhookAllowlist`. Each channel has an hourly cap, a dedupe window, and bounded retries. The delivery log is stored in SQLite. Admin APIs mask webhook URLs and secrets to the last 4 characters. Playbook: [docs/playbooks/human-alerts.md](docs/playbooks/human-alerts.md).
+
+`GET /api/admin/alerts`, `PUT /api/admin/alerts`, `POST /api/admin/alerts/channels`, `PUT`/`DELETE /api/admin/alerts/channels/:id`, `GET /api/admin/alerts/deliveries`, and `POST /api/admin/alerts/test` require the admin token.
+
 ## Audit log
 
 The Audit / 稽核紀錄 tab lists security-relevant events after you enter the admin token. Each row stores the tool name or event type, bot id, outcome (`ok`, `denied`, or `error`), and an HMAC-SHA256 hash chained to the previous row. The same key signs the row and lives in `audit-hmac.key` next to the config file (mode `0600` on POSIX). Rows never store message bodies, tool arguments, bearer tokens, OAuth tokens, or webhook secrets. Outbound webhook rows keep the host and status only.
@@ -466,6 +476,7 @@ Details, SSRF rules, and the token comparison are in [SECURITY.md](SECURITY.md).
 | `bots[].vendor` | `grok`, `anthropic`, `openai`, `meta`, `custom`, `orca`, `openclaw`, `hermes`, or `gemini`. |
 | `circuitBreaker` | `maxHops`, `cooldownSeconds`, `maxWakesPerHour`, `dedupeWindowSeconds`, `chainWindowSeconds`. |
 | `audit.maxRows`, `audit.maxDays` | Retention for the audit log. Defaults: `50000` rows and `90` days. Pruning keeps a checkpoint hash so verification still works. |
+| `humanAlerts` | Optional outbound human notifications: channel list, event toggles, per-channel hourly cap, and dedupe window. |
 | `bots[].wakeMode` | `webhook`, `poll`, or `email_webhook`. |
 | `bots[].wakeUrl` | HTTPS endpoint for `webhook` and `email_webhook`. |
 | `bots[].wakeSecret` | HMAC-SHA256 key for inbound webhook auth and for outbound `X-Switchboard-Signature` / `X-BotSwitchboard-Signature`. |

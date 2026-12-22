@@ -36,6 +36,7 @@
         </button>
         <button type="button" id="view-handoffs" data-view="handoffs" aria-pressed="false" data-i18n="viewHandoffs">Handoffs</button>
         <button type="button" id="view-audit" data-view="audit" aria-pressed="false" data-i18n="viewAudit">Audit</button>
+        <button type="button" id="view-alerts" data-view="alerts" aria-pressed="false" data-i18n="viewAlerts">Alerts</button>
       </div>
       <button type="button" id="add-bot" class="add-bot" data-i18n="addBot">Add Bot</button>
       <div class="lang" role="group" id="lang-switch" data-i18n-aria="language">
@@ -249,6 +250,69 @@
           </header>
           <div class="panel-body" id="audit-list"></div>
         </section>
+      </section>
+      <section id="alerts-view" class="alerts-view" hidden>
+        <div class="brain-toolbar">
+          <h2 data-i18n="alertsTitle">Alerts</h2>
+          <p class="office-hint" data-i18n="alertsHint">Outbound human notifications when a bot is waiting. URLs and secrets stay masked. Writes need the admin token.</p>
+        </div>
+        <div class="audit-toolbar">
+          <label class="brain-field">
+            <span data-i18n="adminToken">Admin token</span>
+            <input id="alerts-admin-token" type="password" autocomplete="off" data-i18n-placeholder="adminPlaceholder" placeholder="This tab only" />
+          </label>
+          <button type="button" id="alerts-refresh" data-i18n="alertsRefresh">Refresh</button>
+          <button type="button" id="alerts-test" data-i18n="alertsTest">Send test alert</button>
+          <button type="button" id="alerts-save" data-i18n="alertsSave">Save settings</button>
+        </div>
+        <p id="alerts-result" class="compose-result" role="status"></p>
+        <div class="alerts-grid">
+          <section class="panel">
+            <header><h2 data-i18n="alertsSettings">Settings</h2></header>
+            <div class="panel-body" id="alerts-settings"></div>
+          </section>
+          <section class="panel">
+            <header><h2 data-i18n="alertsChannels">Channels</h2></header>
+            <div class="panel-body">
+              <div id="alerts-channels"></div>
+              <form id="alerts-channel-form" class="alerts-channel-form" hidden>
+                <label>
+                  <span data-i18n="alertsChannelId">Channel id</span>
+                  <input id="alerts-channel-id" type="text" autocomplete="off" spellcheck="false" />
+                </label>
+                <label>
+                  <span data-i18n="alertsChannelType">Type</span>
+                  <select id="alerts-channel-type">
+                    <option value="webhook">webhook</option>
+                    <option value="slack">slack</option>
+                    <option value="discord">discord</option>
+                    <option value="ntfy">ntfy</option>
+                  </select>
+                </label>
+                <label class="grow">
+                  <span data-i18n="alertsChannelUrl">Webhook URL</span>
+                  <input id="alerts-channel-url" type="text" autocomplete="off" spellcheck="false" />
+                </label>
+                <label>
+                  <span data-i18n="alertsChannelSecret">Signing secret</span>
+                  <input id="alerts-channel-secret" type="password" autocomplete="off" />
+                </label>
+                <label>
+                  <span data-i18n="alertsChannelAuth">Authorization</span>
+                  <input id="alerts-channel-auth" type="password" autocomplete="off" />
+                </label>
+                <button type="submit" data-i18n="alertsAddChannel">Add channel</button>
+              </form>
+            </div>
+          </section>
+          <section class="panel alerts-log-panel">
+            <header>
+              <h2 data-i18n="alertsLog">Delivery log</h2>
+              <span class="hint" id="alerts-count"></span>
+            </header>
+            <div class="panel-body" id="alerts-log"></div>
+          </section>
+        </div>
       </section>
       <section id="office-view" class="office-view">
         <div class="office-toolbar">

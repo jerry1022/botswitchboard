@@ -1,3 +1,18 @@
+import {
+  AlertDispatcher,
+  alertChannelPatchSchema,
+  alertChannelWriteSchema,
+  alertSettingsPatchSchema,
+  fileFromState,
+  mergeAlertSettings,
+  resolveAlertUrl,
+  toPublicChannel,
+  type AlertChannelPublic,
+  type AlertDelivery,
+  type HumanAlertEvent,
+  type HumanAlertSettings,
+  type HumanAlertsFile,
+} from './alerts.js';
 import type { BotFile } from './config.js';
 import {
   defaultTitle,
@@ -27,7 +42,7 @@ import { ServiceError } from './errors.js';
 import { createRegisteredBot, type RegisteredBot } from './register-bot.js';
 import { createQueue } from './lock.js';
 import type { postPinned } from './http-post.js';
-import type { resolveWebhook } from './ssrf.js';
+import { WebhookUrlError, type resolveWebhook } from './ssrf.js';
 import type { Store } from './store.js';
 import {
   CHECKPOINT_SCHEMA_VERSION,
@@ -162,7 +177,9 @@ export function describeWakes(wakes: WakeEvent[], maxHops: number): string {
 
 export class Switchboard {
   private readonly wakes: WakeDispatcher;
+  private readonly alerts: AlertDispatcher;
   private readonly enqueue = createQueue();
+  private alertWork: Promise<void> = Promise.resolve();
 
   get maxHops(): number {
     return this.options.circuit.maxHops;
@@ -184,6 +201,8 @@ export class Switchboard {
       post?: typeof postPinned;
       resolve?: typeof resolveWebhook;
       timeoutMs?: number;
+      persistHumanAlerts?: (file: HumanAlertsFile) => void;
+      sleep?: (ms: number) => Promise<void>;
     },
   ) {
     this.wakes = new WakeDispatcher({
@@ -196,7 +215,225 @@ export class Switchboard {
       ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
       ...(options.post ? { post: options.post } : {}),
       ...(options.resolve ? { resolve: options.resolve } : {}),
+      onCircuitTrip: (wake) => {
+        this.emitAlert({
+          type: 'circuit_breaker_tripped',
+          eventId: wake.id,
+          dedupeKey: `circuit:${wake.botId}:${wake.status}`,
+          title: 'Circuit breaker tripped',
+          summary: `Wake for ${wake.botId} was blocked (${wake.status}). A human may need to inspect the board.`,
+          detail: { botId: wake.botId, status: wake.status, hopCount: wake.hopCount },
+        });
+      },
     });
+    this.alerts = new AlertDispatcher({
+      store: options.store,
+      allowPrivateWebhooks: options.allowPrivateWebhooks,
+      localWebhookAllowlist: options.localWebhookAllowlist ?? [],
+      publicUrl: options.publicUrl,
+      ...(options.clock ? { clock: options.clock } : {}),
+      ...(options.sleep ? { sleep: options.sleep } : {}),
+      ...(options.post ? { post: options.post } : {}),
+      ...(options.resolve ? { resolve: options.resolve } : {}),
+    });
+  }
+
+  flushAlerts(): Promise<void> {
+    return this.alertWork;
+  }
+
+  alertSnapshot(): {
+    settings: HumanAlertSettings;
+    channels: AlertChannelPublic[];
+    deliveries: AlertDelivery[];
+  } {
+    return this.alerts.snapshot();
+  }
+
+  updateAlertSettings(raw: unknown): HumanAlertSettings {
+    const parsed = alertSettingsPatchSchema.safeParse(raw);
+    if (!parsed.success) throw new ServiceError('invalid_input', 'Invalid alert settings', 400);
+    const next = mergeAlertSettings(this.options.store.getAlertSettings(), parsed.data);
+    const saved = this.options.store.setAlertSettings(next);
+    this.persistAlerts();
+    this.recordAudit({
+      eventType: 'human_alert',
+      actorKind: 'admin',
+      actorId: 'admin',
+      botId: null,
+      outcome: 'ok',
+      detail: { action: 'settings' },
+    });
+    return saved;
+  }
+
+  async createAlertChannel(raw: unknown): Promise<AlertChannelPublic> {
+    const parsed = alertChannelWriteSchema.safeParse(raw);
+    if (!parsed.success) throw new ServiceError('invalid_input', 'Invalid alert channel', 400);
+    if (this.options.store.listAlertChannels().length >= 16) {
+      throw new ServiceError('invalid_input', 'At most 16 alert channels', 400);
+    }
+    if (this.options.store.getAlertChannel(parsed.data.id)) {
+      throw new ServiceError('duplicate_channel', 'Alert channel already exists', 409);
+    }
+    if (parsed.data.type === 'webhook' && !parsed.data.secret) {
+      throw new ServiceError('invalid_input', 'Generic webhook channels require a signing secret', 400);
+    }
+    await this.assertAlertUrl(parsed.data.url);
+    const now = this.now().toISOString();
+    const saved = this.options.store.upsertAlertChannel({
+      id: parsed.data.id,
+      type: parsed.data.type,
+      url: parsed.data.url,
+      secret: parsed.data.secret ?? null,
+      authorization: parsed.data.authorization ?? null,
+      enabled: parsed.data.enabled !== false,
+      createdAt: now,
+      updatedAt: now,
+    });
+    this.persistAlerts();
+    this.recordAudit({
+      eventType: 'human_alert',
+      actorKind: 'admin',
+      actorId: 'admin',
+      botId: null,
+      outcome: 'ok',
+      detail: { action: 'channel_add', channelId: saved.id, type: saved.type, host: hostOnly(saved.url) },
+    });
+    return toPublicChannel(saved);
+  }
+
+  async updateAlertChannel(id: string, raw: unknown): Promise<AlertChannelPublic> {
+    const channelId = id.trim().toLowerCase();
+    const existing = this.options.store.getAlertChannel(channelId);
+    if (!existing) throw new ServiceError('not_found', 'Alert channel was not found', 404);
+    const parsed = alertChannelPatchSchema.safeParse(raw);
+    if (!parsed.success) throw new ServiceError('invalid_input', 'Invalid alert channel', 400);
+    const nextUrl = parsed.data.url ?? existing.url;
+    if (parsed.data.url) await this.assertAlertUrl(nextUrl);
+    const nextType = parsed.data.type ?? existing.type;
+    const nextSecret = parsed.data.clearSecret ? null : (parsed.data.secret ?? existing.secret);
+    if (nextType === 'webhook' && !nextSecret) {
+      throw new ServiceError('invalid_input', 'Generic webhook channels require a signing secret', 400);
+    }
+    const saved = this.options.store.upsertAlertChannel({
+      ...existing,
+      type: nextType,
+      url: nextUrl,
+      secret: nextSecret,
+      authorization: parsed.data.clearAuthorization ? null : (parsed.data.authorization ?? existing.authorization),
+      enabled: parsed.data.enabled ?? existing.enabled,
+      updatedAt: this.now().toISOString(),
+    });
+    this.persistAlerts();
+    this.recordAudit({
+      eventType: 'human_alert',
+      actorKind: 'admin',
+      actorId: 'admin',
+      botId: null,
+      outcome: 'ok',
+      detail: { action: 'channel_update', channelId: saved.id, type: saved.type, host: hostOnly(saved.url) },
+    });
+    return toPublicChannel(saved);
+  }
+
+  deleteAlertChannel(id: string): void {
+    const channelId = id.trim().toLowerCase();
+    const existing = this.options.store.getAlertChannel(channelId);
+    if (!existing) throw new ServiceError('not_found', 'Alert channel was not found', 404);
+    this.options.store.deleteAlertChannel(channelId);
+    this.persistAlerts();
+    this.recordAudit({
+      eventType: 'human_alert',
+      actorKind: 'admin',
+      actorId: 'admin',
+      botId: null,
+      outcome: 'ok',
+      detail: { action: 'channel_delete', channelId, host: hostOnly(existing.url) },
+    });
+  }
+
+  async sendTestAlert(raw: unknown): Promise<AlertDelivery[]> {
+    const body = raw && typeof raw === 'object' ? raw : {};
+    const channelId =
+      body && typeof body === 'object' && 'channelId' in body && typeof (body as { channelId?: unknown }).channelId === 'string'
+        ? (body as { channelId: string }).channelId
+        : undefined;
+    const deliveries = await this.alerts.sendTest(channelId);
+    this.recordAudit({
+      eventType: 'human_alert',
+      actorKind: 'admin',
+      actorId: 'admin',
+      botId: null,
+      outcome: deliveries.some((item) => item.status === 'sent') ? 'ok' : 'error',
+      detail: { action: 'test', sent: deliveries.filter((item) => item.status === 'sent').length },
+    });
+    return deliveries;
+  }
+
+  async sweepHumanAlerts(): Promise<void> {
+    const settings = this.options.store.getAlertSettings();
+    const cutoff = new Date(this.now().getTime() - settings.unclaimedAfterSeconds * 1000).toISOString();
+    const stale = this.options.store.listUnclaimedHandoffs(cutoff, 50);
+    for (const checkpoint of stale) {
+      this.emitAlert({
+        type: 'checkpoint_handoff_unclaimed',
+        eventId: checkpoint.id,
+        dedupeKey: `handoff_unclaimed:${checkpoint.id}`,
+        title: 'Checkpoint handoff still unclaimed',
+        summary: `Checkpoint ${checkpoint.id} from ${checkpoint.fromBot} is still waiting to be claimed.`,
+        untrustedText: checkpoint.goal,
+        detail: { checkpointId: checkpoint.id, fromBot: checkpoint.fromBot, toBot: checkpoint.toBot },
+      });
+    }
+    const verified = this.options.store.verifyAudit();
+    if (!verified.ok) {
+      this.emitAlert({
+        type: 'audit_verify_failed',
+        eventId: 'audit-verify',
+        dedupeKey: 'audit_verify_failed',
+        title: 'Audit log verification failed',
+        summary: 'The tamper-evident audit chain did not verify. Inspect the Audit tab.',
+        detail: { reason: verified.reason ?? 'verify_failed' },
+      });
+    }
+    await this.flushAlerts();
+  }
+
+  noteAuditVerifyFailure(reason: string | null): void {
+    this.emitAlert({
+      type: 'audit_verify_failed',
+      eventId: 'audit-verify',
+      dedupeKey: 'audit_verify_failed',
+      title: 'Audit log verification failed',
+      summary: 'The tamper-evident audit chain did not verify. Inspect the Audit tab.',
+      detail: { reason: reason ?? 'verify_failed' },
+    });
+  }
+
+  private emitAlert(event: HumanAlertEvent): void {
+    this.alertWork = this.alertWork
+      .then(() => this.alerts.notify(event))
+      .then(() => undefined)
+      .catch(() => undefined);
+  }
+
+  private persistAlerts(): void {
+    if (!this.options.persistHumanAlerts) return;
+    this.options.persistHumanAlerts(fileFromState(this.options.store.getAlertSettings(), this.options.store.listAlertChannels()));
+  }
+
+  private async assertAlertUrl(url: string): Promise<void> {
+    try {
+      await resolveAlertUrl(url, {
+        allowPrivate: this.options.allowPrivateWebhooks,
+        localAllowlist: this.options.localWebhookAllowlist ?? [],
+        ...(this.options.resolve ? { resolve: this.options.resolve } : {}),
+      });
+    } catch (error) {
+      const code = error instanceof WebhookUrlError ? error.code : 'webhook_url_blocked';
+      throw new ServiceError(code, 'Alert URL was rejected', 400);
+    }
   }
 
   postMessage(authorId: string, input: PostMessageInput): Promise<PostMessageResult> {
@@ -568,6 +805,17 @@ export class Switchboard {
       outcome: 'ok',
       detail: { paused: input.paused, scope: 'global' },
     });
+    this.emitAlert({
+      type: input.paused ? 'kill_switch_on' : 'kill_switch_off',
+      eventId: `kill:${now}`,
+      dedupeKey: input.paused ? 'kill_switch_on' : 'kill_switch_off',
+      title: input.paused ? 'Kill switch on' : 'Kill switch off',
+      summary: input.paused
+        ? 'All wakes are paused. Board traffic continues; bots will not be woken until a human resumes.'
+        : 'Wakes have been resumed.',
+      untrustedText: reason,
+      detail: { paused: input.paused, scope: 'global' },
+    });
     return this.killSwitchSnapshot();
   }
 
@@ -615,6 +863,15 @@ export class Switchboard {
         botId,
         outcome: 'ok',
         detail: { approvalId: approval.id, action },
+      });
+      this.emitAlert({
+        type: 'approval_requested',
+        eventId: approval.id,
+        dedupeKey: `approval:${approval.id}`,
+        title: 'Approval requested',
+        summary: `${botId} is waiting for a human decision on ${action}.`,
+        untrustedText: summary,
+        detail: { approvalId: approval.id, botId, action },
       });
       return approval;
     });
@@ -1234,6 +1491,15 @@ export class Switchboard {
         outcome: 'ok',
         detail: { approvalId: approval.id, action: 'checkpoint_handoff' },
       });
+      this.emitAlert({
+        type: 'approval_requested',
+        eventId: approval.id,
+        dedupeKey: `approval:${approval.id}`,
+        title: 'Approval requested',
+        summary: `${actorId} is waiting for a human decision on checkpoint_handoff.`,
+        untrustedText: approval.summary,
+        detail: { approvalId: approval.id, botId: actorId, action: 'checkpoint_handoff' },
+      });
     }
     this.recordAudit({
       eventType: 'checkpoint_handoff',
@@ -1293,11 +1559,28 @@ export class Switchboard {
         wakeStatus: wake.status,
       },
     });
+    this.emitAlert({
+      type: 'checkpoint_handoff_created',
+      eventId: saved.id,
+      dedupeKey: `handoff:${saved.id}`,
+      title: 'Checkpoint handoff created',
+      summary: `${actorId} handed checkpoint ${saved.id} to ${target}.`,
+      untrustedText: saved.goal,
+      detail: { checkpointId: saved.id, fromBot: actorId, toBot: target },
+    });
     return { checkpoint: toCheckpointPublic(saved), wakes: [wake], approval };
   }
 
   private now(): Date {
     return (this.options.clock ?? (() => new Date()))();
+  }
+}
+
+function hostOnly(raw: string): string | null {
+  try {
+    return new URL(raw).host || null;
+  } catch {
+    return null;
   }
 }
 

@@ -26,7 +26,8 @@
     "typescript": "^7.1.2"
   },
   "overrides": {
-    "tar": "8.1.9"
+    "tar": "8.1.9",
+    "plist": "5.2.2"
   },
   "build": {
     "appId": "com.botswitchboard.desktop",

@@ -33,6 +33,7 @@ export const AUDIT_EVENT_TYPES = [
   'checkpoint_handoff',
   'checkpoint_claim',
   'checkpoint_ack',
+  'human_alert',
 ] as const;
 
 export type AuditEventType = (typeof AUDIT_EVENT_TYPES)[number];
