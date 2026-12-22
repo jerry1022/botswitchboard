@@ -319,6 +319,49 @@
       auditLoaded: '{n} event(s)',
       auditExported: 'Export started.',
       auditAllEvents: 'All events',
+      viewAlerts: 'Alerts',
+      alertsTitle: 'Alerts',
+      alertsHint: 'Outbound human notifications when a bot is waiting. URLs and secrets stay masked. Writes need the admin token.',
+      alertsRefresh: 'Refresh',
+      alertsTest: 'Send test alert',
+      alertsSave: 'Save settings',
+      alertsSettings: 'Settings',
+      alertsChannels: 'Channels',
+      alertsLog: 'Delivery log',
+      alertsChannelId: 'Channel id',
+      alertsChannelType: 'Type',
+      alertsChannelUrl: 'Webhook URL',
+      alertsChannelSecret: 'Signing secret',
+      alertsChannelAuth: 'Authorization',
+      alertsAddChannel: 'Add channel',
+      alertsNeedToken: 'Admin token required',
+      alertsEmptyChannels: 'No alert channels yet.',
+      alertsEmptyLog: 'No deliveries yet.',
+      alertsEnabled: 'Alerts enabled',
+      alertsMaxHour: 'Max per channel per hour',
+      alertsDedupe: 'Dedupe window (seconds)',
+      alertsUnclaimed: 'Unclaimed handoff after (seconds)',
+      alertsSaved: 'Alert settings saved.',
+      alertsTested: 'Test alert sent.',
+      alertsNoChannels: 'No channels configured. Nothing was sent.',
+      alertsAdded: 'Channel added.',
+      alertsDeleted: 'Channel deleted.',
+      alertsDelete: 'Delete',
+      alertsSecretSet: 'secret …{n}',
+      alertsUrlMasked: 'URL {url}',
+      event_approval_requested: 'Approval requested',
+      event_circuit_breaker_tripped: 'Circuit breaker tripped',
+      event_kill_switch_on: 'Kill switch on',
+      event_kill_switch_off: 'Kill switch off',
+      event_checkpoint_handoff_created: 'Checkpoint handoff created',
+      event_checkpoint_handoff_unclaimed: 'Checkpoint handoff unclaimed',
+      event_audit_verify_failed: 'Audit verification failed',
+      event_test: 'Test',
+      delivery_sent: 'sent',
+      delivery_failed: 'failed',
+      delivery_skipped_rate_limit: 'skipped · rate limit',
+      delivery_skipped_dedupe: 'skipped · dedupe',
+      delivery_skipped_disabled: 'skipped · disabled',
     },
     'zh-TW': {
       tagline: '遠端 MCP 交換台',
@@ -634,6 +677,49 @@
       auditLoaded: '{n} 筆事件',
       auditExported: '已開始匯出。',
       auditAllEvents: '全部事件',
+      viewAlerts: '通知',
+      alertsTitle: '通知',
+      alertsHint: '機器人在等人時，對外送出通知。網址與密鑰只顯示遮罩。寫入需要管理員權杖。',
+      alertsRefresh: '重新整理',
+      alertsTest: '傳送測試通知',
+      alertsSave: '儲存設定',
+      alertsSettings: '設定',
+      alertsChannels: '通道',
+      alertsLog: '傳送紀錄',
+      alertsChannelId: '通道 id',
+      alertsChannelType: '類型',
+      alertsChannelUrl: 'Webhook 網址',
+      alertsChannelSecret: '簽章密鑰',
+      alertsChannelAuth: '授權標頭',
+      alertsAddChannel: '新增通道',
+      alertsNeedToken: '需要管理員權杖',
+      alertsEmptyChannels: '尚未設定通知通道。',
+      alertsEmptyLog: '尚無傳送紀錄。',
+      alertsEnabled: '啟用通知',
+      alertsMaxHour: '每個通道每小時上限',
+      alertsDedupe: '去重時間窗（秒）',
+      alertsUnclaimed: '交接未認領等待（秒）',
+      alertsSaved: '已儲存通知設定。',
+      alertsTested: '已送出測試通知。',
+      alertsNoChannels: '尚未設定通道，沒有送出任何通知。',
+      alertsAdded: '已新增通道。',
+      alertsDeleted: '已刪除通道。',
+      alertsDelete: '刪除',
+      alertsSecretSet: '密鑰 …{n}',
+      alertsUrlMasked: '網址 {url}',
+      event_approval_requested: '請求審批',
+      event_circuit_breaker_tripped: '斷路器觸發',
+      event_kill_switch_on: '緊急停止開啟',
+      event_kill_switch_off: '緊急停止關閉',
+      event_checkpoint_handoff_created: '已建立檢查點交接',
+      event_checkpoint_handoff_unclaimed: '檢查點交接尚未認領',
+      event_audit_verify_failed: '稽核驗證失敗',
+      event_test: '測試',
+      delivery_sent: '已送出',
+      delivery_failed: '失敗',
+      delivery_skipped_rate_limit: '略過 · 速率上限',
+      delivery_skipped_dedupe: '略過 · 去重',
+      delivery_skipped_disabled: '略過 · 已停用',
     },
   };
 
@@ -733,6 +819,7 @@
     auditIntegrity: null,
     checkpoints: [],
     selectedCheckpoint: null,
+    alerts: null,
   };
 
   function knownLabel(key) {
@@ -1145,6 +1232,7 @@
     renderApprovals();
     renderHandoffs();
     renderAudit();
+    renderAlerts();
   }
 
   var AUDIT_EVENTS = [
@@ -1168,6 +1256,7 @@
     'checkpoint_handoff',
     'checkpoint_claim',
     'checkpoint_ack',
+    'human_alert',
   ];
 
   function fillAuditEvents() {
@@ -1476,6 +1565,262 @@
     });
   }
 
+  var ALERT_EVENTS = [
+    'approval_requested',
+    'circuit_breaker_tripped',
+    'kill_switch_on',
+    'kill_switch_off',
+    'checkpoint_handoff_created',
+    'checkpoint_handoff_unclaimed',
+    'audit_verify_failed',
+  ];
+
+  function setAlertsResult(text) {
+    var node = document.getElementById('alerts-result');
+    if (node) node.textContent = text || '';
+  }
+
+  function loadAlerts(keepResult) {
+    var token = readAdmin();
+    if (!token) {
+      state.alerts = null;
+      setAlertsResult(t('alertsNeedToken'));
+      renderAlerts();
+      return Promise.resolve();
+    }
+    return fetch('/api/admin/alerts', { headers: { accept: 'application/json', 'x-admin-token': token } }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          state.alerts = null;
+          setAlertsResult(errorText(body && body.error));
+          renderAlerts();
+          return;
+        }
+        state.alerts = body;
+        if (!keepResult) setAlertsResult('');
+        renderAlerts();
+      });
+    }).catch(function () {
+      setAlertsResult(t('writeFailed'));
+    });
+  }
+
+  function renderAlerts() {
+    var settingsRoot = document.getElementById('alerts-settings');
+    var channelsRoot = document.getElementById('alerts-channels');
+    var logRoot = document.getElementById('alerts-log');
+    var count = document.getElementById('alerts-count');
+    if (!settingsRoot || !channelsRoot || !logRoot) return;
+    settingsRoot.replaceChildren();
+    channelsRoot.replaceChildren();
+    logRoot.replaceChildren();
+    var form = document.getElementById('alerts-channel-form');
+    if (!state.alerts) {
+      empty(settingsRoot, 'alertsNeedToken');
+      empty(channelsRoot, 'alertsNeedToken');
+      empty(logRoot, 'alertsNeedToken');
+      if (count) count.textContent = '';
+      if (form) form.hidden = true;
+      return;
+    }
+    if (form) form.hidden = false;
+    var settings = state.alerts.settings || {};
+    var wrap = el('div', 'alerts-settings');
+    wrap.appendChild(alertToggle('alerts-enabled', t('alertsEnabled'), settings.enabled !== false));
+    wrap.appendChild(alertNumber('alerts-max-hour', t('alertsMaxHour'), settings.maxPerChannelPerHour || 20));
+    wrap.appendChild(alertNumber('alerts-dedupe', t('alertsDedupe'), settings.dedupeWindowSeconds || 300));
+    wrap.appendChild(alertNumber('alerts-unclaimed', t('alertsUnclaimed'), settings.unclaimedAfterSeconds || 900));
+    var events = settings.events || {};
+    for (var i = 0; i < ALERT_EVENTS.length; i += 1) {
+      var key = ALERT_EVENTS[i];
+      wrap.appendChild(alertToggle('alerts-event-' + key, t('event_' + key), events[key] !== false));
+    }
+    settingsRoot.appendChild(wrap);
+
+    var channels = state.alerts.channels || [];
+    if (channels.length === 0) empty(channelsRoot, 'alertsEmptyChannels');
+    for (var c = 0; c < channels.length; c += 1) {
+      channelsRoot.appendChild(renderAlertChannel(channels[c]));
+    }
+
+    var deliveries = state.alerts.deliveries || [];
+    if (count) count.textContent = String(deliveries.length);
+    if (deliveries.length === 0) empty(logRoot, 'alertsEmptyLog');
+    for (var d = 0; d < deliveries.length; d += 1) {
+      logRoot.appendChild(renderAlertDelivery(deliveries[d]));
+    }
+  }
+
+  function alertToggle(id, label, checked) {
+    var row = el('label', 'alerts-event');
+    var input = document.createElement('input');
+    input.type = 'checkbox';
+    input.id = id;
+    input.checked = Boolean(checked);
+    row.appendChild(input);
+    row.appendChild(document.createTextNode(label));
+    return row;
+  }
+
+  function alertNumber(id, label, value) {
+    var row = el('label');
+    row.appendChild(el('span', '', label));
+    var input = document.createElement('input');
+    input.type = 'number';
+    input.id = id;
+    input.value = String(value);
+    row.appendChild(input);
+    return row;
+  }
+
+  function renderAlertChannel(channel) {
+    var card = el('div', 'alert-channel-card');
+    card.appendChild(el('strong', '', channel.id + ' · ' + channel.type));
+    card.appendChild(el('div', 'alert-meta', t('alertsUrlMasked', { url: channel.urlMasked || '' })));
+    if (channel.secretSet) card.appendChild(el('div', 'alert-meta', t('alertsSecretSet', { n: channel.secretLast4 || '' })));
+    var del = el('button', '', t('alertsDelete'));
+    del.type = 'button';
+    del.addEventListener('click', function () { deleteAlertChannel(channel.id); });
+    card.appendChild(del);
+    return card;
+  }
+
+  function renderAlertDelivery(row) {
+    var card = el('div', 'alert-delivery');
+    card.appendChild(el('strong', '', t('event_' + row.eventType) + ' · ' + t('delivery_' + row.status)));
+    var meta = (row.channelId || '') + ' · ' + (row.host || '') + ' · ' + (row.createdAt || '');
+    if (row.error) meta += ' · ' + row.error;
+    card.appendChild(el('div', 'alert-meta mono', meta));
+    return card;
+  }
+
+  function saveAlertSettings() {
+    var token = readAdmin();
+    if (!token) {
+      setAlertsResult(t('adminRequired'));
+      return;
+    }
+    var events = {};
+    for (var i = 0; i < ALERT_EVENTS.length; i += 1) {
+      var box = document.getElementById('alerts-event-' + ALERT_EVENTS[i]);
+      events[ALERT_EVENTS[i]] = Boolean(box && box.checked);
+    }
+    var enabled = document.getElementById('alerts-enabled');
+    var maxHour = document.getElementById('alerts-max-hour');
+    var dedupe = document.getElementById('alerts-dedupe');
+    var unclaimed = document.getElementById('alerts-unclaimed');
+    fetch('/api/admin/alerts', {
+      method: 'PUT',
+      headers: adminHeaders(token),
+      body: JSON.stringify({
+        enabled: Boolean(enabled && enabled.checked),
+        maxPerChannelPerHour: Number(maxHour && maxHour.value),
+        dedupeWindowSeconds: Number(dedupe && dedupe.value),
+        unclaimedAfterSeconds: Number(unclaimed && unclaimed.value),
+        events: events,
+      }),
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          setAlertsResult(errorText(body && body.error));
+          return;
+        }
+        setAlertsResult(t('alertsSaved'));
+        loadAlerts(true);
+      });
+    }).catch(function () {
+      setAlertsResult(t('writeFailed'));
+    });
+  }
+
+  function addAlertChannel(event) {
+    event.preventDefault();
+    var token = readAdmin();
+    if (!token) {
+      setAlertsResult(t('adminRequired'));
+      return;
+    }
+    var id = document.getElementById('alerts-channel-id');
+    var type = document.getElementById('alerts-channel-type');
+    var url = document.getElementById('alerts-channel-url');
+    var secret = document.getElementById('alerts-channel-secret');
+    var auth = document.getElementById('alerts-channel-auth');
+    var payload = {
+      id: id ? id.value.trim() : '',
+      type: type ? type.value : 'webhook',
+      url: url ? url.value.trim() : '',
+    };
+    if (secret && secret.value.trim()) payload.secret = secret.value.trim();
+    if (auth && auth.value.trim()) payload.authorization = auth.value.trim();
+    fetch('/api/admin/alerts/channels', {
+      method: 'POST',
+      headers: adminHeaders(token),
+      body: JSON.stringify(payload),
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          setAlertsResult(errorText(body && body.error));
+          return;
+        }
+        if (url) url.value = '';
+        if (secret) secret.value = '';
+        if (auth) auth.value = '';
+        setAlertsResult(t('alertsAdded'));
+        loadAlerts(true);
+      });
+    }).catch(function () {
+      setAlertsResult(t('writeFailed'));
+    });
+  }
+
+  function deleteAlertChannel(id) {
+    var token = readAdmin();
+    if (!token) {
+      setAlertsResult(t('adminRequired'));
+      return;
+    }
+    fetch('/api/admin/alerts/channels/' + encodeURIComponent(id), {
+      method: 'DELETE',
+      headers: { accept: 'application/json', 'x-admin-token': token },
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          setAlertsResult(errorText(body && body.error));
+          return;
+        }
+        setAlertsResult(t('alertsDeleted'));
+        loadAlerts(true);
+      });
+    }).catch(function () {
+      setAlertsResult(t('writeFailed'));
+    });
+  }
+
+  function sendTestAlert() {
+    var token = readAdmin();
+    if (!token) {
+      setAlertsResult(t('adminRequired'));
+      return;
+    }
+    fetch('/api/admin/alerts/test', {
+      method: 'POST',
+      headers: adminHeaders(token),
+      body: JSON.stringify({}),
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          setAlertsResult(errorText(body && body.error));
+          return;
+        }
+        var deliveries = (body && body.deliveries) || [];
+        setAlertsResult(deliveries.length ? t('alertsTested') : t('alertsNoChannels'));
+        loadAlerts(true);
+      });
+    }).catch(function () {
+      setAlertsResult(t('writeFailed'));
+    });
+  }
+
   function getJson(url) {
     return fetch(url, { headers: { accept: 'application/json' } }).then(function (response) {
       if (!response.ok) throw new Error('status');
@@ -1525,7 +1870,7 @@
   function readView() {
     try {
       var stored = localStorage.getItem(VIEW_KEY);
-      if (stored === 'classic' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit') return stored;
+      if (stored === 'classic' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit' || stored === 'alerts') return stored;
       return 'office';
     } catch (error) {
       return 'office';
@@ -1539,35 +1884,40 @@
     var approvalsOn = state.view === 'approvals';
     var handoffsOn = state.view === 'handoffs';
     var auditOn = state.view === 'audit';
+    var alertsOn = state.view === 'alerts';
     var classic = document.getElementById('classic-view');
     var officeView = document.getElementById('office-view');
     var brainView = document.getElementById('brain-view');
     var approvalsView = document.getElementById('approvals-view');
     var handoffsView = document.getElementById('handoffs-view');
     var auditView = document.getElementById('audit-view');
+    var alertsView = document.getElementById('alerts-view');
     if (classic) classic.hidden = !classicOn;
     if (officeView) officeView.hidden = !office;
     if (brainView) brainView.hidden = !brainOn;
     if (approvalsView) approvalsView.hidden = !approvalsOn;
     if (handoffsView) handoffsView.hidden = !handoffsOn;
     if (auditView) auditView.hidden = !auditOn;
+    if (alertsView) alertsView.hidden = !alertsOn;
     var officeBtn = document.getElementById('view-office');
     var classicBtn = document.getElementById('view-classic');
     var brainBtn = document.getElementById('view-brain');
     var approvalsBtn = document.getElementById('view-approvals');
     var handoffsBtn = document.getElementById('view-handoffs');
     var auditBtn = document.getElementById('view-audit');
+    var alertsBtn = document.getElementById('view-alerts');
     if (officeBtn) officeBtn.setAttribute('aria-pressed', office ? 'true' : 'false');
     if (classicBtn) classicBtn.setAttribute('aria-pressed', classicOn ? 'true' : 'false');
     if (brainBtn) brainBtn.setAttribute('aria-pressed', brainOn ? 'true' : 'false');
     if (approvalsBtn) approvalsBtn.setAttribute('aria-pressed', approvalsOn ? 'true' : 'false');
     if (handoffsBtn) handoffsBtn.setAttribute('aria-pressed', handoffsOn ? 'true' : 'false');
     if (auditBtn) auditBtn.setAttribute('aria-pressed', auditOn ? 'true' : 'false');
+    if (alertsBtn) alertsBtn.setAttribute('aria-pressed', alertsOn ? 'true' : 'false');
     if (window.BotOffice) window.BotOffice.setActive(office);
   }
 
   function setView(view) {
-    state.view = view === 'classic' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' ? view : 'office';
+    state.view = view === 'classic' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' || view === 'alerts' ? view : 'office';
     try {
       localStorage.setItem(VIEW_KEY, state.view);
     } catch (error) {
@@ -1840,7 +2190,9 @@
     var brainAdmin = document.getElementById('brain-admin-token');
     var approvalsAdmin = document.getElementById('approvals-admin-token');
     var auditAdmin = document.getElementById('audit-admin-token');
+    var alertsAdmin = document.getElementById('alerts-admin-token');
     var token = modalAdmin ? modalAdmin.value.trim() : '';
+    if (!token && alertsAdmin) token = alertsAdmin.value.trim();
     if (!token && auditAdmin) token = auditAdmin.value.trim();
     if (!token && approvalsAdmin) token = approvalsAdmin.value.trim();
     if (!token && brainAdmin) token = brainAdmin.value.trim();
@@ -1854,11 +2206,13 @@
     var brainAdmin = document.getElementById('brain-admin-token');
     var approvalsAdmin = document.getElementById('approvals-admin-token');
     var auditAdmin = document.getElementById('audit-admin-token');
+    var alertsAdmin = document.getElementById('alerts-admin-token');
     if (footer) footer.value = token;
     if (modalAdmin) modalAdmin.value = token;
     if (brainAdmin) brainAdmin.value = token;
     if (approvalsAdmin) approvalsAdmin.value = token;
     if (auditAdmin) auditAdmin.value = token;
+    if (alertsAdmin) alertsAdmin.value = token;
     try {
       if (token) sessionStorage.setItem(ADMIN_KEY, token);
       else sessionStorage.removeItem(ADMIN_KEY);
@@ -2495,6 +2849,22 @@
   document.getElementById('view-approvals').addEventListener('click', function () { setView('approvals'); });
   document.getElementById('view-handoffs').addEventListener('click', function () { setView('handoffs'); });
   document.getElementById('view-audit').addEventListener('click', function () { setView('audit'); loadAudit(); });
+  document.getElementById('view-alerts').addEventListener('click', function () { setView('alerts'); loadAlerts(); });
+  var alertsRefresh = document.getElementById('alerts-refresh');
+  if (alertsRefresh) alertsRefresh.addEventListener('click', function () { loadAlerts(); });
+  var alertsTest = document.getElementById('alerts-test');
+  if (alertsTest) alertsTest.addEventListener('click', sendTestAlert);
+  var alertsSave = document.getElementById('alerts-save');
+  if (alertsSave) alertsSave.addEventListener('click', saveAlertSettings);
+  var alertsAdmin = document.getElementById('alerts-admin-token');
+  if (alertsAdmin) {
+    alertsAdmin.addEventListener('change', function () {
+      rememberAdmin(alertsAdmin.value.trim());
+      loadAlerts();
+    });
+  }
+  var alertsForm = document.getElementById('alerts-channel-form');
+  if (alertsForm) alertsForm.addEventListener('submit', addAlertChannel);
   var auditRefresh = document.getElementById('audit-refresh');
   if (auditRefresh) auditRefresh.addEventListener('click', function () { loadAudit(); });
   var auditExportJsonl = document.getElementById('audit-export-jsonl');

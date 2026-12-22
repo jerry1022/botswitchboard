@@ -56,3 +56,27 @@ describe('checkpoint handoff playbooks', () => {
     expect(zh).not.toMatch(/服务器|默认|内存|软件|信息|视频/);
   });
 });
+
+describe('human alerts playbooks', () => {
+  it('ships bilingual setup, verification, and the one-way notification limit', () => {
+    const en = readFileSync(new URL('../docs/playbooks/human-alerts.md', import.meta.url), 'utf8');
+    const zh = readFileSync(new URL('../docs/playbooks/human-alerts.zh-TW.md', import.meta.url), 'utf8');
+
+    for (const text of [en, zh]) {
+      expect(text).toContain('X-BotSwitchboard-Signature');
+      expect(text).toContain('X-BotSwitchboard-Timestamp');
+      expect(text).toContain('approval_requested');
+      expect(text).toContain('circuit_breaker_tripped');
+      expect(text).toContain('checkpoint_handoff_unclaimed');
+      expect(text).toContain('audit_verify_failed');
+      expect(text).toContain('localWebhookAllowlist');
+      expect(text).toContain('timingSafeEqual');
+    }
+
+    expect(en).toContain('one-way');
+    expect(en).toContain('untrusted_text');
+    expect(zh).toContain('單向');
+    expect(zh).toContain('不是指令');
+    expect(zh).not.toMatch(/服务器|默认|内存|软件|信息|视频/);
+  });
+});

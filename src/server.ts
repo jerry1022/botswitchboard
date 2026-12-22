@@ -16,6 +16,7 @@ import {
   recordAuditSafe,
 } from './audit.js';
 import { appendBotConfig } from './config.js';
+import { alertTestSchema } from './alerts.js';
 import { safeEqual } from './crypto.js';
 import { ServiceError } from './errors.js';
 import { authenticateInboundWebhook } from './inbound-webhook.js';
@@ -141,6 +142,11 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     }
   }, 60_000);
   sweep.unref?.();
+
+  const alertSweep = setInterval(() => {
+    void switchboard.sweepHumanAlerts().catch(() => undefined);
+  }, 60_000);
+  alertSweep.unref?.();
 
   const issuer = issuerFrom(switchboard.publicUrl, runtime);
 
@@ -583,6 +589,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
         offset: query.offset,
       });
       const verified = store.verifyAudit();
+      if (!verified.ok) switchboard.noteAuditVerifyFailure(verified.reason);
       res.json({
         events: listed.events,
         total: listed.total,
@@ -626,6 +633,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     res.setHeader('cache-control', 'no-store');
     if (!requireAdmin(req, res)) return;
     const verified = store.verifyAudit();
+    if (!verified.ok) switchboard.noteAuditVerifyFailure(verified.reason);
     res.status(verified.ok ? 200 : 409).json({
       ok: verified.ok,
       checked: verified.checked,
@@ -633,6 +641,88 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
       reason: verified.reason,
       checkpoint: verified.checkpoint,
     });
+  });
+
+  app.get('/api/admin/alerts', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      res.json(switchboard.alertSnapshot());
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/admin/alerts', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const settings = switchboard.updateAlertSettings(req.body);
+      res.json({ settings });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/alerts/channels', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const channel = await switchboard.createAlertChannel(req.body);
+      res.status(201).json({ channel });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/admin/alerts/channels/:id', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const id = typeof req.params.id === 'string' ? req.params.id : '';
+      const channel = await switchboard.updateAlertChannel(id, req.body);
+      res.json({ channel });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete('/api/admin/alerts/channels/:id', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const id = typeof req.params.id === 'string' ? req.params.id : '';
+      switchboard.deleteAlertChannel(id);
+      res.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/admin/alerts/deliveries', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      res.json({ deliveries: switchboard.alertSnapshot().deliveries });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/alerts/test', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const parsed = alertTestSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const deliveries = await switchboard.sendTestAlert(parsed.data);
+      res.json({ deliveries });
+    } catch (error) {
+      next(error);
+    }
   });
 
   app.get('/api/admin/oauth/tokens', oauthLimiter, (req, res) => {
@@ -1047,6 +1137,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     server: null,
     async close() {
       clearInterval(sweep);
+      clearInterval(alertSweep);
       const closing = [...sessions.values()];
       sessions.clear();
       await Promise.all(closing.map((session) => session.transport.close().catch(() => undefined)));

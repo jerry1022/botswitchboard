@@ -17,6 +17,25 @@
     "maxRows": 50000,
     "maxDays": 90
   },
+  "humanAlerts": {
+    "enabled": true,
+    "maxPerChannelPerHour": 20,
+    "dedupeWindowSeconds": 300,
+    "timeoutMs": 5000,
+    "maxRetries": 3,
+    "retryBackoffMs": 400,
+    "unclaimedAfterSeconds": 900,
+    "events": {
+      "approval_requested": true,
+      "circuit_breaker_tripped": true,
+      "kill_switch_on": true,
+      "kill_switch_off": true,
+      "checkpoint_handoff_created": true,
+      "checkpoint_handoff_unclaimed": true,
+      "audit_verify_failed": true
+    },
+    "channels": []
+  },
   "bots": [
     {
       "id": "grok-bot",

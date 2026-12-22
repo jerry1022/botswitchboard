@@ -28,6 +28,18 @@ import {
 import { createId, dummyTokenHash, hashOpaqueToken, hashToken, safeEqualHex } from './crypto.js';
 import type { OauthAuthCode, OauthClient, OauthGrant, OauthGrantPublic, TokenEndpointAuthMethod } from './oauth.js';
 import { likePattern } from './validate.js';
+import {
+  DEFAULT_HUMAN_ALERTS,
+  isAlertChannelType,
+  isAlertEventType,
+  mergeAlertSettings,
+  type AlertChannel,
+  type AlertChannelType,
+  type AlertDelivery,
+  type AlertDeliveryStatus,
+  type AlertEventType,
+  type HumanAlertSettings,
+} from './alerts.js';
 import type {
   Approval,
   ApprovalStatus,
@@ -161,6 +173,32 @@ interface CheckpointRow {
   to_bot: string | null;
   reason: string;
   approval_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface AlertChannelRow {
+  id: string;
+  type: string;
+  url: string;
+  secret: string | null;
+  authorization: string | null;
+  enabled: number;
+  created_at: string;
+  updated_at: string;
+}
+
+interface AlertDeliveryRow {
+  id: string;
+  channel_id: string;
+  event_type: string;
+  event_id: string;
+  dedupe_key: string;
+  status: string;
+  attempts: number;
+  http_status: number | null;
+  error: string | null;
+  host: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -511,6 +549,48 @@ CREATE INDEX IF NOT EXISTS idx_checkpoints_status_updated ON checkpoints(status,
 CREATE INDEX IF NOT EXISTS idx_checkpoints_from_bot ON checkpoints(from_bot, updated_at);
 CREATE INDEX IF NOT EXISTS idx_checkpoints_to_bot ON checkpoints(to_bot, updated_at);
 CREATE INDEX IF NOT EXISTS idx_checkpoints_reason ON checkpoints(reason, updated_at);
+
+CREATE TABLE IF NOT EXISTS alert_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  max_per_channel_per_hour INTEGER NOT NULL,
+  dedupe_window_seconds INTEGER NOT NULL,
+  timeout_ms INTEGER NOT NULL,
+  max_retries INTEGER NOT NULL,
+  retry_backoff_ms INTEGER NOT NULL,
+  unclaimed_after_seconds INTEGER NOT NULL,
+  events_json TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS alert_channels (
+  id TEXT PRIMARY KEY,
+  type TEXT NOT NULL CHECK (type IN ('webhook', 'slack', 'discord', 'ntfy')),
+  url TEXT NOT NULL,
+  secret TEXT,
+  authorization TEXT,
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS alert_deliveries (
+  id TEXT PRIMARY KEY,
+  channel_id TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  dedupe_key TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('sent', 'failed', 'skipped_rate_limit', 'skipped_dedupe', 'skipped_disabled')),
+  attempts INTEGER NOT NULL,
+  http_status INTEGER,
+  error TEXT,
+  host TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_alert_deliveries_created ON alert_deliveries(created_at);
+CREATE INDEX IF NOT EXISTS idx_alert_deliveries_channel_created ON alert_deliveries(channel_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_alert_deliveries_dedupe ON alert_deliveries(channel_id, dedupe_key, created_at);
 `;
 
 function asObject<T>(value: unknown): T | undefined {
@@ -777,7 +857,8 @@ export class Store {
       version.value !== '4' &&
       version.value !== '5' &&
       version.value !== '6' &&
-      version.value !== '7'
+      version.value !== '7' &&
+      version.value !== '8'
     ) {
       throw new Error(`Unsupported database schema version ${version.value}`);
     }
@@ -851,11 +932,82 @@ export class Store {
     this.ensureOauthTables();
     this.ensureAuditTables();
     this.ensureCheckpointTables();
+    this.ensureAlertTables();
     if (!version) {
-      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '7')`).run();
-    } else if (version.value !== '7') {
-      this.db.prepare(`UPDATE schema_meta SET value = '7' WHERE key = 'version'`).run();
+      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '8')`).run();
+    } else if (version.value !== '8') {
+      this.db.prepare(`UPDATE schema_meta SET value = '8' WHERE key = 'version'`).run();
     }
+  }
+
+  private ensureAlertTables(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS alert_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        max_per_channel_per_hour INTEGER NOT NULL,
+        dedupe_window_seconds INTEGER NOT NULL,
+        timeout_ms INTEGER NOT NULL,
+        max_retries INTEGER NOT NULL,
+        retry_backoff_ms INTEGER NOT NULL,
+        unclaimed_after_seconds INTEGER NOT NULL,
+        events_json TEXT NOT NULL
+      )
+    `);
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS alert_channels (
+        id TEXT PRIMARY KEY,
+        type TEXT NOT NULL CHECK (type IN ('webhook', 'slack', 'discord', 'ntfy')),
+        url TEXT NOT NULL,
+        secret TEXT,
+        authorization TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    `);
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS alert_deliveries (
+        id TEXT PRIMARY KEY,
+        channel_id TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        event_id TEXT NOT NULL,
+        dedupe_key TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('sent', 'failed', 'skipped_rate_limit', 'skipped_dedupe', 'skipped_disabled')),
+        attempts INTEGER NOT NULL,
+        http_status INTEGER,
+        error TEXT,
+        host TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    `);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_alert_deliveries_created ON alert_deliveries(created_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_alert_deliveries_channel_created ON alert_deliveries(channel_id, created_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_alert_deliveries_dedupe ON alert_deliveries(channel_id, dedupe_key, created_at)`);
+    this.ensureAlertSettingsRow();
+  }
+
+  private ensureAlertSettingsRow(): void {
+    const row = this.db.prepare(`SELECT id FROM alert_settings WHERE id = 1`).get();
+    if (row) return;
+    this.db
+      .prepare(
+        `INSERT INTO alert_settings (
+           id, enabled, max_per_channel_per_hour, dedupe_window_seconds, timeout_ms,
+           max_retries, retry_backoff_ms, unclaimed_after_seconds, events_json
+         ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        DEFAULT_HUMAN_ALERTS.enabled ? 1 : 0,
+        DEFAULT_HUMAN_ALERTS.maxPerChannelPerHour,
+        DEFAULT_HUMAN_ALERTS.dedupeWindowSeconds,
+        DEFAULT_HUMAN_ALERTS.timeoutMs,
+        DEFAULT_HUMAN_ALERTS.maxRetries,
+        DEFAULT_HUMAN_ALERTS.retryBackoffMs,
+        DEFAULT_HUMAN_ALERTS.unclaimedAfterSeconds,
+        JSON.stringify(DEFAULT_HUMAN_ALERTS.events),
+      );
   }
 
   private ensureCheckpointTables(): void {
@@ -1102,6 +1254,190 @@ export class Store {
       throw error;
     }
     this.db.exec('PRAGMA foreign_keys = ON');
+  }
+
+  getAlertSettings(): HumanAlertSettings {
+    this.ensureAlertSettingsRow();
+    const row = asObject<{
+      enabled: number;
+      max_per_channel_per_hour: number;
+      dedupe_window_seconds: number;
+      timeout_ms: number;
+      max_retries: number;
+      retry_backoff_ms: number;
+      unclaimed_after_seconds: number;
+      events_json: string;
+    }>(this.db.prepare(`SELECT * FROM alert_settings WHERE id = 1`).get());
+    if (!row) return { ...DEFAULT_HUMAN_ALERTS, events: { ...DEFAULT_HUMAN_ALERTS.events } };
+    let events = { ...DEFAULT_HUMAN_ALERTS.events };
+    try {
+      const parsed = JSON.parse(row.events_json) as Record<string, unknown>;
+      events = mergeAlertSettings(DEFAULT_HUMAN_ALERTS, {
+        events: {
+          approval_requested: parsed.approval_requested !== false,
+          circuit_breaker_tripped: parsed.circuit_breaker_tripped !== false,
+          kill_switch_on: parsed.kill_switch_on !== false,
+          kill_switch_off: parsed.kill_switch_off !== false,
+          checkpoint_handoff_created: parsed.checkpoint_handoff_created !== false,
+          checkpoint_handoff_unclaimed: parsed.checkpoint_handoff_unclaimed !== false,
+          audit_verify_failed: parsed.audit_verify_failed !== false,
+        },
+      }).events;
+    } catch {
+      /* keep defaults */
+    }
+    return {
+      enabled: row.enabled === 1,
+      maxPerChannelPerHour: Number(row.max_per_channel_per_hour),
+      dedupeWindowSeconds: Number(row.dedupe_window_seconds),
+      timeoutMs: Number(row.timeout_ms),
+      maxRetries: Number(row.max_retries),
+      retryBackoffMs: Number(row.retry_backoff_ms),
+      unclaimedAfterSeconds: Number(row.unclaimed_after_seconds),
+      events,
+    };
+  }
+
+  setAlertSettings(settings: HumanAlertSettings): HumanAlertSettings {
+    this.ensureAlertSettingsRow();
+    this.db
+      .prepare(
+        `UPDATE alert_settings SET
+           enabled = ?, max_per_channel_per_hour = ?, dedupe_window_seconds = ?, timeout_ms = ?,
+           max_retries = ?, retry_backoff_ms = ?, unclaimed_after_seconds = ?, events_json = ?
+         WHERE id = 1`,
+      )
+      .run(
+        settings.enabled ? 1 : 0,
+        settings.maxPerChannelPerHour,
+        settings.dedupeWindowSeconds,
+        settings.timeoutMs,
+        settings.maxRetries,
+        settings.retryBackoffMs,
+        settings.unclaimedAfterSeconds,
+        JSON.stringify(settings.events),
+      );
+    return this.getAlertSettings();
+  }
+
+  listAlertChannels(): AlertChannel[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM alert_channels ORDER BY created_at ASC`)
+      .all() as unknown as AlertChannelRow[];
+    return rows.map(mapAlertChannel).filter((channel): channel is AlertChannel => channel !== null);
+  }
+
+  getAlertChannel(id: string): AlertChannel | null {
+    const row = asObject<AlertChannelRow>(this.db.prepare(`SELECT * FROM alert_channels WHERE id = ?`).get(id));
+    return row ? mapAlertChannel(row) : null;
+  }
+
+  upsertAlertChannel(channel: AlertChannel): AlertChannel {
+    this.db
+      .prepare(
+        `INSERT INTO alert_channels (id, type, url, secret, authorization, enabled, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           type = excluded.type,
+           url = excluded.url,
+           secret = excluded.secret,
+           authorization = excluded.authorization,
+           enabled = excluded.enabled,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        channel.id,
+        channel.type,
+        channel.url,
+        channel.secret,
+        channel.authorization,
+        channel.enabled ? 1 : 0,
+        channel.createdAt,
+        channel.updatedAt,
+      );
+    const saved = this.getAlertChannel(channel.id);
+    if (!saved) throw new Error('alert channel upsert failed');
+    return saved;
+  }
+
+  deleteAlertChannel(id: string): boolean {
+    const result = this.db.prepare(`DELETE FROM alert_channels WHERE id = ?`).run(id);
+    return Number(result.changes) > 0;
+  }
+
+  replaceAlertChannels(channels: AlertChannel[]): void {
+    this.transaction(() => {
+      this.db.prepare(`DELETE FROM alert_channels`).run();
+      for (const channel of channels) this.upsertAlertChannel(channel);
+    });
+  }
+
+  insertAlertDelivery(input: AlertDelivery): AlertDelivery {
+    this.db
+      .prepare(
+        `INSERT INTO alert_deliveries (
+           id, channel_id, event_type, event_id, dedupe_key, status, attempts, http_status, error, host, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.id,
+        input.channelId,
+        input.eventType,
+        input.eventId,
+        input.dedupeKey,
+        input.status,
+        input.attempts,
+        input.httpStatus,
+        input.error,
+        input.host,
+        input.createdAt,
+        input.updatedAt,
+      );
+    return input;
+  }
+
+  listAlertDeliveries(limit: number): AlertDelivery[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM alert_deliveries ORDER BY created_at DESC LIMIT ?`)
+      .all(limit) as unknown as AlertDeliveryRow[];
+    return rows.map(mapAlertDelivery).filter((row): row is AlertDelivery => row !== null);
+  }
+
+  findRecentAlertDelivery(channelId: string, dedupeKey: string, since: string): AlertDelivery | null {
+    const row = asObject<AlertDeliveryRow>(
+      this.db
+        .prepare(
+          `SELECT * FROM alert_deliveries
+           WHERE channel_id = ? AND dedupe_key = ? AND created_at >= ? AND status IN ('sent', 'failed')
+           ORDER BY created_at DESC LIMIT 1`,
+        )
+        .get(channelId, dedupeKey, since),
+    );
+    return row ? mapAlertDelivery(row) : null;
+  }
+
+  countAlertAttemptsSince(channelId: string, since: string): number {
+    const row = asObject<{ n: number }>(
+      this.db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM alert_deliveries
+           WHERE channel_id = ? AND created_at >= ? AND status IN ('sent', 'failed')`,
+        )
+        .get(channelId, since),
+    );
+    return Number(row?.n ?? 0);
+  }
+
+  listUnclaimedHandoffs(olderThanIso: string, limit: number): Checkpoint[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM checkpoints
+         WHERE status = 'handed_off' AND updated_at <= ?
+         ORDER BY updated_at ASC
+         LIMIT ?`,
+      )
+      .all(olderThanIso, limit) as unknown as CheckpointRow[];
+    return rows.map(mapCheckpoint);
   }
 
   close(): void {
@@ -2394,5 +2730,47 @@ function mapAudit(row: AuditRow): AuditEvent {
     prevHash: row.prev_hash,
     hash: row.hash,
     signature: row.signature,
+  };
+}
+
+function mapAlertChannel(row: AlertChannelRow): AlertChannel | null {
+  if (!isAlertChannelType(row.type)) return null;
+  return {
+    id: row.id,
+    type: row.type as AlertChannelType,
+    url: row.url,
+    secret: row.secret,
+    authorization: row.authorization,
+    enabled: row.enabled === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapAlertDelivery(row: AlertDeliveryRow): AlertDelivery | null {
+  if (!isAlertEventType(row.event_type)) return null;
+  const status = row.status as AlertDeliveryStatus;
+  if (
+    status !== 'sent' &&
+    status !== 'failed' &&
+    status !== 'skipped_rate_limit' &&
+    status !== 'skipped_dedupe' &&
+    status !== 'skipped_disabled'
+  ) {
+    return null;
+  }
+  return {
+    id: row.id,
+    channelId: row.channel_id,
+    eventType: row.event_type as AlertEventType,
+    eventId: row.event_id,
+    dedupeKey: row.dedupe_key,
+    status,
+    attempts: Number(row.attempts),
+    httpStatus: row.http_status === null ? null : Number(row.http_status),
+    error: row.error,
+    host: row.host,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }

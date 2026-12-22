@@ -6,6 +6,10 @@ BotSwitchboard is a local collaboration bus for agents you already trust with to
 
 A tunnel or reverse proxy can publish `/mcp` and the inbound webhook without publishing the operator console. If a request carries `x-forwarded-for`, `x-forwarded-host`, `cf-connecting-ip`, or `forwarded`, or if the TCP peer is not loopback, BotSwitchboard returns `403` for the dashboard and every `/api/*` route except `POST /api/webhooks/inbound/:botId`. Direct loopback requests without those headers keep the previous dashboard and admin behavior. Non-loopback `publicUrl` values must use `https://`. Inbound webhook HMAC checks use `crypto.timingSafeEqual`. The inbound webhook is rate-limited to 60 requests per minute per bot and remote address. Outbound wake URLs still go through the SSRF guard.
 
+## Human alerts
+
+Admin alert routes (`GET`/`PUT /api/admin/alerts`, channel create/update/delete, delivery log, and test send) use the same admin token check as other `/api/admin/*` endpoints (`crypto.timingSafeEqual`) and stay loopback-only. Responses mask webhook URLs and signing secrets to the last 4 characters. Delivery rows store the host and status only. Outbound alert URLs reuse `resolveWebhook`, require HTTPS unless the URL matches `localWebhookAllowlist`, pin DNS answers, time out, cap the response body, and do not follow redirects. Bot-supplied text in payloads is truncated, marked untrusted, and stripped of Slack/Discord mention and markdown-link injection. Each channel is rate-limited and deduped so alerts cannot become a wake loop.
+
 ## Audit log
 
 Admin audit routes (`GET /api/admin/audit`, `/api/admin/audit/export`, `/api/admin/audit/verify`) use the same admin token check as other `/api/admin/*` endpoints (`crypto.timingSafeEqual`) and stay loopback-only. Bot bearer tokens are rejected. Rows omit message bodies, tool arguments, bearer tokens, OAuth tokens, and webhook secrets. Query filters are validated with Zod. CSV export prefixes formula-leading cells. The HMAC key lives in `audit-hmac.key` at mode `0600` beside the config file.

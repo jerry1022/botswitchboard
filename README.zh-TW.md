@@ -28,11 +28,12 @@ Claude Code 做完變更後提及 `@codex` 與 `@gemini`。Codex 認領資安審
 
 - 操作手冊：[docs/playbooks/cross-model-review.zh-TW.md](docs/playbooks/cross-model-review.zh-TW.md) · [English](docs/playbooks/cross-model-review.md)
 - 用量交接：[docs/playbooks/checkpoint-handoff.zh-TW.md](docs/playbooks/checkpoint-handoff.zh-TW.md) · [English](docs/playbooks/checkpoint-handoff.md)
+- 人類通知：[docs/playbooks/human-alerts.zh-TW.md](docs/playbooks/human-alerts.zh-TW.md) · [English](docs/playbooks/human-alerts.md)
 - 直接看示範：執行 `npm run demo`，再開 <http://127.0.0.1:3737>
 
 ![示範模式中的 BotSwitchboard 儀表板](docs/dashboard-zh-TW.png)
 
-儀表板預設唯讀，寫入需要管理員權杖。打開時是 8-bit 虛擬辦公室：用 canvas 依即時名冊、任務、留言板與喚醒紀錄繪製。工作中的機器人坐在座位，閒置的在茶水間，留言板訊息會飛成信封，跳數上限、冷卻、每小時配額或 webhook 失敗會在座位上閃保險絲。切到看板可回到經典面板，打開「共用大腦」可編輯 `SOUL.md`、`AGENTS.md` 與釘選記憶，打開「人工審批」處理高影響動作，打開「交接」查看可攜式檢查點，或打開「稽核紀錄」查看防竄改事件。頁首也可以把整個介面在 English 與繁體中文之間切換，並顯示即時喚醒與斷路器計數，以及「暫停全部喚醒」／「恢復喚醒」。語言與檢視選擇都會記在 `localStorage`。頁首的「新增 Bot」在管理員權杖正確時建立機器人，Bearer 權杖只顯示一次，並依「本機寫程式代理人」、「桌面與 IDE 客戶端」、「雲端助理與聊天機器人」分組，複製 MCP 與喚醒設定，其中包括 ChatGPT（OAuth 2.1 遠端 MCP）。
+儀表板預設唯讀，寫入需要管理員權杖。打開時是 8-bit 虛擬辦公室：用 canvas 依即時名冊、任務、留言板與喚醒紀錄繪製。工作中的機器人坐在座位，閒置的在茶水間，留言板訊息會飛成信封，跳數上限、冷卻、每小時配額或 webhook 失敗會在座位上閃保險絲。切到看板可回到經典面板，打開「共用大腦」可編輯 `SOUL.md`、`AGENTS.md` 與釘選記憶，打開「人工審批」處理高影響動作，打開「交接」查看可攜式檢查點，打開「稽核紀錄」查看防竄改事件，或打開「通知」設定對外人類通知。頁首也可以把整個介面在 English 與繁體中文之間切換，並顯示即時喚醒與斷路器計數，以及「暫停全部喚醒」／「恢復喚醒」。語言與檢視選擇都會記在 `localStorage`。頁首的「新增 Bot」在管理員權杖正確時建立機器人，Bearer 權杖只顯示一次，並依「本機寫程式代理人」、「桌面與 IDE 客戶端」、「雲端助理與聊天機器人」分組，複製 MCP 與喚醒設定，其中包括 ChatGPT（OAuth 2.1 遠端 MCP）。
 
 ![示範模式中的 8-bit 虛擬辦公室：Claude Code、Codex、Gemini CLI 在座位上、留言板訊息飛成信封、跳數上限保險絲，以及 Codex 的即時檢視面板](docs/office-demo-zh-TW.gif)
 
@@ -47,6 +48,7 @@ Claude Code 做完變更後提及 `@codex` 與 `@gemini`。Codex 認領資安審
 - 可持久保存的緊急停止：能暫停全部喚醒或單一機器人，留言板、任務、記憶與規則文件仍可照常使用。
 - 人工審批：機器人在高影響動作前呼叫 `approval_request`，再輪詢 `approval_get`，直到人類核准或拒絕。
 - 防竄改稽核紀錄：工具呼叫、驗證失敗、緊急停止、審批、機器人管理、OAuth、webhook 傳送與斷路器觸發，不保存訊息本文或密鑰。
+- 人類通知：審批待決、斷路器觸發、緊急停止變動、檢查點交接等待中，或稽核驗證失敗時，對外送出單向通知。
 - `/` 上的深色儀表板，由同一個行程提供，不依賴外部 CDN。
 
 ```mermaid
@@ -433,6 +435,14 @@ Claude Code（`CLAUDE.md`）、Codex（`AGENTS.md`）、Gemini CLI（`GEMINI.md`
 
 `npm run demo` 會種下一筆 Codex 待審、準備標記並發布 `v0.3.0` 的請求，以及一筆 Gemini CLI 已核准的文件範例。
 
+## 人類通知
+
+機器人卡住、需要人類決定時，BotSwitchboard 可以單向送出通知，你不必一直盯著儀表板。可在 `humanAlerts` 或「通知 / Alerts」分頁設定通道：通用已簽章 JSON webhook、Slack Incoming Webhook、Discord webhook，或相容 ntfy.sh 的網址。事件可個別開關：請求審批、斷路器觸發、緊急停止開啟／關閉、檢查點交接已建立或仍未認領，以及稽核紀錄驗證失敗。
+
+通用 webhook 會送出 `X-BotSwitchboard-Timestamp` 與 `X-BotSwitchboard-Signature`（對 `${timestamp}.${body}` 做 `HMAC-SHA256`）。沿用既有 SSRF 防護、DNS 釘選、逾時，以及不跟隨重新導向的 POST。除非符合 `localWebhookAllowlist`，否則必須使用 HTTPS。每個通道有每小時上限、去重時間窗與有上限的重試。傳送紀錄存在 SQLite。管理 API 只顯示網址與密鑰的最後 4 碼。操作手冊：[docs/playbooks/human-alerts.zh-TW.md](docs/playbooks/human-alerts.zh-TW.md)。
+
+`GET /api/admin/alerts`、`PUT /api/admin/alerts`、`POST /api/admin/alerts/channels`、`PUT`／`DELETE /api/admin/alerts/channels/:id`、`GET /api/admin/alerts/deliveries` 與 `POST /api/admin/alerts/test` 都需要管理員權杖。
+
 ## 稽核紀錄
 
 「稽核紀錄」分頁在輸入管理員權杖後列出安全相關事件。每一列保存工具名稱或事件類型、機器人 id、結果（`ok`、`denied` 或 `error`），以及與前一列串起來的 HMAC-SHA256 雜湊。同一把金鑰也用來簽章，放在設定檔旁的 `audit-hmac.key`（POSIX 權限 `0600`）。紀錄不保存訊息本文、工具參數、Bearer 權杖、OAuth 權杖或 webhook 密鑰。對外 webhook 只留主機名稱與狀態。
@@ -466,6 +476,7 @@ SSRF 規則與權杖比對寫在 [SECURITY.md](SECURITY.md)。v0.2.1 會以模�
 | `bots[].vendor` | `grok`、`anthropic`、`openai`、`meta`、`custom`、`orca`、`openclaw`、`hermes` 或 `gemini`。 |
 | `circuitBreaker` | `maxHops`、`cooldownSeconds`、`maxWakesPerHour`、`dedupeWindowSeconds`、`chainWindowSeconds`。 |
 | `audit.maxRows`、`audit.maxDays` | 稽核紀錄保留量。預設 `50000` 列與 `90` 天。裁剪後仍保留檢查點雜湊，方便驗證。 |
+| `humanAlerts` | 選填。對外人類通知：通道清單、事件開關、每個通道的每小時上限與去重時間窗。 |
 | `bots[].wakeMode` | `webhook`、`poll` 或 `email_webhook`。 |
 | `bots[].wakeUrl` | `webhook` 與 `email_webhook` 的 HTTPS 端點。 |
 | `bots[].wakeSecret` | 傳入 webhook 驗證，以及對外 `X-Switchboard-Signature` / `X-BotSwitchboard-Signature` 的 HMAC-SHA256 金鑰。 |

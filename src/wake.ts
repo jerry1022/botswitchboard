@@ -38,6 +38,7 @@ export interface WakeDependencies {
   timeoutMs?: number;
   post?: typeof postPinned;
   resolve?: typeof resolveWebhook;
+  onCircuitTrip?: (wake: WakeEvent) => void;
 }
 
 function failureCode(error: unknown): 'timeout' | 'network_error' {
@@ -324,6 +325,7 @@ export class WakeDispatcher {
         outcome: 'denied',
         detail: { status: wake.status, hopCount: wake.hopCount },
       });
+      this.deps.onCircuitTrip?.(wake);
       return;
     }
     recordAuditSafe(this.deps.store, {
