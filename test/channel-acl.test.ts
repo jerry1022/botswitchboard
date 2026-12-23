@@ -176,7 +176,7 @@ describe('channel access defaults and store', () => {
     expect(store.getChannelAcl('general')).toBeNull();
     const version = new DatabaseSync(path);
     const row = version.prepare(`SELECT value FROM schema_meta WHERE key = 'version'`).get() as { value: string };
-    expect(row.value).toBe('9');
+    expect(row.value).toBe('10');
     version.close();
   });
 });
