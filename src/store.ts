@@ -63,7 +63,12 @@ import type {
   Checkpoint,
   CheckpointReason,
   CheckpointStatus,
+  Meeting,
+  MeetingStatus,
+  MeetingTurn,
+  MeetingTurnKind,
 } from './types.js';
+import { isMeetingStatus, isMeetingTurnKind } from './meeting.js';
 import { CHECKPOINT_SCHEMA_VERSION } from './types.js';
 
 interface BotRow {
@@ -126,6 +131,34 @@ interface MemoryRow {
   author_id: string;
   updated_at: string;
   pinned: number;
+}
+
+interface MeetingRow {
+  id: string;
+  title: string;
+  agenda: string;
+  channel: string;
+  participants: string;
+  status: string;
+  max_rounds: number;
+  current_round: number;
+  turn_count: number;
+  summary: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  concluded_at: string | null;
+}
+
+interface MeetingTurnRow {
+  id: string;
+  meeting_id: string;
+  speaker: string;
+  kind: string;
+  content: string;
+  reply_to_id: string | null;
+  round_number: number;
+  created_at: string;
 }
 
 interface ContextRow {
@@ -609,6 +642,40 @@ CREATE TABLE IF NOT EXISTS channel_acl_members (
 );
 
 CREATE INDEX IF NOT EXISTS idx_channel_acl_members_bot ON channel_acl_members(bot_id, channel);
+
+CREATE TABLE IF NOT EXISTS meetings (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  agenda TEXT NOT NULL,
+  channel TEXT NOT NULL,
+  participants TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('open', 'paused', 'concluded')),
+  max_rounds INTEGER NOT NULL,
+  current_round INTEGER NOT NULL,
+  turn_count INTEGER NOT NULL,
+  summary TEXT,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  concluded_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS meeting_turns (
+  id TEXT PRIMARY KEY,
+  meeting_id TEXT NOT NULL,
+  speaker TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('idea', 'question', 'reply', 'decision', 'human_note')),
+  content TEXT NOT NULL,
+  reply_to_id TEXT,
+  round_number INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (meeting_id) REFERENCES meetings(id),
+  FOREIGN KEY (reply_to_id) REFERENCES meeting_turns(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_meetings_status_updated ON meetings(status, updated_at);
+CREATE INDEX IF NOT EXISTS idx_meetings_channel_updated ON meetings(channel, updated_at);
+CREATE INDEX IF NOT EXISTS idx_meeting_turns_meeting_created ON meeting_turns(meeting_id, created_at);
 `;
 
 function asObject<T>(value: unknown): T | undefined {
@@ -754,6 +821,40 @@ function mapKillSwitch(row: KillSwitchRow | undefined): KillSwitchState {
   };
 }
 
+function mapMeeting(row: MeetingRow): Meeting {
+  const status: MeetingStatus = isMeetingStatus(row.status) ? row.status : 'concluded';
+  return {
+    id: row.id,
+    title: row.title,
+    agenda: row.agenda,
+    channel: row.channel,
+    participants: parseStringArray(row.participants),
+    status,
+    maxRounds: Number(row.max_rounds),
+    currentRound: Number(row.current_round),
+    turnCount: Number(row.turn_count),
+    summary: row.summary,
+    createdBy: row.created_by,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    concludedAt: row.concluded_at,
+  };
+}
+
+function mapMeetingTurn(row: MeetingTurnRow): MeetingTurn {
+  const kind: MeetingTurnKind = isMeetingTurnKind(row.kind) ? row.kind : 'reply';
+  return {
+    id: row.id,
+    meetingId: row.meeting_id,
+    speaker: row.speaker,
+    kind,
+    content: row.content,
+    replyToId: row.reply_to_id,
+    roundNumber: Number(row.round_number),
+    createdAt: row.created_at,
+  };
+}
+
 function mapCheckpoint(row: CheckpointRow): Checkpoint {
   return {
     schemaVersion: CHECKPOINT_SCHEMA_VERSION,
@@ -877,7 +978,8 @@ export class Store {
       version.value !== '6' &&
       version.value !== '7' &&
       version.value !== '8' &&
-      version.value !== '9'
+      version.value !== '9' &&
+      version.value !== '10'
     ) {
       throw new Error(`Unsupported database schema version ${version.value}`);
     }
@@ -953,11 +1055,50 @@ export class Store {
     this.ensureCheckpointTables();
     this.ensureAlertTables();
     this.ensureChannelAclTables();
+    this.ensureMeetingTables();
     if (!version) {
-      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '9')`).run();
-    } else if (version.value !== '9') {
-      this.db.prepare(`UPDATE schema_meta SET value = '9' WHERE key = 'version'`).run();
+      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '10')`).run();
+    } else if (version.value !== '10') {
+      this.db.prepare(`UPDATE schema_meta SET value = '10' WHERE key = 'version'`).run();
     }
+  }
+
+  private ensureMeetingTables(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS meetings (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        agenda TEXT NOT NULL,
+        channel TEXT NOT NULL,
+        participants TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('open', 'paused', 'concluded')),
+        max_rounds INTEGER NOT NULL,
+        current_round INTEGER NOT NULL,
+        turn_count INTEGER NOT NULL,
+        summary TEXT,
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        concluded_at TEXT
+      )
+    `);
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS meeting_turns (
+        id TEXT PRIMARY KEY,
+        meeting_id TEXT NOT NULL,
+        speaker TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('idea', 'question', 'reply', 'decision', 'human_note')),
+        content TEXT NOT NULL,
+        reply_to_id TEXT,
+        round_number INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (meeting_id) REFERENCES meetings(id),
+        FOREIGN KEY (reply_to_id) REFERENCES meeting_turns(id)
+      )
+    `);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_meetings_status_updated ON meetings(status, updated_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_meetings_channel_updated ON meetings(channel, updated_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_meeting_turns_meeting_created ON meeting_turns(meeting_id, created_at)`);
   }
 
   private ensureChannelAclTables(): void {
@@ -1479,6 +1620,129 @@ export class Store {
       )
       .all(olderThanIso, limit) as unknown as CheckpointRow[];
     return rows.map(mapCheckpoint);
+  }
+
+  insertMeeting(input: Meeting): Meeting {
+    this.db
+      .prepare(
+        `INSERT INTO meetings (
+          id, title, agenda, channel, participants, status, max_rounds, current_round, turn_count,
+          summary, created_by, created_at, updated_at, concluded_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.id,
+        input.title,
+        input.agenda,
+        input.channel,
+        JSON.stringify(input.participants),
+        input.status,
+        input.maxRounds,
+        input.currentRound,
+        input.turnCount,
+        input.summary,
+        input.createdBy,
+        input.createdAt,
+        input.updatedAt,
+        input.concludedAt,
+      );
+    const saved = this.getMeeting(input.id);
+    if (!saved) throw new Error('meeting insert failed');
+    return saved;
+  }
+
+  getMeeting(id: string): Meeting | null {
+    const row = asObject<MeetingRow>(this.db.prepare(`SELECT * FROM meetings WHERE id = ?`).get(id));
+    return row ? mapMeeting(row) : null;
+  }
+
+  listMeetings(options: { status: MeetingStatus | null; channel: string | null; limit: number }): Meeting[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM meetings
+         WHERE (? IS NULL OR status = ?)
+           AND (? IS NULL OR channel = ?)
+         ORDER BY updated_at DESC
+         LIMIT ?`,
+      )
+      .all(options.status, options.status, options.channel, options.channel, options.limit) as unknown as MeetingRow[];
+    return rows.map(mapMeeting);
+  }
+
+  updateMeeting(input: Meeting): Meeting {
+    const result = this.db
+      .prepare(
+        `UPDATE meetings SET
+          title = ?, agenda = ?, channel = ?, participants = ?, status = ?, max_rounds = ?,
+          current_round = ?, turn_count = ?, summary = ?, updated_at = ?, concluded_at = ?
+         WHERE id = ?`,
+      )
+      .run(
+        input.title,
+        input.agenda,
+        input.channel,
+        JSON.stringify(input.participants),
+        input.status,
+        input.maxRounds,
+        input.currentRound,
+        input.turnCount,
+        input.summary,
+        input.updatedAt,
+        input.concludedAt,
+        input.id,
+      );
+    if (Number(result.changes) !== 1) throw new Error('meeting update failed');
+    const saved = this.getMeeting(input.id);
+    if (!saved) throw new Error('meeting update failed');
+    return saved;
+  }
+
+  insertMeetingTurn(input: MeetingTurn): MeetingTurn {
+    this.db
+      .prepare(
+        `INSERT INTO meeting_turns (
+          id, meeting_id, speaker, kind, content, reply_to_id, round_number, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.id,
+        input.meetingId,
+        input.speaker,
+        input.kind,
+        input.content,
+        input.replyToId,
+        input.roundNumber,
+        input.createdAt,
+      );
+    const saved = this.getMeetingTurn(input.id);
+    if (!saved) throw new Error('meeting turn insert failed');
+    return saved;
+  }
+
+  getMeetingTurn(id: string): MeetingTurn | null {
+    const row = asObject<MeetingTurnRow>(this.db.prepare(`SELECT * FROM meeting_turns WHERE id = ?`).get(id));
+    return row ? mapMeetingTurn(row) : null;
+  }
+
+  listMeetingTurns(meetingId: string, limit: number): MeetingTurn[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM meeting_turns
+         WHERE meeting_id = ?
+         ORDER BY created_at ASC, id ASC
+         LIMIT ?`,
+      )
+      .all(meetingId, limit) as unknown as MeetingTurnRow[];
+    return rows.map(mapMeetingTurn);
+  }
+
+  countMeetingBotTurns(meetingId: string): number {
+    const row = asObject<{ n: number }>(
+      this.db
+        .prepare(`SELECT COUNT(*) AS n FROM meeting_turns WHERE meeting_id = ? AND speaker != 'human'`)
+        .get(meetingId),
+    );
+    return Number(row?.n ?? 0);
   }
 
   close(): void {

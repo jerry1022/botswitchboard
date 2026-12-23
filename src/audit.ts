@@ -35,6 +35,10 @@ export const AUDIT_EVENT_TYPES = [
   'checkpoint_ack',
   'human_alert',
   'channel_acl',
+  'meeting_create',
+  'meeting_pause',
+  'meeting_resume',
+  'meeting_conclude',
 ] as const;
 
 export type AuditEventType = (typeof AUDIT_EVENT_TYPES)[number];

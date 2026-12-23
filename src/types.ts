@@ -93,7 +93,53 @@ export const LIMITS = {
   alertDeliveries: 100,
   channelAclMembers: 64,
   channelAclChannels: 128,
+  meetingTitle: 200,
+  meetingAgenda: 8000,
+  meetingContent: 8000,
+  meetingSummary: 8000,
+  meetingParticipants: 32,
+  meetingList: 100,
+  meetingTurns: 400,
+  meetingId: 80,
+  meetingDefaultRounds: 6,
+  meetingMaxRounds: 50,
+  meetingTurnsPerRound: 32,
 } as const;
+
+export const MEETING_STATUSES = ['open', 'paused', 'concluded'] as const;
+export type MeetingStatus = (typeof MEETING_STATUSES)[number];
+export const MEETING_TURN_KINDS = ['idea', 'question', 'reply', 'decision', 'human_note'] as const;
+export type MeetingTurnKind = (typeof MEETING_TURN_KINDS)[number];
+export const BOT_MEETING_TURN_KINDS = ['idea', 'question', 'reply', 'decision'] as const;
+export type BotMeetingTurnKind = (typeof BOT_MEETING_TURN_KINDS)[number];
+
+export interface Meeting {
+  id: string;
+  title: string;
+  agenda: string;
+  channel: string;
+  participants: string[];
+  status: MeetingStatus;
+  maxRounds: number;
+  currentRound: number;
+  turnCount: number;
+  summary: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  concludedAt: string | null;
+}
+
+export interface MeetingTurn {
+  id: string;
+  meetingId: string;
+  speaker: string;
+  kind: MeetingTurnKind;
+  content: string;
+  replyToId: string | null;
+  roundNumber: number;
+  createdAt: string;
+}
 
 export interface Bot {
   id: string;

@@ -321,6 +321,42 @@
       auditAllEvents: 'All events',
       viewAlerts: 'Alerts',
       viewAccess: 'Access',
+      viewMeetings: 'Meeting Room',
+      meetingsTitle: 'Meeting Room',
+      meetingsHint: 'Host a structured brainstorm. Bots propose ideas, ask questions, and discuss until max rounds. Writes need the admin token. Meeting speech does not wake other bots.',
+      meetingsRefresh: 'Refresh',
+      meetingsList: 'Meetings',
+      meetingsStart: 'Start Meeting',
+      meetingsTitleField: 'Title',
+      meetingsAgenda: 'Agenda',
+      meetingsParticipants: 'Invited bots',
+      meetingsParticipantsHint: 'Leave empty for every channel bot',
+      meetingsMaxRounds: 'Max rounds',
+      meetingsRoom: 'Discussion',
+      meetingsNote: 'Moderator note',
+      meetingsInterject: 'Interject note',
+      meetingsPause: 'Pause',
+      meetingsResume: 'Resume',
+      meetingsSummary: 'Summary and action items',
+      meetingsConclude: 'Conclude & Save Summary',
+      meetingsEmpty: 'No meetings yet.',
+      meetingsNeedToken: 'Admin token required to start or moderate a meeting.',
+      meetingsCreated: 'Meeting started.',
+      meetingsPaused: 'Meeting paused.',
+      meetingsResumed: 'Meeting resumed.',
+      meetingsNoted: 'Note added.',
+      meetingsConcluded: 'Meeting concluded.',
+      meetingsRound: 'Round {n} / {max}',
+      meetingsOpenToChannel: 'Open to channel bots',
+      meetingsPick: 'Select a meeting to watch the discussion.',
+      meetingStatus_open: 'open',
+      meetingStatus_paused: 'paused',
+      meetingStatus_concluded: 'concluded',
+      meetingKind_idea: 'idea',
+      meetingKind_question: 'question',
+      meetingKind_reply: 'reply',
+      meetingKind_decision: 'decision',
+      meetingKind_human_note: 'human note',
       accessTitle: 'Channel access',
       accessHint: 'Open channels stay readable and writable by every bot. Restricted channels use an allow-list. The Dashboard still shows every channel. Writes need the admin token.',
       accessRefresh: 'Refresh',
@@ -696,6 +732,42 @@
       auditAllEvents: '全部事件',
       viewAlerts: '通知',
       viewAccess: '存取',
+      viewMeetings: '會議室',
+      meetingsTitle: '會議室',
+      meetingsHint: '主持結構化腦力激盪。機器人提出想法、提問並互相討論，直到達到回合上限。寫入需要管理員權杖。會議發言不會喚醒其他機器人。',
+      meetingsRefresh: '重新整理',
+      meetingsList: '會議',
+      meetingsStart: '發起會議',
+      meetingsTitleField: '標題',
+      meetingsAgenda: '議程',
+      meetingsParticipants: '邀請的機器人',
+      meetingsParticipantsHint: '留空則開放給該頻道的機器人',
+      meetingsMaxRounds: '回合上限',
+      meetingsRoom: '討論',
+      meetingsNote: '主持人補充',
+      meetingsInterject: '插入補充',
+      meetingsPause: '暫停',
+      meetingsResume: '繼續',
+      meetingsSummary: '結論與待辦',
+      meetingsConclude: '結束並儲存結論',
+      meetingsEmpty: '還沒有會議。',
+      meetingsNeedToken: '發起或主持會議需要管理員權杖。',
+      meetingsCreated: '會議已開始。',
+      meetingsPaused: '會議已暫停。',
+      meetingsResumed: '會議已繼續。',
+      meetingsNoted: '已加入補充。',
+      meetingsConcluded: '會議已結束。',
+      meetingsRound: '第 {n} / {max} 回合',
+      meetingsOpenToChannel: '開放給頻道機器人',
+      meetingsPick: '選一場會議以查看討論。',
+      meetingStatus_open: '進行中',
+      meetingStatus_paused: '暫停',
+      meetingStatus_concluded: '已結束',
+      meetingKind_idea: '發想',
+      meetingKind_question: '提問',
+      meetingKind_reply: '回應',
+      meetingKind_decision: '決議',
+      meetingKind_human_note: '主持人補充',
       accessTitle: '頻道存取控制',
       accessHint: '開放頻道仍可由每個機器人讀寫。限制頻道使用允許清單。儀表板仍會顯示所有頻道。寫入需要管理員權杖。',
       accessRefresh: '重新整理',
@@ -856,6 +928,9 @@
     alerts: null,
     access: null,
     accessChannel: '',
+    meetings: [],
+    selectedMeeting: null,
+    meetingTurns: [],
   };
 
   function knownLabel(key) {
@@ -1270,6 +1345,7 @@
     renderAudit();
     renderAlerts();
     renderAccess();
+    renderMeetings();
   }
 
   var AUDIT_EVENTS = [
@@ -1295,6 +1371,10 @@
     'checkpoint_ack',
     'human_alert',
     'channel_acl',
+    'meeting_create',
+    'meeting_pause',
+    'meeting_resume',
+    'meeting_conclude',
   ];
 
   function fillAuditEvents() {
@@ -1791,6 +1871,214 @@
     });
   }
 
+  function setMeetingsResult(text) {
+    var node = document.getElementById('meetings-result');
+    if (node) node.textContent = text || '';
+  }
+
+  function loadMeetings(keepResult) {
+    return fetch('/api/meetings', { headers: { accept: 'application/json' } }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          setMeetingsResult(errorText(body && body.error));
+          return;
+        }
+        state.meetings = (body && body.meetings) || [];
+        if (state.selectedMeeting) {
+          var keep = null;
+          for (var i = 0; i < state.meetings.length; i += 1) {
+            if (state.meetings[i] && state.meetings[i].id === state.selectedMeeting.id) keep = state.meetings[i];
+          }
+          state.selectedMeeting = keep;
+        }
+        if (!keepResult) setMeetingsResult('');
+        renderMeetings();
+        if (state.selectedMeeting) return loadMeetingDetail(state.selectedMeeting.id, true);
+      });
+    }).catch(function () {
+      setMeetingsResult(t('writeFailed'));
+    });
+  }
+
+  function loadMeetingDetail(id, keepResult) {
+    return fetch('/api/meetings/' + encodeURIComponent(id), { headers: { accept: 'application/json' } }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          if (!keepResult) setMeetingsResult(errorText(body && body.error));
+          return;
+        }
+        state.selectedMeeting = body.meeting || null;
+        state.meetingTurns = (body && body.turns) || [];
+        renderMeetings();
+      });
+    }).catch(function () {
+      if (!keepResult) setMeetingsResult(t('writeFailed'));
+    });
+  }
+
+  function renderMeetings() {
+    var listRoot = document.getElementById('meetings-list');
+    var roomRoot = document.getElementById('meetings-room');
+    var roundNode = document.getElementById('meetings-round');
+    var progress = document.getElementById('meetings-progress');
+    var bar = document.getElementById('meetings-progress-bar');
+    var moderator = document.getElementById('meetings-moderator');
+    if (!listRoot || !roomRoot) return;
+    listRoot.replaceChildren();
+    roomRoot.replaceChildren();
+    var meetings = state.meetings || [];
+    if (meetings.length === 0) empty(listRoot, 'meetingsEmpty');
+    for (var i = 0; i < meetings.length; i += 1) {
+      var meeting = meetings[i];
+      if (!meeting) continue;
+      var card = el('article', 'meeting-card');
+      card.setAttribute('role', 'button');
+      card.setAttribute('tabindex', '0');
+      card.setAttribute('aria-selected', state.selectedMeeting && state.selectedMeeting.id === meeting.id ? 'true' : 'false');
+      card.appendChild(el('strong', '', meeting.title || meeting.id));
+      card.appendChild(el('div', 'meeting-meta', '#' + (meeting.channel || 'general') + ' · ' + t('meetingStatus_' + meeting.status) + ' · ' + t('meetingsRound', { n: meeting.current_round, max: meeting.max_rounds })));
+      card.addEventListener('click', (function (id) {
+        return function () {
+          state.selectedMeeting = { id: id };
+          loadMeetingDetail(id);
+        };
+      })(meeting.id));
+      listRoot.appendChild(card);
+    }
+    var selected = state.selectedMeeting;
+    if (!selected || !selected.title) {
+      roomRoot.appendChild(el('p', 'empty', t('meetingsPick')));
+      if (roundNode) roundNode.textContent = '';
+      if (progress) progress.hidden = true;
+      if (moderator) moderator.hidden = true;
+      return;
+    }
+    roomRoot.appendChild(el('h3', '', selected.title));
+    roomRoot.appendChild(el('p', 'meeting-meta', t('meetingsAgenda') + ': ' + (selected.agenda || '')));
+    var invited = (selected.participants && selected.participants.length)
+      ? selected.participants.join(', ')
+      : t('meetingsOpenToChannel');
+    roomRoot.appendChild(el('p', 'meeting-meta', invited + ' · ' + t('meetingStatus_' + selected.status)));
+    if (selected.summary) roomRoot.appendChild(el('p', 'meeting-body', selected.summary));
+    var turns = state.meetingTurns || [];
+    for (var tIndex = 0; tIndex < turns.length; tIndex += 1) {
+      var turn = turns[tIndex];
+      if (!turn) continue;
+      var row = el('article', 'meeting-turn');
+      var head = el('div', 'meeting-turn-head');
+      head.appendChild(el('strong', '', turn.speaker || ''));
+      head.appendChild(el('span', 'meeting-kind ' + (turn.kind || ''), t('meetingKind_' + turn.kind)));
+      head.appendChild(el('span', 'meeting-meta', t('meetingsRound', { n: turn.round_number, max: selected.max_rounds })));
+      row.appendChild(head);
+      row.appendChild(el('p', 'meeting-body', turn.content || ''));
+      roomRoot.appendChild(row);
+    }
+    if (roundNode) roundNode.textContent = t('meetingsRound', { n: selected.current_round, max: selected.max_rounds });
+    if (progress && bar) {
+      progress.hidden = false;
+      var pct = selected.max_rounds ? Math.max(0, Math.min(100, (Number(selected.current_round) / Number(selected.max_rounds)) * 100)) : 0;
+      bar.style.width = pct + '%';
+    }
+    if (moderator) moderator.hidden = selected.status === 'concluded';
+    var pauseBtn = document.getElementById('meetings-pause');
+    var resumeBtn = document.getElementById('meetings-resume');
+    if (pauseBtn) pauseBtn.hidden = selected.status !== 'open';
+    if (resumeBtn) resumeBtn.hidden = selected.status !== 'paused';
+  }
+
+  function meetingAdminToken() {
+    var field = document.getElementById('meetings-admin-token');
+    var token = field ? field.value.trim() : '';
+    if (!token) token = readAdmin();
+    return token;
+  }
+
+  function startMeeting(event) {
+    event.preventDefault();
+    var token = meetingAdminToken();
+    if (!token) {
+      setMeetingsResult(t('meetingsNeedToken'));
+      return;
+    }
+    rememberAdmin(token);
+    var title = valueOf('meetings-title');
+    var agenda = valueOf('meetings-agenda');
+    var channel = valueOf('meetings-channel') || 'general';
+    var rawParticipants = valueOf('meetings-participants');
+    var maxRounds = Number(valueOf('meetings-max-rounds') || '6');
+    var participants = [];
+    if (rawParticipants) {
+      var parts = rawParticipants.split(',');
+      for (var i = 0; i < parts.length; i += 1) {
+        var id = parts[i].trim();
+        if (id) participants.push(id);
+      }
+    }
+    fetch('/api/admin/meetings', {
+      method: 'POST',
+      headers: adminHeaders(token),
+      body: JSON.stringify({
+        title: title,
+        agenda: agenda,
+        channel: channel,
+        participants: participants,
+        max_rounds: maxRounds,
+      }),
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          setMeetingsResult(errorText(body && body.error));
+          return;
+        }
+        setMeetingsResult(t('meetingsCreated'));
+        var titleField = document.getElementById('meetings-title');
+        var agendaField = document.getElementById('meetings-agenda');
+        var participantsField = document.getElementById('meetings-participants');
+        if (titleField) titleField.value = '';
+        if (agendaField) agendaField.value = '';
+        if (participantsField) participantsField.value = '';
+        if (body.meeting) state.selectedMeeting = body.meeting;
+        return loadMeetings(true);
+      });
+    }).catch(function () {
+      setMeetingsResult(t('writeFailed'));
+    });
+  }
+
+  function postMeetingAction(path, method, payload, okKey) {
+    var token = meetingAdminToken();
+    if (!token) {
+      setMeetingsResult(t('meetingsNeedToken'));
+      return;
+    }
+    if (!state.selectedMeeting || !state.selectedMeeting.id) return;
+    rememberAdmin(token);
+    fetch(path, {
+      method: method,
+      headers: adminHeaders(token),
+      body: payload ? JSON.stringify(payload) : undefined,
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          setMeetingsResult(errorText(body && (body.error || body.message)));
+          return;
+        }
+        setMeetingsResult(t(okKey));
+        if (okKey === 'meetingsNoted') {
+          var noteField = document.getElementById('meetings-note');
+          if (noteField) noteField.value = '';
+        }
+        if (okKey === 'meetingsConcluded') {
+          var summaryField = document.getElementById('meetings-summary');
+          if (summaryField) summaryField.value = '';
+        }
+        return loadMeetings(true);
+      });
+    }).catch(function () {
+      setMeetingsResult(t('writeFailed'));
+    });
+  }
+
   function renderAlerts() {
     var settingsRoot = document.getElementById('alerts-settings');
     var channelsRoot = document.getElementById('alerts-channels');
@@ -2024,6 +2312,7 @@
       getJson('/api/memory').catch(function () { return { entries: [] }; }),
       getJson('/api/approvals').catch(function () { return { approvals: [], pending: 0 }; }),
       getJson('/api/checkpoints').catch(function () { return { checkpoints: [] }; }),
+      getJson('/api/meetings').catch(function () { return { meetings: [] }; }),
     ]).then(function (pack) {
       state.data = pack[0];
       state.office = pack[1];
@@ -2037,6 +2326,14 @@
         ? pack[6].pending
         : (state.data && state.data.pendingApprovals) || 0;
       state.checkpoints = (pack[7] && pack[7].checkpoints) || [];
+      state.meetings = (pack[8] && pack[8].meetings) || [];
+      if (state.selectedMeeting) {
+        var keepMeeting = null;
+        for (var m = 0; m < state.meetings.length; m += 1) {
+          if (state.meetings[m] && state.meetings[m].id === state.selectedMeeting.id) keepMeeting = state.meetings[m];
+        }
+        state.selectedMeeting = keepMeeting;
+      }
       if (state.selectedCheckpoint) {
         var keep = null;
         for (var c = 0; c < state.checkpoints.length; c += 1) {
@@ -2046,6 +2343,7 @@
       }
       state.online = true;
       if (state.view === 'audit') loadAudit(true);
+      if (state.view === 'meetings' && state.selectedMeeting) loadMeetingDetail(state.selectedMeeting.id, true);
       render();
     }).catch(function () {
       state.online = false;
@@ -2056,7 +2354,7 @@
   function readView() {
     try {
       var stored = localStorage.getItem(VIEW_KEY);
-      if (stored === 'classic' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit' || stored === 'alerts' || stored === 'access') return stored;
+      if (stored === 'classic' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit' || stored === 'alerts' || stored === 'access' || stored === 'meetings') return stored;
       return 'office';
     } catch (error) {
       return 'office';
@@ -2072,6 +2370,7 @@
     var auditOn = state.view === 'audit';
     var alertsOn = state.view === 'alerts';
     var accessOn = state.view === 'access';
+    var meetingsOn = state.view === 'meetings';
     var classic = document.getElementById('classic-view');
     var officeView = document.getElementById('office-view');
     var brainView = document.getElementById('brain-view');
@@ -2080,6 +2379,7 @@
     var auditView = document.getElementById('audit-view');
     var alertsView = document.getElementById('alerts-view');
     var accessView = document.getElementById('access-view');
+    var meetingsView = document.getElementById('meetings-view');
     if (classic) classic.hidden = !classicOn;
     if (officeView) officeView.hidden = !office;
     if (brainView) brainView.hidden = !brainOn;
@@ -2088,6 +2388,7 @@
     if (auditView) auditView.hidden = !auditOn;
     if (alertsView) alertsView.hidden = !alertsOn;
     if (accessView) accessView.hidden = !accessOn;
+    if (meetingsView) meetingsView.hidden = !meetingsOn;
     var officeBtn = document.getElementById('view-office');
     var classicBtn = document.getElementById('view-classic');
     var brainBtn = document.getElementById('view-brain');
@@ -2096,6 +2397,7 @@
     var auditBtn = document.getElementById('view-audit');
     var alertsBtn = document.getElementById('view-alerts');
     var accessBtn = document.getElementById('view-access');
+    var meetingsBtn = document.getElementById('view-meetings');
     if (officeBtn) officeBtn.setAttribute('aria-pressed', office ? 'true' : 'false');
     if (classicBtn) classicBtn.setAttribute('aria-pressed', classicOn ? 'true' : 'false');
     if (brainBtn) brainBtn.setAttribute('aria-pressed', brainOn ? 'true' : 'false');
@@ -2104,11 +2406,12 @@
     if (auditBtn) auditBtn.setAttribute('aria-pressed', auditOn ? 'true' : 'false');
     if (alertsBtn) alertsBtn.setAttribute('aria-pressed', alertsOn ? 'true' : 'false');
     if (accessBtn) accessBtn.setAttribute('aria-pressed', accessOn ? 'true' : 'false');
+    if (meetingsBtn) meetingsBtn.setAttribute('aria-pressed', meetingsOn ? 'true' : 'false');
     if (window.BotOffice) window.BotOffice.setActive(office);
   }
 
   function setView(view) {
-    state.view = view === 'classic' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' || view === 'alerts' || view === 'access' ? view : 'office';
+    state.view = view === 'classic' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' || view === 'alerts' || view === 'access' || view === 'meetings' ? view : 'office';
     try {
       localStorage.setItem(VIEW_KEY, state.view);
     } catch (error) {
@@ -2128,6 +2431,7 @@
       /* private mode */
     }
     applyI18n();
+    setMeetingsResult('');
     render();
     if (source !== 'desktop') {
       var desktop = desktopBridge();
@@ -2382,7 +2686,9 @@
     var approvalsAdmin = document.getElementById('approvals-admin-token');
     var auditAdmin = document.getElementById('audit-admin-token');
     var alertsAdmin = document.getElementById('alerts-admin-token');
+    var meetingsAdmin = document.getElementById('meetings-admin-token');
     var token = modalAdmin ? modalAdmin.value.trim() : '';
+    if (!token && meetingsAdmin) token = meetingsAdmin.value.trim();
     if (!token && alertsAdmin) token = alertsAdmin.value.trim();
     if (!token && auditAdmin) token = auditAdmin.value.trim();
     if (!token && approvalsAdmin) token = approvalsAdmin.value.trim();
@@ -2398,12 +2704,14 @@
     var approvalsAdmin = document.getElementById('approvals-admin-token');
     var auditAdmin = document.getElementById('audit-admin-token');
     var alertsAdmin = document.getElementById('alerts-admin-token');
+    var meetingsAdmin = document.getElementById('meetings-admin-token');
     if (footer) footer.value = token;
     if (modalAdmin) modalAdmin.value = token;
     if (brainAdmin) brainAdmin.value = token;
     if (approvalsAdmin) approvalsAdmin.value = token;
     if (auditAdmin) auditAdmin.value = token;
     if (alertsAdmin) alertsAdmin.value = token;
+    if (meetingsAdmin) meetingsAdmin.value = token;
     try {
       if (token) sessionStorage.setItem(ADMIN_KEY, token);
       else sessionStorage.removeItem(ADMIN_KEY);
@@ -3042,6 +3350,48 @@
   document.getElementById('view-audit').addEventListener('click', function () { setView('audit'); loadAudit(); });
   document.getElementById('view-alerts').addEventListener('click', function () { setView('alerts'); loadAlerts(); });
   document.getElementById('view-access').addEventListener('click', function () { setView('access'); loadAccess(); });
+  document.getElementById('view-meetings').addEventListener('click', function () { setView('meetings'); loadMeetings(); });
+  var meetingsRefresh = document.getElementById('meetings-refresh');
+  if (meetingsRefresh) meetingsRefresh.addEventListener('click', function () { loadMeetings(); });
+  var meetingsAdmin = document.getElementById('meetings-admin-token');
+  if (meetingsAdmin) {
+    meetingsAdmin.addEventListener('change', function () {
+      rememberAdmin(meetingsAdmin.value.trim());
+    });
+  }
+  var meetingsForm = document.getElementById('meetings-form');
+  if (meetingsForm) meetingsForm.addEventListener('submit', startMeeting);
+  var meetingsModerator = document.getElementById('meetings-moderator');
+  if (meetingsModerator) {
+    meetingsModerator.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var note = valueOf('meetings-note');
+      postMeetingAction('/api/admin/meetings/' + encodeURIComponent(state.selectedMeeting.id) + '/note', 'POST', { content: note }, 'meetingsNoted');
+    });
+  }
+  var meetingsPause = document.getElementById('meetings-pause');
+  if (meetingsPause) {
+    meetingsPause.addEventListener('click', function () {
+      postMeetingAction('/api/admin/meetings/' + encodeURIComponent(state.selectedMeeting.id) + '/pause', 'PUT', null, 'meetingsPaused');
+    });
+  }
+  var meetingsResume = document.getElementById('meetings-resume');
+  if (meetingsResume) {
+    meetingsResume.addEventListener('click', function () {
+      postMeetingAction('/api/admin/meetings/' + encodeURIComponent(state.selectedMeeting.id) + '/resume', 'PUT', null, 'meetingsResumed');
+    });
+  }
+  var meetingsConclude = document.getElementById('meetings-conclude');
+  if (meetingsConclude) {
+    meetingsConclude.addEventListener('click', function () {
+      postMeetingAction(
+        '/api/admin/meetings/' + encodeURIComponent(state.selectedMeeting.id) + '/conclude',
+        'POST',
+        { summary: valueOf('meetings-summary') },
+        'meetingsConcluded',
+      );
+    });
+  }
   var accessRefresh = document.getElementById('access-refresh');
   if (accessRefresh) accessRefresh.addEventListener('click', function () { loadAccess(); });
   var accessAdmin = document.getElementById('access-admin-token');
@@ -3101,6 +3451,8 @@
     if (saved && approvalsAdmin) approvalsAdmin.value = saved;
     var savedAuditAdmin = document.getElementById('audit-admin-token');
     if (saved && savedAuditAdmin) savedAuditAdmin.value = saved;
+    var savedMeetingsAdmin = document.getElementById('meetings-admin-token');
+    if (saved && savedMeetingsAdmin) savedMeetingsAdmin.value = saved;
   } catch (error) {
     /* ignore */
   }
