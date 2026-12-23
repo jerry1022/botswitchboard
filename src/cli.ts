@@ -9,7 +9,7 @@ import {
   resolveAuditHmacKey,
   verifyAuditChain,
 } from './audit.js';
-import { buildInitialConfig, defaultConfigPath, loadConfig, persistHumanAlerts, syncBots, syncHumanAlerts, writeConfig, type BotFile } from './config.js';
+import { buildInitialConfig, defaultConfigPath, loadConfig, persistChannelAccess, persistHumanAlerts, syncBots, syncChannelAccess, syncHumanAlerts, writeConfig, type BotFile } from './config.js';
 import { createSecret, createToken, redactSecrets } from './crypto.js';
 import { ensurePrivateDirectory, protectDesktopScope } from './permissions.js';
 import {
@@ -74,6 +74,8 @@ Usage:
   botswitchboard audit export [--config path] [--format jsonl|csv] [--out path]
   botswitchboard checkpoint list [--config path] [--status status] [--from-bot id] [--to-bot id] [--reason reason]
   botswitchboard checkpoint export <id> [--config path] [--format md|json] [--out path]
+  botswitchboard channel list [--config path]
+  botswitchboard channel set --channel <name> --mode open|restricted [--member bot:read|write ...] [--config path]
 
 Vendors: ${VENDORS.join(', ')}
 Wake modes: webhook, poll, email_webhook
@@ -147,6 +149,7 @@ async function start(flags: Map<string, string | true>): Promise<void> {
   });
   syncBots(store, loaded.file.bots);
   syncHumanAlerts(store, loaded.humanAlerts);
+  syncChannelAccess(store, loaded.channelAccess);
   protectDesktopFiles(loaded.configPath, loaded.databasePath);
   const board = new Switchboard({
     store,
@@ -155,6 +158,7 @@ async function start(flags: Map<string, string | true>): Promise<void> {
     localWebhookAllowlist: loaded.localWebhookAllowlist,
     publicUrl: resolvePublicUrl(loaded.publicUrl, port),
     persistHumanAlerts: (file) => persistHumanAlerts(loaded.configPath, file),
+    persistChannelAccess: (entries) => persistChannelAccess(loaded.configPath, entries),
   });
   await serve(board, store, {
     host,
@@ -468,6 +472,73 @@ async function checkpointExport(flags: Map<string, string | true>, id: string | 
   }
 }
 
+async function channelCommand(flags: Map<string, string | true>, positionals: string[]): Promise<void> {
+  const sub = positionals[1];
+  if (sub === 'list') return channelList(flags);
+  if (sub === 'set') return channelSet(flags);
+  console.error('channel requires list or set');
+  process.exitCode = 1;
+}
+
+function openChannelBoard(configPath: string): { store: Store; board: Switchboard; loaded: ReturnType<typeof loadConfig> } {
+  const { store, loaded } = openConfiguredStore(configPath);
+  syncBots(store, loaded.file.bots);
+  const board = new Switchboard({
+    store,
+    circuit: loaded.circuit,
+    allowPrivateWebhooks: loaded.allowPrivateWebhooks,
+    localWebhookAllowlist: loaded.localWebhookAllowlist,
+    publicUrl: loaded.publicUrl || 'http://127.0.0.1',
+    persistChannelAccess: (entries) => persistChannelAccess(loaded.configPath, entries),
+  });
+  return { store, board, loaded };
+}
+
+async function channelList(flags: Map<string, string | true>): Promise<void> {
+  const configPath = resolve(flagString(flags, 'config') ?? defaultConfigPath());
+  const { store, board } = openChannelBoard(configPath);
+  try {
+    process.stdout.write(`${JSON.stringify({ channels: board.listChannelAccess() }, null, 2)}\n`);
+  } finally {
+    store.close();
+  }
+}
+
+async function channelSet(flags: Map<string, string | true>): Promise<void> {
+  const channel = flagString(flags, 'channel');
+  const mode = flagString(flags, 'mode');
+  if (!channel || (mode !== 'open' && mode !== 'restricted')) {
+    console.error('channel set requires --channel and --mode open|restricted');
+    process.exitCode = 1;
+    return;
+  }
+  const members: Array<{ botId: string; access: 'read' | 'write' }> = [];
+  const rawMembers = flagString(flags, 'member');
+  if (rawMembers) {
+    for (const part of rawMembers.split(',')) {
+      const trimmed = part.trim();
+      if (!trimmed) continue;
+      const split = trimmed.split(':');
+      const botId = split[0]?.trim() ?? '';
+      const access = split[1]?.trim() ?? '';
+      if (!botId || (access !== 'read' && access !== 'write')) {
+        console.error('each --member entry must be botId:read or botId:write');
+        process.exitCode = 1;
+        return;
+      }
+      members.push({ botId, access });
+    }
+  }
+  const configPath = resolve(flagString(flags, 'config') ?? defaultConfigPath());
+  const { store, board } = openChannelBoard(configPath);
+  try {
+    const saved = board.setChannelAccess(channel, { mode, members });
+    process.stdout.write(`${JSON.stringify({ channel: saved }, null, 2)}\n`);
+  } finally {
+    store.close();
+  }
+}
+
 async function main(): Promise<void> {
   const { flags, positionals } = parseArgs(process.argv.slice(2));
   const command = positionals[0] ?? 'help';
@@ -481,6 +552,7 @@ async function main(): Promise<void> {
   if (command === 'add-bot') return addBot(flags);
   if (command === 'audit') return auditCommand(flags, positionals);
   if (command === 'checkpoint') return checkpointCommand(flags, positionals);
+  if (command === 'channel') return channelCommand(flags, positionals);
   console.error(`Unknown command ${command}`);
   help();
   process.exitCode = 1;

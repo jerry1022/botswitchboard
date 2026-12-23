@@ -13,6 +13,7 @@ import { DEFAULT_CIRCUIT } from '../src/types.js';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const EXPECTED_TOOLS = [
+  'board_channels',
   'board_read',
   'board_post',
   'task_list',
@@ -89,7 +90,7 @@ describe('glama and npm registry metadata', () => {
 });
 
 describe('mcp tool definitions', () => {
-  it('registers all 22 tools with descriptions and explicit annotations', async () => {
+  it('registers all 23 tools with descriptions and explicit annotations', async () => {
     const store = new Store(':memory:');
     stores.push(store);
     const token = 'token-registry-ready';

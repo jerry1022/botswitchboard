@@ -40,6 +40,7 @@ import {
   type AlertEventType,
   type HumanAlertSettings,
 } from './alerts.js';
+import type { ChannelAccessMode, ChannelAcl, ChannelAclMember, ChannelMemberAccess } from './channel-acl.js';
 import type {
   Approval,
   ApprovalStatus,
@@ -591,6 +592,23 @@ CREATE TABLE IF NOT EXISTS alert_deliveries (
 CREATE INDEX IF NOT EXISTS idx_alert_deliveries_created ON alert_deliveries(created_at);
 CREATE INDEX IF NOT EXISTS idx_alert_deliveries_channel_created ON alert_deliveries(channel_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_alert_deliveries_dedupe ON alert_deliveries(channel_id, dedupe_key, created_at);
+
+CREATE TABLE IF NOT EXISTS channel_acl (
+  channel TEXT PRIMARY KEY,
+  mode TEXT NOT NULL CHECK (mode IN ('open', 'restricted')),
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS channel_acl_members (
+  channel TEXT NOT NULL,
+  bot_id TEXT NOT NULL,
+  access TEXT NOT NULL CHECK (access IN ('read', 'write')),
+  PRIMARY KEY (channel, bot_id),
+  FOREIGN KEY (channel) REFERENCES channel_acl(channel) ON DELETE CASCADE,
+  FOREIGN KEY (bot_id) REFERENCES bots(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_channel_acl_members_bot ON channel_acl_members(bot_id, channel);
 `;
 
 function asObject<T>(value: unknown): T | undefined {
@@ -858,7 +876,8 @@ export class Store {
       version.value !== '5' &&
       version.value !== '6' &&
       version.value !== '7' &&
-      version.value !== '8'
+      version.value !== '8' &&
+      version.value !== '9'
     ) {
       throw new Error(`Unsupported database schema version ${version.value}`);
     }
@@ -933,11 +952,33 @@ export class Store {
     this.ensureAuditTables();
     this.ensureCheckpointTables();
     this.ensureAlertTables();
+    this.ensureChannelAclTables();
     if (!version) {
-      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '8')`).run();
-    } else if (version.value !== '8') {
-      this.db.prepare(`UPDATE schema_meta SET value = '8' WHERE key = 'version'`).run();
+      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '9')`).run();
+    } else if (version.value !== '9') {
+      this.db.prepare(`UPDATE schema_meta SET value = '9' WHERE key = 'version'`).run();
     }
+  }
+
+  private ensureChannelAclTables(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS channel_acl (
+        channel TEXT PRIMARY KEY,
+        mode TEXT NOT NULL CHECK (mode IN ('open', 'restricted')),
+        updated_at TEXT NOT NULL
+      )
+    `);
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS channel_acl_members (
+        channel TEXT NOT NULL,
+        bot_id TEXT NOT NULL,
+        access TEXT NOT NULL CHECK (access IN ('read', 'write')),
+        PRIMARY KEY (channel, bot_id),
+        FOREIGN KEY (channel) REFERENCES channel_acl(channel) ON DELETE CASCADE,
+        FOREIGN KEY (bot_id) REFERENCES bots(id)
+      )
+    `);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_channel_acl_members_bot ON channel_acl_members(bot_id, channel)`);
   }
 
   private ensureAlertTables(): void {
@@ -1807,6 +1848,81 @@ export class Store {
       .prepare(`SELECT DISTINCT channel FROM messages ORDER BY channel ASC`)
       .all() as unknown as { channel: string }[];
     return rows.map((row) => row.channel);
+  }
+
+  listKnownChannels(): string[] {
+    const rows = this.db
+      .prepare(
+        `SELECT channel FROM (
+           SELECT DISTINCT channel AS channel FROM messages
+           UNION
+           SELECT channel FROM channel_acl
+         ) ORDER BY channel ASC`,
+      )
+      .all() as unknown as { channel: string }[];
+    return rows.map((row) => row.channel);
+  }
+
+  getChannelAcl(channel: string): ChannelAcl | null {
+    const row = asObject<{ channel: string; mode: string; updated_at: string }>(
+      this.db.prepare(`SELECT channel, mode, updated_at FROM channel_acl WHERE channel = ?`).get(channel),
+    );
+    if (!row) return null;
+    const members = this.db
+      .prepare(`SELECT bot_id, access FROM channel_acl_members WHERE channel = ? ORDER BY bot_id ASC`)
+      .all(channel) as unknown as { bot_id: string; access: string }[];
+    return {
+      channel: row.channel,
+      mode: row.mode === 'restricted' ? 'restricted' : 'open',
+      members: members
+        .filter((member) => member.access === 'read' || member.access === 'write')
+        .map((member) => ({ botId: member.bot_id, access: member.access as ChannelMemberAccess })),
+      updatedAt: row.updated_at,
+    };
+  }
+
+  listChannelAcls(): ChannelAcl[] {
+    return this.listKnownChannels().map((channel) => {
+      const existing = this.getChannelAcl(channel);
+      if (existing) return existing;
+      return { channel, mode: 'open' as ChannelAccessMode, members: [], updatedAt: '' };
+    });
+  }
+
+  setChannelAcl(channel: string, mode: ChannelAccessMode, members: ChannelAclMember[], updatedAt: string): ChannelAcl {
+    return this.transaction(() => {
+      this.db
+        .prepare(
+          `INSERT INTO channel_acl (channel, mode, updated_at) VALUES (?, ?, ?)
+           ON CONFLICT(channel) DO UPDATE SET mode = excluded.mode, updated_at = excluded.updated_at`,
+        )
+        .run(channel, mode, updatedAt);
+      this.db.prepare(`DELETE FROM channel_acl_members WHERE channel = ?`).run(channel);
+      const insert = this.db.prepare(`INSERT INTO channel_acl_members (channel, bot_id, access) VALUES (?, ?, ?)`);
+      for (const member of members) {
+        insert.run(channel, member.botId, member.access);
+      }
+      const saved = this.getChannelAcl(channel);
+      if (!saved) throw new Error('channel acl write failed');
+      return saved;
+    });
+  }
+
+  replaceChannelAcls(entries: Array<{ channel: string; mode: ChannelAccessMode; members: ChannelAclMember[] }>): void {
+    const now = new Date().toISOString();
+    this.transaction(() => {
+      this.db.prepare(`DELETE FROM channel_acl_members`).run();
+      this.db.prepare(`DELETE FROM channel_acl`).run();
+      for (const entry of entries) {
+        this.db
+          .prepare(`INSERT INTO channel_acl (channel, mode, updated_at) VALUES (?, ?, ?)`)
+          .run(entry.channel, entry.mode, now);
+        const insert = this.db.prepare(`INSERT INTO channel_acl_members (channel, bot_id, access) VALUES (?, ?, ?)`);
+        for (const member of entry.members) {
+          insert.run(entry.channel, member.botId, member.access);
+        }
+      }
+    });
   }
 
   getReadCursor(botId: string, channel: string): ReadCursor | null {

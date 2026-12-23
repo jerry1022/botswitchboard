@@ -91,6 +91,8 @@ export const LIMITS = {
   checkpointList: 100,
   alertChannels: 16,
   alertDeliveries: 100,
+  channelAclMembers: 64,
+  channelAclChannels: 128,
 } as const;
 
 export interface Bot {

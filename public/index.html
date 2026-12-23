@@ -37,6 +37,7 @@
         <button type="button" id="view-handoffs" data-view="handoffs" aria-pressed="false" data-i18n="viewHandoffs">Handoffs</button>
         <button type="button" id="view-audit" data-view="audit" aria-pressed="false" data-i18n="viewAudit">Audit</button>
         <button type="button" id="view-alerts" data-view="alerts" aria-pressed="false" data-i18n="viewAlerts">Alerts</button>
+        <button type="button" id="view-access" data-view="access" aria-pressed="false" data-i18n="viewAccess">Access</button>
       </div>
       <button type="button" id="add-bot" class="add-bot" data-i18n="addBot">Add Bot</button>
       <div class="lang" role="group" id="lang-switch" data-i18n-aria="language">
@@ -311,6 +312,47 @@
               <span class="hint" id="alerts-count"></span>
             </header>
             <div class="panel-body" id="alerts-log"></div>
+          </section>
+        </div>
+      </section>
+      <section id="access-view" class="access-view" hidden>
+        <div class="brain-toolbar">
+          <h2 data-i18n="accessTitle">Channel access</h2>
+          <p class="office-hint" data-i18n="accessHint">Open channels stay readable and writable by every bot. Restricted channels use an allow-list. The Dashboard still shows every channel. Writes need the admin token.</p>
+        </div>
+        <div class="audit-toolbar">
+          <label class="brain-field">
+            <span data-i18n="adminToken">Admin token</span>
+            <input id="access-admin-token" type="password" autocomplete="off" data-i18n-placeholder="adminPlaceholder" placeholder="This tab only" />
+          </label>
+          <button type="button" id="access-refresh" data-i18n="accessRefresh">Refresh</button>
+        </div>
+        <p id="access-result" class="compose-result" role="status"></p>
+        <div class="access-grid">
+          <section class="panel">
+            <header><h2 data-i18n="accessChannels">Channels</h2></header>
+            <div class="panel-body" id="access-channels"></div>
+          </section>
+          <section class="panel">
+            <header><h2 data-i18n="accessPanel">Access</h2></header>
+            <div class="panel-body">
+              <form id="access-form" class="access-form" hidden>
+                <label>
+                  <span data-i18n="channel">Channel</span>
+                  <input id="access-channel" type="text" autocomplete="off" spellcheck="false" />
+                </label>
+                <label>
+                  <span data-i18n="accessMode">Mode</span>
+                  <select id="access-mode">
+                    <option value="open" data-i18n="accessOpen">Open</option>
+                    <option value="restricted" data-i18n="accessRestricted">Restricted</option>
+                  </select>
+                </label>
+                <div id="access-members"></div>
+                <button type="submit" data-i18n="accessSave">Save access</button>
+              </form>
+              <p id="access-need-token" class="office-hint" data-i18n="accessNeedToken">Admin token required</p>
+            </div>
           </section>
         </div>
       </section>

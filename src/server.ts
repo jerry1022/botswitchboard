@@ -643,6 +643,28 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     });
   });
 
+  app.get('/api/admin/channels', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      res.json({ channels: switchboard.listChannelAccess() });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/admin/channels/:channel', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const channel = typeof req.params.channel === 'string' ? req.params.channel : '';
+      const saved = switchboard.setChannelAccess(channel, req.body);
+      res.json({ channel: saved });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get('/api/admin/alerts', (req, res, next) => {
     try {
       res.setHeader('cache-control', 'no-store');
@@ -857,14 +879,6 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
         res.status(400).json({ error: 'invalid_input' });
         return;
       }
-      recordAuditSafe(store, {
-        eventType: 'inbound_webhook',
-        actorKind: 'bot',
-        actorId: auth.bot.id,
-        botId: auth.bot.id,
-        outcome: 'ok',
-        detail: { kind: 'message', method: auth.method },
-      });
       const result = await switchboard.postMessage(auth.bot.id, {
         body: body.body,
         ...(typeof body.channel === 'string' ? { channel: body.channel } : {}),
@@ -873,6 +887,14 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
           : {}),
         ...(Array.isArray(body.tags) ? { tags: body.tags.filter((tag): tag is string => typeof tag === 'string') } : {}),
         ...(typeof body.replyTo === 'string' ? { replyTo: body.replyTo } : {}),
+      });
+      recordAuditSafe(store, {
+        eventType: 'inbound_webhook',
+        actorKind: 'bot',
+        actorId: auth.bot.id,
+        botId: auth.bot.id,
+        outcome: 'ok',
+        detail: { kind: 'message', method: auth.method },
       });
       res.status(201).json(result);
     } catch (error) {
