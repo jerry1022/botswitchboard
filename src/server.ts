@@ -44,6 +44,7 @@ import type { Store } from './store.js';
 import { resolveListenHost } from './runtime-policy.js';
 import { LIMITS } from './types.js';
 import { normalizeBotId, parseAuditQuery } from './validate.js';
+import { meetingListQuerySchema, toMeetingPublic, toMeetingTurnPublic } from './meeting.js';
 import { VERSION } from './version.js';
 
 export const CONTENT_SECURITY_POLICY =
@@ -642,6 +643,101 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
       reason: verified.reason,
       checkpoint: verified.checkpoint,
     });
+  });
+
+  app.get('/api/meetings', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      const parsed = meetingListQuerySchema.safeParse({
+        ...(typeof req.query.status === 'string' ? { status: req.query.status } : {}),
+        ...(typeof req.query.channel === 'string' ? { channel: req.query.channel } : {}),
+        ...(typeof req.query.limit === 'string' ? { limit: req.query.limit } : {}),
+      });
+      if (!parsed.success) {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const meetings = switchboard.listMeetings(parsed.data).map((meeting) => toMeetingPublic(meeting));
+      res.json({ meetings });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/meetings/:id', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      const id = typeof req.params.id === 'string' ? req.params.id : '';
+      const detail = switchboard.getMeetingDetail(id);
+      res.json({
+        meeting: toMeetingPublic(detail.meeting),
+        turns: detail.turns.map((turn) => toMeetingTurnPublic(turn)),
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/meetings', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const meeting = await switchboard.createMeeting(req.body);
+      res.status(201).json({ meeting: toMeetingPublic(meeting) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/meetings/:id/note', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const id = typeof req.params.id === 'string' ? req.params.id : '';
+      const result = await switchboard.addMeetingNote(id, req.body);
+      res.status(201).json({
+        meeting: toMeetingPublic(result.meeting),
+        turn: toMeetingTurnPublic(result.turn),
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/admin/meetings/:id/pause', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const id = typeof req.params.id === 'string' ? req.params.id : '';
+      const meeting = await switchboard.pauseMeeting(id);
+      res.json({ meeting: toMeetingPublic(meeting) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/admin/meetings/:id/resume', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const id = typeof req.params.id === 'string' ? req.params.id : '';
+      const meeting = await switchboard.resumeMeeting(id);
+      res.json({ meeting: toMeetingPublic(meeting) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/meetings/:id/conclude', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const id = typeof req.params.id === 'string' ? req.params.id : '';
+      const meeting = await switchboard.concludeMeeting(id, req.body ?? {}, { kind: 'admin' });
+      res.json({ meeting: toMeetingPublic(meeting) });
+    } catch (error) {
+      next(error);
+    }
   });
 
   app.get('/api/admin/channels', (req, res, next) => {

@@ -269,7 +269,7 @@ describe('audit persistence', () => {
     expect(store.verifyAudit().ok).toBe(true);
     const version = new DatabaseSync(path);
     const row = version.prepare(`SELECT value FROM schema_meta WHERE key = 'version'`).get() as { value: string };
-    expect(row.value).toBe('9');
+    expect(row.value).toBe('10');
     version.close();
     expect(readFileSync(join(dir, 'audit-hmac.key'), 'utf8').trim()).toBe(key);
   });

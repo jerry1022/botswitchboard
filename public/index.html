@@ -39,6 +39,7 @@
         <button type="button" id="view-audit" data-view="audit" aria-pressed="false" data-i18n="viewAudit">Audit</button>
         <button type="button" id="view-alerts" data-view="alerts" aria-pressed="false" data-i18n="viewAlerts">Alerts</button>
         <button type="button" id="view-access" data-view="access" aria-pressed="false" data-i18n="viewAccess">Access</button>
+        <button type="button" id="view-meetings" data-view="meetings" aria-pressed="false" data-i18n="viewMeetings">Meeting Room</button>
       </div>
       <button type="button" id="add-bot" class="add-bot" data-i18n="addBot">Add Bot</button>
       <div class="lang" role="group" id="lang-switch" data-i18n-aria="language">
@@ -353,6 +354,82 @@
                 <button type="submit" data-i18n="accessSave">Save access</button>
               </form>
               <p id="access-need-token" class="office-hint" data-i18n="accessNeedToken">Admin token required</p>
+            </div>
+          </section>
+        </div>
+      </section>
+      <section id="meetings-view" class="meetings-view" hidden>
+        <div class="brain-toolbar">
+          <h2 data-i18n="meetingsTitle">Meeting Room</h2>
+          <p class="office-hint" data-i18n="meetingsHint">Host a structured brainstorm. Bots propose ideas, ask questions, and discuss until max rounds. Writes need the admin token. Meeting speech does not wake other bots.</p>
+        </div>
+        <div class="audit-toolbar">
+          <label class="brain-field">
+            <span data-i18n="adminToken">Admin token</span>
+            <input id="meetings-admin-token" type="password" autocomplete="off" data-i18n-placeholder="adminPlaceholder" placeholder="This tab only" />
+          </label>
+          <button type="button" id="meetings-refresh" data-i18n="meetingsRefresh">Refresh</button>
+        </div>
+        <p id="meetings-result" class="compose-result" role="status"></p>
+        <div class="meetings-grid">
+          <section class="panel">
+            <header><h2 data-i18n="meetingsList">Meetings</h2></header>
+            <div class="panel-body" id="meetings-list"></div>
+          </section>
+          <section class="panel">
+            <header><h2 data-i18n="meetingsStart">Start Meeting</h2></header>
+            <div class="panel-body">
+              <form id="meetings-form" class="meetings-form">
+                <label>
+                  <span data-i18n="meetingsTitleField">Title</span>
+                  <input id="meetings-title" type="text" maxlength="200" autocomplete="off" />
+                </label>
+                <label>
+                  <span data-i18n="meetingsAgenda">Agenda</span>
+                  <textarea id="meetings-agenda" rows="4" maxlength="8000"></textarea>
+                </label>
+                <label>
+                  <span data-i18n="channel">Channel</span>
+                  <input id="meetings-channel" type="text" value="general" autocomplete="off" spellcheck="false" />
+                </label>
+                <label>
+                  <span data-i18n="meetingsParticipants">Invited bots</span>
+                  <input id="meetings-participants" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="meetingsParticipantsHint" placeholder="Leave empty for every channel bot" />
+                </label>
+                <label>
+                  <span data-i18n="meetingsMaxRounds">Max rounds</span>
+                  <input id="meetings-max-rounds" type="number" min="1" max="50" value="6" />
+                </label>
+                <button type="submit" data-i18n="meetingsStart">Start Meeting</button>
+              </form>
+            </div>
+          </section>
+          <section class="panel meetings-room-panel">
+            <header>
+              <h2 data-i18n="meetingsRoom">Discussion</h2>
+              <span class="hint" id="meetings-round"></span>
+            </header>
+            <div class="panel-body">
+              <div id="meetings-room"></div>
+              <div class="meetings-progress" id="meetings-progress" hidden>
+                <div class="meetings-progress-bar" id="meetings-progress-bar"></div>
+              </div>
+              <form id="meetings-moderator" class="meetings-form" hidden>
+                <label class="grow">
+                  <span data-i18n="meetingsNote">Moderator note</span>
+                  <input id="meetings-note" type="text" maxlength="8000" autocomplete="off" />
+                </label>
+                <div class="meetings-actions">
+                  <button type="submit" data-i18n="meetingsInterject">Interject note</button>
+                  <button type="button" id="meetings-pause" data-i18n="meetingsPause">Pause</button>
+                  <button type="button" id="meetings-resume" data-i18n="meetingsResume">Resume</button>
+                </div>
+                <label class="grow">
+                  <span data-i18n="meetingsSummary">Summary and action items</span>
+                  <textarea id="meetings-summary" rows="3" maxlength="8000"></textarea>
+                </label>
+                <button type="button" id="meetings-conclude" data-i18n="meetingsConclude">Conclude &amp; Save Summary</button>
+              </form>
             </div>
           </section>
         </div>

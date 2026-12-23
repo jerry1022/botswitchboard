@@ -36,6 +36,10 @@ const EXPECTED_TOOLS = [
   'checkpoint_handoff',
   'checkpoint_claim',
   'checkpoint_ack',
+  'board_meetings_list',
+  'board_meeting_read',
+  'board_meeting_speak',
+  'board_meeting_conclude',
 ] as const;
 
 const handles: AppHandle[] = [];
@@ -90,7 +94,7 @@ describe('glama and npm registry metadata', () => {
 });
 
 describe('mcp tool definitions', () => {
-  it('registers all 23 tools with descriptions and explicit annotations', async () => {
+  it('registers all 27 tools with descriptions and explicit annotations', async () => {
     const store = new Store(':memory:');
     stores.push(store);
     const token = 'token-registry-ready';
