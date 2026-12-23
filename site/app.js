@@ -212,7 +212,7 @@
     var desks = { 'claude-code': [70, 90], codex: [160, 90], gemini: [70, 160], 'grok-bot': [160, 160] };
     var from = desks[fromId] || desks['claude-code'];
     var to = desks[toId] || desks.codex;
-    return { fromX: from[0], fromY: from[1], toX: to[0], toY: to[1] };
+    return { fromX: from[0], fromY: from[1], toX: to[0], toY: to[1], fromId: fromId, toId: toId };
   }
 
   function seed() {
@@ -340,6 +340,58 @@
     $('event-log').scrollTop = $('event-log').scrollHeight;
 
     drawOffice();
+    drawOffice3D();
+  }
+
+  function drawOffice3D() {
+    if (!window.BotOffice3D) return;
+    var waiting = state.approval && state.approval.status === 'pending';
+    window.BotOffice3D.sync({
+      office: {
+        now: new Date(state.nowMs).toISOString(),
+        demo: true,
+        killSwitchPaused: state.paused,
+        pendingApprovals: waiting ? 1 : 0,
+        channels: ['general'],
+        signals: state.envelope
+          ? [{
+              id: 'demo-envelope',
+              kind: 'message',
+              fromId: state.envelope.fromId || 'claude-code',
+              toId: state.envelope.toId || null,
+              target: state.envelope.toId ? 'bot' : 'board',
+              createdAt: new Date(state.nowMs).toISOString(),
+              label: 'demo',
+              alert: false,
+            }]
+          : [],
+        bots: BOTS.map(function (bot, seat) {
+          var paused = state.paused;
+          var waitingBot = waiting && bot.id === 'codex';
+          var fuse = state.fuseBotId === bot.id;
+          return {
+            id: bot.id,
+            name: bot.name,
+            vendor: bot.vendor,
+            seat: seat,
+            paused: paused,
+            botPaused: false,
+            pausedReason: paused ? t('breakerPaused') : null,
+            waitingApproval: waitingBot,
+            pendingApprovals: waitingBot ? 1 : 0,
+            status: paused ? 'paused' : waitingBot ? 'waiting' : fuse ? 'idle' : 'working',
+            lastSeenAt: new Date(state.nowMs).toISOString(),
+            activity: fuse ? 'idle' : 'working',
+            taskTitle: null,
+            channels: ['general'],
+            posts: [],
+          };
+        }),
+      },
+      lang: state.lang,
+      t: t,
+      active: true,
+    });
   }
 
   function drawOffice() {
@@ -456,6 +508,7 @@
   function loop() {
     state.tick += 1;
     drawOffice();
+    drawOffice3D();
     window.requestAnimationFrame(loop);
   }
 

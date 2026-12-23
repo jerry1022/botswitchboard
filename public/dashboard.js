@@ -90,6 +90,7 @@
       err_unknown_bot: 'unknown bot',
       view: 'View',
       viewOffice: 'Office',
+      viewOffice3d: '3D Office',
       viewClassic: 'Board',
       officeTitle: 'Virtual office',
       zoneDesks: 'Desks',
@@ -127,6 +128,27 @@
       officeHint: 'Click a bot. Desks, the lounge, envelopes, and alerts follow the live roster, tasks, board, and wake log.',
       officeSummary: '{bots} bots, {working} at desks, {idle} in the lounge, {alerts} breaker alerts.',
       officeCanvas: '8-bit virtual office',
+      office3dTitle: 'Live 3D office',
+      office3dHint: 'Drag to orbit, right-drag or Shift-drag to pan, and scroll or pinch to zoom. Click a desk to inspect a bot.',
+      office3dCanvas: 'Live 3D office',
+      office3dEmpty: 'The office is ready. Add a bot to seat the first desk.',
+      office3dReset: 'Reset View',
+      office3dOverview: 'Overview',
+      office3dIsometric: 'Isometric',
+      office3dTopdown: 'Top-Down',
+      office3dPresets: 'Camera presets',
+      office3dLabels: 'Labels',
+      office3dZones: 'Zones',
+      office3dSummary: '{bots} bots, {live} live, {waiting} waiting for approval, {paused} paused.',
+      office3dInspectorEmpty: 'Select a desk or bot to inspect live state.',
+      office3dChannels: 'Channels',
+      office3dWaitingCount: '{n} pending approval(s)',
+      office3dJumpBoard: 'Open board',
+      office3dJumpApprovals: 'Open approvals',
+      statusOnline: 'Online',
+      statusWaiting: 'Waiting for approval',
+      statusPaused: 'Paused',
+      statusOffline: 'Offline',
       authored: 'Posted',
       mentioned: 'Mentioned',
       vendor_grok: 'Grok',
@@ -465,6 +487,7 @@
       err_unknown_bot: '未知的機器人',
       view: '檢視',
       viewOffice: '辦公室',
+      viewOffice3d: '3D 辦公室',
       viewClassic: '看板',
       officeTitle: '虛擬辦公室',
       zoneDesks: '座位區',
@@ -502,6 +525,27 @@
       officeHint: '點選機器人即可檢視。座位、茶水間、信封與警示都來自即時名冊、任務、留言板與喚醒紀錄。',
       officeSummary: '{bots} 個機器人，{working} 個在座位，{idle} 個在茶水間，{alerts} 個斷路器警示。',
       officeCanvas: '8-bit 虛擬辦公室',
+      office3dTitle: '即時 3D 辦公室',
+      office3dHint: '拖曳可旋轉，右鍵或 Shift 拖曳可平移，滾輪或雙指可縮放。點選座位即可檢視機器人。',
+      office3dCanvas: '即時 3D 辦公室',
+      office3dEmpty: '辦公室已就緒。新增一個機器人，就會安排第一張桌子。',
+      office3dReset: '重設視角',
+      office3dOverview: '總覽',
+      office3dIsometric: '等角',
+      office3dTopdown: '俯視',
+      office3dPresets: '鏡頭預設',
+      office3dLabels: '名稱',
+      office3dZones: '區域',
+      office3dSummary: '{bots} 個機器人，{live} 個在線上，{waiting} 個等待審批，{paused} 個已暫停。',
+      office3dInspectorEmpty: '點選座位或機器人，查看即時狀態。',
+      office3dChannels: '頻道',
+      office3dWaitingCount: '{n} 筆待審',
+      office3dJumpBoard: '打開看板',
+      office3dJumpApprovals: '打開人工審批',
+      statusOnline: '在線上',
+      statusWaiting: '等待人工審批',
+      statusPaused: '已暫停',
+      statusOffline: '離線',
       authored: '發出',
       mentioned: '被提及',
       vendor_grok: 'Grok',
@@ -840,6 +884,7 @@
     query: '',
     data: null,
     office: null,
+    office3d: null,
     online: true,
     brainSlug: 'SOUL.md',
     brainDocs: {},
@@ -1254,6 +1299,18 @@
     });
   }
 
+  function renderOffice3D() {
+    if (!window.BotOffice3D) return;
+    window.BotOffice3D.sync({
+      office: state.office3d,
+      lang: state.lang,
+      t: t,
+      active: state.view === 'office3d',
+      onPause: toggleBotPause,
+      onJump: setView,
+    });
+  }
+
   function render() {
     renderStatus();
     renderRoster();
@@ -1264,6 +1321,7 @@
     renderWakes();
     renderAuthors();
     renderOffice();
+    renderOffice3D();
     renderBrain();
     renderApprovals();
     renderHandoffs();
@@ -2018,6 +2076,7 @@
     return Promise.all([
       getJson('/api/overview'),
       getJson('/api/office').catch(function () { return null; }),
+      getJson('/api/office3d').catch(function () { return null; }),
       getJson('/api/context').catch(function () { return { docs: [] }; }),
       getJson('/api/context/SOUL.md').catch(function () { return null; }),
       getJson('/api/context/AGENTS.md').catch(function () { return null; }),
@@ -2027,16 +2086,17 @@
     ]).then(function (pack) {
       state.data = pack[0];
       state.office = pack[1];
+      state.office3d = pack[2];
       var docs = {};
-      if (pack[3] && pack[3].doc) docs['SOUL.md'] = pack[3].doc;
-      if (pack[4] && pack[4].doc) docs['AGENTS.md'] = pack[4].doc;
+      if (pack[4] && pack[4].doc) docs['SOUL.md'] = pack[4].doc;
+      if (pack[5] && pack[5].doc) docs['AGENTS.md'] = pack[5].doc;
       state.brainDocs = docs;
-      state.brainMemory = (pack[5] && pack[5].entries) || [];
-      state.approvals = (pack[6] && pack[6].approvals) || (state.data && state.data.approvals) || [];
-      state.pendingApprovals = (pack[6] && typeof pack[6].pending === 'number')
-        ? pack[6].pending
+      state.brainMemory = (pack[6] && pack[6].entries) || [];
+      state.approvals = (pack[7] && pack[7].approvals) || (state.data && state.data.approvals) || [];
+      state.pendingApprovals = (pack[7] && typeof pack[7].pending === 'number')
+        ? pack[7].pending
         : (state.data && state.data.pendingApprovals) || 0;
-      state.checkpoints = (pack[7] && pack[7].checkpoints) || [];
+      state.checkpoints = (pack[8] && pack[8].checkpoints) || [];
       if (state.selectedCheckpoint) {
         var keep = null;
         for (var c = 0; c < state.checkpoints.length; c += 1) {
@@ -2056,7 +2116,7 @@
   function readView() {
     try {
       var stored = localStorage.getItem(VIEW_KEY);
-      if (stored === 'classic' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit' || stored === 'alerts' || stored === 'access') return stored;
+      if (stored === 'classic' || stored === 'office3d' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit' || stored === 'alerts' || stored === 'access') return stored;
       return 'office';
     } catch (error) {
       return 'office';
@@ -2065,6 +2125,7 @@
 
   function applyView() {
     var office = state.view === 'office';
+    var office3d = state.view === 'office3d';
     var classicOn = state.view === 'classic';
     var brainOn = state.view === 'brain';
     var approvalsOn = state.view === 'approvals';
@@ -2074,6 +2135,7 @@
     var accessOn = state.view === 'access';
     var classic = document.getElementById('classic-view');
     var officeView = document.getElementById('office-view');
+    var office3dView = document.getElementById('office3d-view');
     var brainView = document.getElementById('brain-view');
     var approvalsView = document.getElementById('approvals-view');
     var handoffsView = document.getElementById('handoffs-view');
@@ -2082,6 +2144,7 @@
     var accessView = document.getElementById('access-view');
     if (classic) classic.hidden = !classicOn;
     if (officeView) officeView.hidden = !office;
+    if (office3dView) office3dView.hidden = !office3d;
     if (brainView) brainView.hidden = !brainOn;
     if (approvalsView) approvalsView.hidden = !approvalsOn;
     if (handoffsView) handoffsView.hidden = !handoffsOn;
@@ -2089,6 +2152,7 @@
     if (alertsView) alertsView.hidden = !alertsOn;
     if (accessView) accessView.hidden = !accessOn;
     var officeBtn = document.getElementById('view-office');
+    var office3dBtn = document.getElementById('view-office3d');
     var classicBtn = document.getElementById('view-classic');
     var brainBtn = document.getElementById('view-brain');
     var approvalsBtn = document.getElementById('view-approvals');
@@ -2097,6 +2161,7 @@
     var alertsBtn = document.getElementById('view-alerts');
     var accessBtn = document.getElementById('view-access');
     if (officeBtn) officeBtn.setAttribute('aria-pressed', office ? 'true' : 'false');
+    if (office3dBtn) office3dBtn.setAttribute('aria-pressed', office3d ? 'true' : 'false');
     if (classicBtn) classicBtn.setAttribute('aria-pressed', classicOn ? 'true' : 'false');
     if (brainBtn) brainBtn.setAttribute('aria-pressed', brainOn ? 'true' : 'false');
     if (approvalsBtn) approvalsBtn.setAttribute('aria-pressed', approvalsOn ? 'true' : 'false');
@@ -2105,10 +2170,11 @@
     if (alertsBtn) alertsBtn.setAttribute('aria-pressed', alertsOn ? 'true' : 'false');
     if (accessBtn) accessBtn.setAttribute('aria-pressed', accessOn ? 'true' : 'false');
     if (window.BotOffice) window.BotOffice.setActive(office);
+    if (window.BotOffice3D) window.BotOffice3D.setActive(office3d);
   }
 
   function setView(view) {
-    state.view = view === 'classic' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' || view === 'alerts' || view === 'access' ? view : 'office';
+    state.view = view === 'classic' || view === 'office3d' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' || view === 'alerts' || view === 'access' ? view : 'office';
     try {
       localStorage.setItem(VIEW_KEY, state.view);
     } catch (error) {
@@ -2459,7 +2525,7 @@
     });
   }
 
-  window.BotSwitchboard = { openConnect: openConnect };
+  window.BotSwitchboard = { openConnect: openConnect, toggleBotPause: toggleBotPause, setView: setView };
 
   var addButton = document.getElementById('add-bot');
   if (addButton) addButton.addEventListener('click', openAdd);
@@ -3035,6 +3101,7 @@
   document.getElementById('lang-en').addEventListener('click', function () { setLang('en'); });
   document.getElementById('lang-zh').addEventListener('click', function () { setLang('zh-TW'); });
   document.getElementById('view-office').addEventListener('click', function () { setView('office'); });
+  document.getElementById('view-office3d').addEventListener('click', function () { setView('office3d'); });
   document.getElementById('view-classic').addEventListener('click', function () { setView('classic'); });
   document.getElementById('view-brain').addEventListener('click', function () { setView('brain'); });
   document.getElementById('view-approvals').addEventListener('click', function () { setView('approvals'); });

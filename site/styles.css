@@ -144,6 +144,26 @@ button:focus-visible, input:focus-visible, a:focus-visible, canvas:focus-visible
   border-radius: 8px;
 }
 
+.office3d-demo { margin-top: 12px; }
+.office3d-zoom { display: inline-flex; gap: 6px; }
+.office3d-wrap {
+  position: relative;
+  height: 420px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0c1016;
+  touch-action: none;
+  cursor: grab;
+}
+.office3d-wrap canvas { display: block; width: 100%; height: 100%; }
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
 .badge {
   display: inline-flex;
   border: 1px solid var(--line);
