@@ -6,6 +6,11 @@ import {
   settingsFromFile,
   type HumanAlertsFile,
 } from './alerts.js';
+import {
+  channelAccessFileSchema,
+  parseChannelAccessFile,
+  type ChannelAccessFileEntry,
+} from './channel-acl.js';
 import { DEFAULT_AUDIT_RETENTION, recordAuditSafe, type AuditRetention } from './audit.js';
 import { createSecret, createToken, hashToken } from './crypto.js';
 import { ServiceError } from './errors.js';
@@ -94,6 +99,7 @@ const fileSchema = z
       })
       .strict()
       .optional(),
+    channelAccess: channelAccessFileSchema.optional(),
     bots: z.array(botSchema),
   })
   .strict();
@@ -114,6 +120,7 @@ export interface LoadedConfig {
   circuit: CircuitConfig;
   audit: AuditRetention;
   humanAlerts: HumanAlertsFile | undefined;
+  channelAccess: ChannelAccessFileEntry[] | undefined;
 }
 
 export function defaultConfigPath(): string {
@@ -241,7 +248,32 @@ export function loadConfig(configPath: string, overrides?: { host?: string; port
       maxDays: file.audit?.maxDays ?? DEFAULT_AUDIT_RETENTION.maxDays,
     },
     humanAlerts: file.humanAlerts,
+    channelAccess: file.channelAccess ? parseChannelAccessFile(file.channelAccess) : undefined,
   };
+}
+
+export function syncChannelAccess(store: Store, entries: ChannelAccessFileEntry[] | undefined): void {
+  if (!entries) return;
+  const normalized = parseChannelAccessFile(entries);
+  for (const entry of normalized) {
+    for (const member of entry.members ?? []) {
+      if (!store.getBot(member.botId)) {
+        throw new Error(`Unknown bot ${member.botId} in channelAccess`);
+      }
+    }
+  }
+  store.replaceChannelAcls(
+    normalized.map((entry) => ({
+      channel: entry.channel,
+      mode: entry.mode,
+      members: entry.members ?? [],
+    })),
+  );
+}
+
+export function persistChannelAccess(configPath: string, entries: ChannelAccessFileEntry[]): void {
+  const loaded = loadConfig(configPath);
+  writeConfig(configPath, { ...loaded.file, channelAccess: entries });
 }
 
 export function syncHumanAlerts(store: Store, file: HumanAlertsFile | undefined): void {

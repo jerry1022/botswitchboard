@@ -140,7 +140,7 @@ button { cursor: pointer; }
 
 .layout { min-height: 0; display: flex; flex-direction: column; }
 .classic-view { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1.35fr) minmax(0, 0.9fr); }
-.classic-view[hidden], .office-view[hidden], .brain-view[hidden], .approvals-view[hidden], .handoffs-view[hidden], .audit-view[hidden], .alerts-view[hidden] { display: none !important; }
+.classic-view[hidden], .office-view[hidden], .brain-view[hidden], .approvals-view[hidden], .handoffs-view[hidden], .audit-view[hidden], .alerts-view[hidden], .access-view[hidden] { display: none !important; }
 .brain-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .approvals-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 .handoffs-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
@@ -159,6 +159,20 @@ button { cursor: pointer; }
 .handoff-block { white-space: pre-wrap; margin: 8px 0 0; }
 .audit-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); }
 .alerts-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); }
+.access-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); }
+.access-grid { min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); }
+.access-grid .panel-body { flex: 1; }
+.access-form { display: grid; gap: 8px; }
+.access-form label, .access-member { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.access-form input, .access-form select, .access-member select {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+.access-channel-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; cursor: pointer; }
+.access-channel-card[aria-selected="true"] { border-color: var(--amber); }
+.access-meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
 .alerts-grid { min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); grid-template-rows: minmax(0, 1.2fr) minmax(0, 0.8fr); }
 .alerts-grid .panel-body { flex: 1; }
 .alerts-log-panel { grid-column: 1 / -1; }
@@ -625,11 +639,11 @@ select:focus, input:focus { border-color: #6a5420; }
 @media (max-width: 1100px) {
   body { height: auto; overflow: auto; }
   .classic-view, .top, .bottom { display: block; }
-  .classic-view[hidden], .office-view[hidden], .brain-view[hidden], .approvals-view[hidden], .handoffs-view[hidden], .audit-view[hidden], .alerts-view[hidden] { display: none !important; }
+  .classic-view[hidden], .office-view[hidden], .brain-view[hidden], .approvals-view[hidden], .handoffs-view[hidden], .audit-view[hidden], .alerts-view[hidden], .access-view[hidden] { display: none !important; }
   .panel { border-right: 0; border-bottom: 1px solid var(--line); min-height: 280px; }
   .office-view { min-height: 720px; }
-  .brain-grid, .approvals-grid, .handoffs-grid, .alerts-grid { display: block; }
-  .brain-view, .approvals-view, .handoffs-view, .audit-view, .alerts-view { min-height: 720px; }
+  .brain-grid, .approvals-grid, .handoffs-grid, .alerts-grid, .access-grid { display: block; }
+  .brain-view, .approvals-view, .handoffs-view, .audit-view, .alerts-view, .access-view { min-height: 720px; }
 }
 
 @media (max-width: 900px) {

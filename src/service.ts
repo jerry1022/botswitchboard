@@ -13,6 +13,15 @@ import {
   type HumanAlertSettings,
   type HumanAlertsFile,
 } from './alerts.js';
+import {
+  botCanReadChannel,
+  botCanWriteChannel,
+  channelAccessWriteSchema,
+  listReadableChannels,
+  normalizeAclMembers,
+  type ChannelAccessFileEntry,
+  type ChannelAcl,
+} from './channel-acl.js';
 import type { BotFile } from './config.js';
 import {
   defaultTitle,
@@ -202,6 +211,7 @@ export class Switchboard {
       resolve?: typeof resolveWebhook;
       timeoutMs?: number;
       persistHumanAlerts?: (file: HumanAlertsFile) => void;
+      persistChannelAccess?: (entries: ChannelAccessFileEntry[]) => void;
       sleep?: (ms: number) => Promise<void>;
     },
   ) {
@@ -447,6 +457,14 @@ export class Switchboard {
     return this.enqueue(async () => {
       this.requireBot(readerId);
       const channel = normalizeChannel(input.channel);
+      if (!botCanReadChannel(this.options.store, readerId, channel)) {
+        return {
+          trust_notice: TRUST_NOTICE,
+          channel,
+          messages: [],
+          readCursor: null,
+        };
+      }
       const since = parseSince(input.since);
       const limit = clampLimit(input.limit, 50, 200);
       const cursor = this.options.store.getReadCursor(readerId, channel);
@@ -470,6 +488,53 @@ export class Switchboard {
         readCursor: this.options.store.getReadCursor(readerId, channel),
       };
     });
+  }
+
+  listBoardChannels(readerId: string): Promise<{ channels: string[] }> {
+    return this.enqueue(async () => {
+      this.requireBot(readerId);
+      return { channels: listReadableChannels(this.options.store, readerId) };
+    });
+  }
+
+  listChannelAccess(): ChannelAcl[] {
+    return this.options.store.listChannelAcls();
+  }
+
+  setChannelAccess(channelRaw: string, raw: unknown): ChannelAcl {
+    const channel = normalizeChannel(channelRaw);
+    const parsed = channelAccessWriteSchema.safeParse(raw);
+    if (!parsed.success) throw new ServiceError('invalid_input', 'Invalid channel access', 400);
+    const members = normalizeAclMembers(parsed.data.members);
+    for (const member of members) {
+      if (!this.options.store.getBot(member.botId)) {
+        throw new ServiceError('invalid_bot', 'Bot was not found', 404);
+      }
+    }
+    const saved = this.options.store.setChannelAcl(channel, parsed.data.mode, members, this.now().toISOString());
+    this.recordAudit({
+      eventType: 'channel_acl',
+      actorKind: 'admin',
+      actorId: 'admin',
+      botId: null,
+      outcome: 'ok',
+      detail: { channel, mode: saved.mode, members: saved.members.length },
+    });
+    this.persistChannelAccess();
+    return saved;
+  }
+
+  private persistChannelAccess(): void {
+    if (!this.options.persistChannelAccess) return;
+    const entries = this.options.store
+      .listChannelAcls()
+      .filter((entry) => entry.mode === 'restricted' || entry.members.length > 0)
+      .map((entry) => ({
+        channel: entry.channel,
+        mode: entry.mode,
+        members: entry.members,
+      }));
+    this.options.persistChannelAccess(entries);
   }
 
   createTask(creatorId: string, input: CreateTaskInput): Promise<CreateTaskResult> {
@@ -1161,6 +1226,9 @@ export class Switchboard {
   private async postMessageLocked(authorId: string, input: PostMessageInput): Promise<PostMessageResult> {
     this.requireBot(authorId);
     const channel = normalizeChannel(input.channel);
+    if (!botCanWriteChannel(this.options.store, authorId, channel)) {
+      throw new ServiceError('channel_denied', 'Cannot post to this channel', 403);
+    }
     const body = assertText(input.body, LIMITS.body, 'body');
     const mentions = normalizeMentions(input.mentions);
     const tags = normalizeTags(input.tags);
@@ -1183,6 +1251,10 @@ export class Switchboard {
     const wakes: WakeEvent[] = [];
     for (const mention of mentions) {
       if (mention === authorId) {
+        skippedMentions.push(mention);
+        continue;
+      }
+      if (!botCanReadChannel(this.options.store, mention, channel)) {
         skippedMentions.push(mention);
         continue;
       }
@@ -1264,6 +1336,9 @@ export class Switchboard {
     if (replyTo) {
       const parent = this.options.store.getMessage(replyTo);
       if (!parent) throw new ServiceError('not_found', 'reply_to message was not found', 404);
+      if (!botCanReadChannel(this.options.store, authorId, parent.channel)) {
+        throw new ServiceError('not_found', 'reply_to message was not found', 404);
+      }
       if (parent.channel !== channel) {
         throw new ServiceError('invalid_reply', 'reply_to is on a different channel');
       }

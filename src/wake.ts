@@ -4,6 +4,7 @@ import { createQueue } from './lock.js';
 import { decideWake } from './circuit.js';
 import { postPinned } from './http-post.js';
 import { resolveWebhook, WebhookUrlError } from './ssrf.js';
+import { botCanReadChannel } from './channel-acl.js';
 import type { Store } from './store.js';
 import {
   LIMITS,
@@ -159,19 +160,20 @@ export class WakeDispatcher {
       sent_at: nowIso,
       delivery: target.wakeMode,
       email: target.wakeMode === 'email_webhook' ? target.email : null,
-      message: request.message
-        ? {
-            id: request.message.id,
-            channel: request.message.channel,
-            author_id: request.message.authorId,
-            body: request.message.body,
-            mentions: request.message.mentions,
-            tags: request.message.tags,
-            reply_to: request.message.replyTo,
-            hop_count: request.message.hopCount,
-            created_at: request.message.createdAt,
-          }
-        : null,
+      message:
+        request.message && botCanReadChannel(this.deps.store, target.id, request.message.channel)
+          ? {
+              id: request.message.id,
+              channel: request.message.channel,
+              author_id: request.message.authorId,
+              body: request.message.body,
+              mentions: request.message.mentions,
+              tags: request.message.tags,
+              reply_to: request.message.replyTo,
+              hop_count: request.message.hopCount,
+              created_at: request.message.createdAt,
+            }
+          : null,
       task: request.task
         ? {
             id: request.task.id,

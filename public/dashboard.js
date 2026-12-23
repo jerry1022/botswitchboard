@@ -320,6 +320,23 @@
       auditExported: 'Export started.',
       auditAllEvents: 'All events',
       viewAlerts: 'Alerts',
+      viewAccess: 'Access',
+      accessTitle: 'Channel access',
+      accessHint: 'Open channels stay readable and writable by every bot. Restricted channels use an allow-list. The Dashboard still shows every channel. Writes need the admin token.',
+      accessRefresh: 'Refresh',
+      accessChannels: 'Channels',
+      accessPanel: 'Access',
+      accessMode: 'Mode',
+      accessOpen: 'Open',
+      accessRestricted: 'Restricted',
+      accessSave: 'Save access',
+      accessNeedToken: 'Admin token required',
+      accessEmpty: 'No channels yet.',
+      accessSaved: 'Channel access saved.',
+      accessMemberNone: 'No access',
+      accessMemberRead: 'Read',
+      accessMemberWrite: 'Read and write',
+      accessMembers: 'Allow-list',
       alertsTitle: 'Alerts',
       alertsHint: 'Outbound human notifications when a bot is waiting. URLs and secrets stay masked. Writes need the admin token.',
       alertsRefresh: 'Refresh',
@@ -678,6 +695,23 @@
       auditExported: '已開始匯出。',
       auditAllEvents: '全部事件',
       viewAlerts: '通知',
+      viewAccess: '存取',
+      accessTitle: '頻道存取控制',
+      accessHint: '開放頻道仍可由每個機器人讀寫。限制頻道使用允許清單。儀表板仍會顯示所有頻道。寫入需要管理員權杖。',
+      accessRefresh: '重新整理',
+      accessChannels: '頻道',
+      accessPanel: '存取',
+      accessMode: '模式',
+      accessOpen: '開放',
+      accessRestricted: '限制',
+      accessSave: '儲存存取設定',
+      accessNeedToken: '需要管理員權杖',
+      accessEmpty: '還沒有頻道。',
+      accessSaved: '已儲存頻道存取設定。',
+      accessMemberNone: '無權限',
+      accessMemberRead: '讀取',
+      accessMemberWrite: '讀取與寫入',
+      accessMembers: '允許清單',
       alertsTitle: '通知',
       alertsHint: '機器人在等人時，對外送出通知。網址與密鑰只顯示遮罩。寫入需要管理員權杖。',
       alertsRefresh: '重新整理',
@@ -820,6 +854,8 @@
     checkpoints: [],
     selectedCheckpoint: null,
     alerts: null,
+    access: null,
+    accessChannel: '',
   };
 
   function knownLabel(key) {
@@ -1233,6 +1269,7 @@
     renderHandoffs();
     renderAudit();
     renderAlerts();
+    renderAccess();
   }
 
   var AUDIT_EVENTS = [
@@ -1257,6 +1294,7 @@
     'checkpoint_claim',
     'checkpoint_ack',
     'human_alert',
+    'channel_acl',
   ];
 
   function fillAuditEvents() {
@@ -1605,6 +1643,154 @@
     });
   }
 
+  function setAccessResult(text) {
+    var node = document.getElementById('access-result');
+    if (node) node.textContent = text || '';
+  }
+
+  function loadAccess(keepResult) {
+    var token = readAdmin();
+    if (!token) {
+      state.access = null;
+      setAccessResult(t('accessNeedToken'));
+      renderAccess();
+      return Promise.resolve();
+    }
+    return fetch('/api/admin/channels', { headers: { accept: 'application/json', 'x-admin-token': token } }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          state.access = null;
+          setAccessResult(errorText(body && body.error));
+          renderAccess();
+          return;
+        }
+        state.access = body;
+        if (!keepResult) setAccessResult('');
+        renderAccess();
+      });
+    }).catch(function () {
+      setAccessResult(t('writeFailed'));
+    });
+  }
+
+  function selectedAccess() {
+    var channels = (state.access && state.access.channels) || [];
+    for (var i = 0; i < channels.length; i += 1) {
+      if (channels[i].channel === state.accessChannel) return channels[i];
+    }
+    return null;
+  }
+
+  function renderAccess() {
+    var listRoot = document.getElementById('access-channels');
+    var form = document.getElementById('access-form');
+    var need = document.getElementById('access-need-token');
+    var membersRoot = document.getElementById('access-members');
+    if (!listRoot || !form || !membersRoot) return;
+    listRoot.replaceChildren();
+    membersRoot.replaceChildren();
+    if (!state.access) {
+      empty(listRoot, 'accessNeedToken');
+      form.hidden = true;
+      if (need) need.hidden = false;
+      return;
+    }
+    if (need) need.hidden = true;
+    form.hidden = false;
+    var channels = state.access.channels || [];
+    if (channels.length === 0) empty(listRoot, 'accessEmpty');
+    if (!state.accessChannel && channels[0]) state.accessChannel = channels[0].channel;
+    for (var i = 0; i < channels.length; i += 1) {
+      listRoot.appendChild(renderAccessChannel(channels[i]));
+    }
+    var current = selectedAccess();
+    var channelInput = document.getElementById('access-channel');
+    var modeInput = document.getElementById('access-mode');
+    if (channelInput) channelInput.value = state.accessChannel || (current && current.channel) || '';
+    if (modeInput) modeInput.value = current && current.mode === 'restricted' ? 'restricted' : 'open';
+    membersRoot.appendChild(el('div', 'access-meta', t('accessMembers')));
+    var bots = (state.data && state.data.bots) || [];
+    var memberMap = {};
+    var members = (current && current.members) || [];
+    for (var m = 0; m < members.length; m += 1) memberMap[members[m].botId] = members[m].access;
+    for (var b = 0; b < bots.length; b += 1) {
+      membersRoot.appendChild(renderAccessMember(bots[b].id, memberMap[bots[b].id] || ''));
+    }
+  }
+
+  function renderAccessChannel(entry) {
+    var card = el('div', 'access-channel-card');
+    card.setAttribute('aria-selected', entry.channel === state.accessChannel ? 'true' : 'false');
+    card.appendChild(el('strong', '', '#' + entry.channel));
+    var modeLabel = entry.mode === 'restricted' ? t('accessRestricted') : t('accessOpen');
+    card.appendChild(el('div', 'access-meta', modeLabel));
+    card.addEventListener('click', function () {
+      state.accessChannel = entry.channel;
+      renderAccess();
+    });
+    return card;
+  }
+
+  function renderAccessMember(botId, access) {
+    var row = el('label', 'access-member');
+    row.appendChild(el('span', '', botId));
+    var select = document.createElement('select');
+    select.setAttribute('data-bot-id', botId);
+    var none = document.createElement('option');
+    none.value = '';
+    none.textContent = t('accessMemberNone');
+    var read = document.createElement('option');
+    read.value = 'read';
+    read.textContent = t('accessMemberRead');
+    var write = document.createElement('option');
+    write.value = 'write';
+    write.textContent = t('accessMemberWrite');
+    select.appendChild(none);
+    select.appendChild(read);
+    select.appendChild(write);
+    select.value = access === 'read' || access === 'write' ? access : '';
+    row.appendChild(select);
+    return row;
+  }
+
+  function saveAccess(event) {
+    event.preventDefault();
+    var token = readAdmin();
+    if (!token) {
+      setAccessResult(t('adminRequired'));
+      return;
+    }
+    rememberAdmin(token);
+    var channelInput = document.getElementById('access-channel');
+    var modeInput = document.getElementById('access-mode');
+    var channel = channelInput ? channelInput.value.trim() : '';
+    var mode = modeInput && modeInput.value === 'restricted' ? 'restricted' : 'open';
+    var members = [];
+    var selects = document.querySelectorAll('#access-members select');
+    for (var i = 0; i < selects.length; i += 1) {
+      var value = selects[i].value;
+      var botId = selects[i].getAttribute('data-bot-id') || '';
+      if ((value === 'read' || value === 'write') && botId) members.push({ botId: botId, access: value });
+    }
+    fetch('/api/admin/channels/' + encodeURIComponent(channel), {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', accept: 'application/json', 'x-admin-token': token },
+      body: JSON.stringify({ mode: mode, members: members }),
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          setAccessResult(errorText(body && body.error));
+          return;
+        }
+        state.accessChannel = channel;
+        setAccessResult(t('accessSaved'));
+        return loadAccess(true);
+      });
+    }).catch(function () {
+      setAccessResult(t('writeFailed'));
+    });
+  }
+
   function renderAlerts() {
     var settingsRoot = document.getElementById('alerts-settings');
     var channelsRoot = document.getElementById('alerts-channels');
@@ -1870,7 +2056,7 @@
   function readView() {
     try {
       var stored = localStorage.getItem(VIEW_KEY);
-      if (stored === 'classic' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit' || stored === 'alerts') return stored;
+      if (stored === 'classic' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit' || stored === 'alerts' || stored === 'access') return stored;
       return 'office';
     } catch (error) {
       return 'office';
@@ -1885,6 +2071,7 @@
     var handoffsOn = state.view === 'handoffs';
     var auditOn = state.view === 'audit';
     var alertsOn = state.view === 'alerts';
+    var accessOn = state.view === 'access';
     var classic = document.getElementById('classic-view');
     var officeView = document.getElementById('office-view');
     var brainView = document.getElementById('brain-view');
@@ -1892,6 +2079,7 @@
     var handoffsView = document.getElementById('handoffs-view');
     var auditView = document.getElementById('audit-view');
     var alertsView = document.getElementById('alerts-view');
+    var accessView = document.getElementById('access-view');
     if (classic) classic.hidden = !classicOn;
     if (officeView) officeView.hidden = !office;
     if (brainView) brainView.hidden = !brainOn;
@@ -1899,6 +2087,7 @@
     if (handoffsView) handoffsView.hidden = !handoffsOn;
     if (auditView) auditView.hidden = !auditOn;
     if (alertsView) alertsView.hidden = !alertsOn;
+    if (accessView) accessView.hidden = !accessOn;
     var officeBtn = document.getElementById('view-office');
     var classicBtn = document.getElementById('view-classic');
     var brainBtn = document.getElementById('view-brain');
@@ -1906,6 +2095,7 @@
     var handoffsBtn = document.getElementById('view-handoffs');
     var auditBtn = document.getElementById('view-audit');
     var alertsBtn = document.getElementById('view-alerts');
+    var accessBtn = document.getElementById('view-access');
     if (officeBtn) officeBtn.setAttribute('aria-pressed', office ? 'true' : 'false');
     if (classicBtn) classicBtn.setAttribute('aria-pressed', classicOn ? 'true' : 'false');
     if (brainBtn) brainBtn.setAttribute('aria-pressed', brainOn ? 'true' : 'false');
@@ -1913,11 +2103,12 @@
     if (handoffsBtn) handoffsBtn.setAttribute('aria-pressed', handoffsOn ? 'true' : 'false');
     if (auditBtn) auditBtn.setAttribute('aria-pressed', auditOn ? 'true' : 'false');
     if (alertsBtn) alertsBtn.setAttribute('aria-pressed', alertsOn ? 'true' : 'false');
+    if (accessBtn) accessBtn.setAttribute('aria-pressed', accessOn ? 'true' : 'false');
     if (window.BotOffice) window.BotOffice.setActive(office);
   }
 
   function setView(view) {
-    state.view = view === 'classic' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' || view === 'alerts' ? view : 'office';
+    state.view = view === 'classic' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' || view === 'alerts' || view === 'access' ? view : 'office';
     try {
       localStorage.setItem(VIEW_KEY, state.view);
     } catch (error) {
@@ -2850,6 +3041,18 @@
   document.getElementById('view-handoffs').addEventListener('click', function () { setView('handoffs'); });
   document.getElementById('view-audit').addEventListener('click', function () { setView('audit'); loadAudit(); });
   document.getElementById('view-alerts').addEventListener('click', function () { setView('alerts'); loadAlerts(); });
+  document.getElementById('view-access').addEventListener('click', function () { setView('access'); loadAccess(); });
+  var accessRefresh = document.getElementById('access-refresh');
+  if (accessRefresh) accessRefresh.addEventListener('click', function () { loadAccess(); });
+  var accessAdmin = document.getElementById('access-admin-token');
+  if (accessAdmin) {
+    accessAdmin.addEventListener('change', function () {
+      rememberAdmin(accessAdmin.value.trim());
+      loadAccess();
+    });
+  }
+  var accessForm = document.getElementById('access-form');
+  if (accessForm) accessForm.addEventListener('submit', saveAccess);
   var alertsRefresh = document.getElementById('alerts-refresh');
   if (alertsRefresh) alertsRefresh.addEventListener('click', function () { loadAlerts(); });
   var alertsTest = document.getElementById('alerts-test');
