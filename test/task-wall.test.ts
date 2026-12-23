@@ -1,0 +1,361 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { afterEach, describe, expect, it } from 'vitest';
+import { hashToken } from '../src/crypto.js';
+import { createApp, listen, type AppHandle } from '../src/server.js';
+import { Switchboard } from '../src/service.js';
+import { Store } from '../src/store.js';
+import { DEFAULT_CIRCUIT } from '../src/types.js';
+
+const handles: AppHandle[] = [];
+const stores: Store[] = [];
+const clients: Client[] = [];
+const dirs: string[] = [];
+
+afterEach(async () => {
+  while (clients.length) {
+    const client = clients.pop();
+    if (client) await client.close().catch(() => undefined);
+  }
+  while (handles.length) await handles.pop()?.close().catch(() => undefined);
+  while (stores.length) stores.pop()?.close();
+  while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
+});
+
+function addBot(store: Store, id: string, token: string) {
+  store.upsertBot({
+    id,
+    name: id,
+    vendor: 'custom',
+    tokenHash: hashToken(token),
+    wakeMode: 'poll',
+    wakeUrl: null,
+    wakeSecret: null,
+    wakeAuthorization: null,
+    email: null,
+  });
+}
+
+async function boot() {
+  const store = new Store(':memory:');
+  stores.push(store);
+  addBot(store, 'writer', 'token-writer-wall');
+  addBot(store, 'reader', 'token-reader-wall');
+  addBot(store, 'outsider', 'token-outsider-wall');
+  addBot(store, 'claimer', 'token-claimer-wall');
+  const board = new Switchboard({
+    store,
+    circuit: { ...DEFAULT_CIRCUIT, cooldownSeconds: 0 },
+    allowPrivateWebhooks: false,
+    publicUrl: 'http://127.0.0.1',
+    demo: false,
+  });
+  const handle = createApp(board, store, {
+    host: '127.0.0.1',
+    port: 0,
+    adminToken: 'admin-token-wall',
+    demo: false,
+  });
+  handles.push(handle);
+  const port = await listen(handle, {
+    host: '127.0.0.1',
+    port: 0,
+    adminToken: 'admin-token-wall',
+    demo: false,
+  });
+  return { store, board, base: `http://127.0.0.1:${port}` };
+}
+
+async function connect(base: string, token: string) {
+  const client = new Client({ name: 'botswitchboard-task-wall-test', version: '0.0.1' });
+  const transport = new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  });
+  await client.connect(transport);
+  clients.push(client);
+  return client;
+}
+
+function toolText(result: unknown): string {
+  const content = (result as { content?: { type?: string; text?: string }[] }).content ?? [];
+  return content.map((block) => block.text ?? '').join('\n');
+}
+
+function restrictSecrets(board: Switchboard) {
+  return board.setChannelAccess('secrets', {
+    mode: 'restricted',
+    members: [
+      { botId: 'writer', access: 'write' },
+      { botId: 'reader', access: 'read' },
+    ],
+  });
+}
+
+describe('task wall store', () => {
+  it('migrates a version 10 database and creates board_tasks', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'botswitchboard-wall-'));
+    dirs.push(dir);
+    const path = join(dir, 'legacy.sqlite');
+    const legacy = new DatabaseSync(path);
+    legacy.exec(`
+      CREATE TABLE schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      INSERT INTO schema_meta (key, value) VALUES ('version', '10');
+      CREATE TABLE bots (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        vendor TEXT NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        wake_mode TEXT NOT NULL,
+        wake_url TEXT,
+        wake_secret TEXT,
+        wake_authorization TEXT,
+        email TEXT,
+        created_at TEXT NOT NULL,
+        last_seen_at TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1
+      );
+    `);
+    legacy.close();
+
+    const store = new Store(path);
+    stores.push(store);
+    const version = new DatabaseSync(path);
+    const row = version.prepare(`SELECT value FROM schema_meta WHERE key = 'version'`).get() as { value: string };
+    expect(row.value).toBe('11');
+    const table = version.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'board_tasks'`).get() as
+      | { name: string }
+      | undefined;
+    expect(table?.name).toBe('board_tasks');
+    version.close();
+  });
+
+  it('lets only one atomic claim succeed', () => {
+    const store = new Store(':memory:');
+    stores.push(store);
+    addBot(store, 'writer', 'token-writer-wall');
+    addBot(store, 'claimer', 'token-claimer-wall');
+    const created = store.insertBoardTask({
+      id: 'btask_race',
+      title: 'Race me',
+      description: '',
+      channel: 'general',
+      priority: 'high',
+      tags: ['race'],
+      createdBy: 'writer',
+      createdAt: new Date().toISOString(),
+    });
+    const first = store.claimBoardTask(created.id, 'writer', new Date().toISOString());
+    const second = store.claimBoardTask(created.id, 'claimer', new Date().toISOString());
+    expect(first?.claimedBy).toBe('writer');
+    expect(first?.status).toBe('claimed');
+    expect(second).toBeNull();
+    expect(store.getBoardTask(created.id)?.claimedBy).toBe('writer');
+  });
+});
+
+describe('task wall service rules', () => {
+  it('hides restricted-channel tasks from bots without access', async () => {
+    const { board } = await boot();
+    restrictSecrets(board);
+    const task = await board.createBoardTask('writer', {
+      title: 'classified wall item',
+      description: 'secret-token-material',
+      channel: 'secrets',
+      tags: ['hidden'],
+    });
+    const outsiderList = await board.listBoardTasks('outsider', {});
+    expect(outsiderList.map((item) => item.id)).not.toContain(task.id);
+    expect(JSON.stringify(outsiderList)).not.toContain('classified wall item');
+    expect(JSON.stringify(outsiderList)).not.toContain('secret-token-material');
+    await expect(board.getBoardTask('outsider', task.id)).rejects.toMatchObject({ code: 'not_found' });
+    await expect(board.claimBoardTask('outsider', task.id)).rejects.toMatchObject({ code: 'not_found' });
+    await expect(board.claimBoardTask('reader', task.id)).rejects.toMatchObject({ code: 'forbidden' });
+    const visible = await board.listBoardTasks('writer', { channel: 'secrets' });
+    expect(visible.map((item) => item.id)).toContain(task.id);
+  });
+
+  it('blocks paused bots and the kill switch from claiming or completing', async () => {
+    const { board, store } = await boot();
+    const task = await board.createBoardTask('writer', { title: 'Pause gate', channel: 'general' });
+    store.setBotPause('claimer', true, 'hold', new Date().toISOString());
+    await expect(board.claimBoardTask('claimer', task.id)).rejects.toMatchObject({ code: 'paused', httpStatus: 403 });
+    store.setBotPause('claimer', false, null, null);
+    const claimed = await board.claimBoardTask('claimer', task.id);
+    expect(claimed.status).toBe('claimed');
+    board.setKillSwitch({ paused: true, reason: 'stop' });
+    await expect(board.updateBoardTask('claimer', { taskId: task.id, status: 'done' })).rejects.toMatchObject({
+      code: 'paused',
+    });
+    board.setKillSwitch({ paused: false });
+    const done = await board.updateBoardTask('claimer', {
+      taskId: task.id,
+      status: 'done',
+      resultSummary: 'finished',
+    });
+    expect(done.status).toBe('done');
+    expect(done.resultSummary).toBe('finished');
+  });
+
+  it('returns a conflict when two bots race to claim the same open task', async () => {
+    const { board } = await boot();
+    const task = await board.createBoardTask('writer', { title: 'Only one winner' });
+    const results = await Promise.allSettled([
+      board.claimBoardTask('writer', task.id),
+      board.claimBoardTask('claimer', task.id),
+    ]);
+    const fulfilled = results.filter((result) => result.status === 'fulfilled');
+    const rejected = results.filter((result) => result.status === 'rejected');
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect((rejected[0] as PromiseRejectedResult).reason).toMatchObject({ code: 'conflict', httpStatus: 409 });
+    const saved = await board.getBoardTask(null, task.id);
+    expect(saved.status).toBe('claimed');
+    expect(['writer', 'claimer']).toContain(saved.claimedBy);
+  });
+});
+
+describe('task wall mcp, rest, and audit', () => {
+  it('exposes MCP tools, REST admin writes, and signed audit rows', async () => {
+    const { base, store } = await boot();
+    const writer = await connect(base, 'token-writer-wall');
+    const claimer = await connect(base, 'token-claimer-wall');
+    const outsider = await connect(base, 'token-outsider-wall');
+
+    const listedTools = await writer.listTools();
+    const names = listedTools.tools.map((tool) => tool.name);
+    expect(names).toEqual(expect.arrayContaining(['board_tasks_list', 'board_task_create', 'board_task_claim', 'board_task_update']));
+    for (const name of ['board_tasks_list', 'board_task_create', 'board_task_claim', 'board_task_update']) {
+      const tool = listedTools.tools.find((item) => item.name === name);
+      expect(tool?.annotations).toEqual(
+        expect.objectContaining({
+          readOnlyHint: expect.any(Boolean),
+          destructiveHint: expect.any(Boolean),
+          idempotentHint: expect.any(Boolean),
+          openWorldHint: expect.any(Boolean),
+        }),
+      );
+    }
+
+    const created = await writer.callTool({
+      name: 'board_task_create',
+      arguments: { title: 'Ship the wall', description: 'bots can claim', tags: ['wall'], priority: 'urgent' },
+    });
+    expect(toolText(created)).toContain('Ship the wall');
+    const createdId = toolText(created).match(/btask_[A-Za-z0-9_-]+/)?.[0];
+    expect(createdId).toBeTruthy();
+
+    const listed = await claimer.callTool({ name: 'board_tasks_list', arguments: { status: 'open', tag: 'wall' } });
+    expect(toolText(listed)).toContain('Ship the wall');
+
+    const claimed = await claimer.callTool({ name: 'board_task_claim', arguments: { task_id: createdId } });
+    expect(toolText(claimed)).toContain('claimed');
+    const lost = await writer.callTool({ name: 'board_task_claim', arguments: { task_id: createdId } });
+    expect((lost as { isError?: boolean }).isError).toBe(true);
+    expect(toolText(lost).toLowerCase()).toContain('no longer open');
+
+    const stolen = await writer.callTool({
+      name: 'board_task_update',
+      arguments: { task_id: createdId, status: 'done', result_summary: 'nope' },
+    });
+    expect((stolen as { isError?: boolean }).isError).toBe(true);
+
+    const progressed = await claimer.callTool({
+      name: 'board_task_update',
+      arguments: { task_id: createdId, status: 'in_progress', result_summary: 'working' },
+    });
+    expect(toolText(progressed)).toContain('in_progress');
+
+    const inject = await claimer.callTool({
+      name: 'board_tasks_list',
+      arguments: { tag: `%' OR 1=1 --` },
+    });
+    expect((inject as { isError?: boolean }).isError).toBe(true);
+
+    const restList = await fetch(`${base}/api/board-tasks?status=in_progress`);
+    expect(restList.status).toBe(200);
+    const restBody = (await restList.json()) as { tasks: Array<{ id: string; title: string }> };
+    expect(restBody.tasks.some((task) => task.title === 'Ship the wall')).toBe(true);
+
+    const unauthorized = await fetch(`${base}/api/admin/board-tasks`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 'no token' }),
+    });
+    expect(unauthorized.status).toBe(401);
+
+    const extra = await fetch(`${base}/api/admin/board-tasks`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-admin-token': 'admin-token-wall' },
+      body: JSON.stringify({ title: 'Human task', extra: true }),
+    });
+    expect(extra.status).toBe(400);
+
+    const posted = await fetch(`${base}/api/admin/board-tasks`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-admin-token': 'admin-token-wall' },
+      body: JSON.stringify({ title: 'Human task', channel: 'general', priority: 'low', tags: ['human'] }),
+    });
+    expect(posted.status).toBe(201);
+    const postedBody = (await posted.json()) as { task: { id: string; createdBy: string } };
+    expect(postedBody.task.createdBy).toBe('admin');
+
+    const assigned = await fetch(`${base}/api/admin/board-tasks/${postedBody.task.id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', 'x-admin-token': 'admin-token-wall' },
+      body: JSON.stringify({ action: 'assign', claimed_by: 'claimer' }),
+    });
+    expect(assigned.status).toBe(200);
+    const assignedBody = (await assigned.json()) as { task: { claimedBy: string; status: string } };
+    expect(assignedBody.task.claimedBy).toBe('claimer');
+    expect(assignedBody.task.status).toBe('claimed');
+
+    const canceled = await fetch(`${base}/api/admin/board-tasks/${postedBody.task.id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', 'x-admin-token': 'admin-token-wall' },
+      body: JSON.stringify({ action: 'cancel' }),
+    });
+    expect(canceled.status).toBe(200);
+
+    const oversized = await fetch(`${base}/api/admin/board-tasks`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-admin-token': 'admin-token-wall' },
+      body: JSON.stringify({ title: 'x'.repeat(300_000) }),
+    });
+    expect(oversized.status).toBe(413);
+
+    restrictViaAdmin: {
+      const restricted = await fetch(`${base}/api/admin/channels/secrets`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', 'x-admin-token': 'admin-token-wall' },
+        body: JSON.stringify({
+          mode: 'restricted',
+          members: [{ botId: 'writer', access: 'write' }],
+        }),
+      });
+      expect(restricted.status).toBe(200);
+    }
+    await writer.callTool({
+      name: 'board_task_create',
+      arguments: { title: 'secret wall', channel: 'secrets' },
+    });
+    const hidden = await outsider.callTool({ name: 'board_tasks_list', arguments: { channel: 'secrets' } });
+    expect(toolText(hidden)).not.toContain('secret wall');
+
+    const audit = store.listAudit({ eventType: 'board_task_claim', botId: null, since: null, until: null, limit: 20, offset: 0 });
+    expect(audit.events.some((event) => event.eventType === 'board_task_claim' && event.outcome === 'ok')).toBe(true);
+    expect(store.verifyAudit().ok).toBe(true);
+    const adminAudit = store.listAudit({
+      eventType: 'board_task_admin',
+      botId: null,
+      since: null,
+      until: null,
+      limit: 20,
+      offset: 0,
+    });
+    expect(adminAudit.events.length).toBeGreaterThan(0);
+  });
+});

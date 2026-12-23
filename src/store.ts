@@ -41,6 +41,7 @@ import {
   type HumanAlertSettings,
 } from './alerts.js';
 import type { ChannelAccessMode, ChannelAcl, ChannelAclMember, ChannelMemberAccess } from './channel-acl.js';
+import type { BoardTask, BoardTaskListFilter, BoardTaskPriority, BoardTaskStatus } from './task-wall.js';
 import type {
   Approval,
   ApprovalStatus,
@@ -250,6 +251,23 @@ interface ApprovalRow {
   decided_at: string | null;
 }
 
+interface BoardTaskRow {
+  id: string;
+  title: string;
+  description: string;
+  channel: string;
+  priority: string;
+  tags: string;
+  status: string;
+  created_by: string;
+  claimed_by: string | null;
+  result_summary: string | null;
+  created_at: string;
+  updated_at: string;
+  claimed_at: string | null;
+  completed_at: string | null;
+}
+
 interface OauthClientRow {
   client_id: string;
   client_name: string;
@@ -316,6 +334,17 @@ export interface NewTaskInput {
   assigneeId: string | null;
   creatorId: string;
   tags: string[];
+  createdAt: string;
+}
+
+export interface NewBoardTaskInput {
+  id: string;
+  title: string;
+  description: string;
+  channel: string;
+  priority: BoardTaskPriority;
+  tags: string[];
+  createdBy: string;
   createdAt: string;
 }
 
@@ -979,7 +1008,8 @@ export class Store {
       version.value !== '7' &&
       version.value !== '8' &&
       version.value !== '9' &&
-      version.value !== '10'
+      version.value !== '10' &&
+      version.value !== '11'
     ) {
       throw new Error(`Unsupported database schema version ${version.value}`);
     }
@@ -1056,10 +1086,11 @@ export class Store {
     this.ensureAlertTables();
     this.ensureChannelAclTables();
     this.ensureMeetingTables();
+    this.ensureBoardTaskTables();
     if (!version) {
-      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '10')`).run();
-    } else if (version.value !== '10') {
-      this.db.prepare(`UPDATE schema_meta SET value = '10' WHERE key = 'version'`).run();
+      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '11')`).run();
+    } else if (version.value !== '11') {
+      this.db.prepare(`UPDATE schema_meta SET value = '11' WHERE key = 'version'`).run();
     }
   }
 
@@ -1099,6 +1130,31 @@ export class Store {
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_meetings_status_updated ON meetings(status, updated_at)`);
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_meetings_channel_updated ON meetings(channel, updated_at)`);
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_meeting_turns_meeting_created ON meeting_turns(meeting_id, created_at)`);
+  }
+
+  private ensureBoardTaskTables(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS board_tasks (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL,
+        channel TEXT NOT NULL,
+        priority TEXT NOT NULL CHECK (priority IN ('low', 'normal', 'high', 'urgent')),
+        tags TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('open', 'claimed', 'in_progress', 'done', 'canceled')),
+        created_by TEXT NOT NULL,
+        claimed_by TEXT,
+        result_summary TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        claimed_at TEXT,
+        completed_at TEXT,
+        FOREIGN KEY (claimed_by) REFERENCES bots(id)
+      )
+    `);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_board_tasks_status_updated ON board_tasks(status, updated_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_board_tasks_channel_status ON board_tasks(channel, status)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_board_tasks_claimed_by ON board_tasks(claimed_by, status)`);
   }
 
   private ensureChannelAclTables(): void {
@@ -2121,6 +2177,8 @@ export class Store {
            SELECT DISTINCT channel AS channel FROM messages
            UNION
            SELECT channel FROM channel_acl
+           UNION
+           SELECT DISTINCT channel AS channel FROM board_tasks
          ) ORDER BY channel ASC`,
       )
       .all() as unknown as { channel: string }[];
@@ -2277,6 +2335,117 @@ export class Store {
     this.db
       .prepare(`INSERT INTO task_notes (id, task_id, author_id, note, created_at) VALUES (?, ?, ?, ?, ?)`)
       .run(note.id, note.taskId, note.authorId, note.note, note.createdAt);
+  }
+
+  insertBoardTask(input: NewBoardTaskInput): BoardTask {
+    this.db
+      .prepare(
+        `INSERT INTO board_tasks (
+          id, title, description, channel, priority, tags, status, created_by, claimed_by,
+          result_summary, created_at, updated_at, claimed_at, completed_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, NULL, NULL, ?, ?, NULL, NULL)`,
+      )
+      .run(
+        input.id,
+        input.title,
+        input.description,
+        input.channel,
+        input.priority,
+        JSON.stringify(input.tags),
+        input.createdBy,
+        input.createdAt,
+        input.createdAt,
+      );
+    const task = this.getBoardTask(input.id);
+    if (!task) throw new Error('board task insert failed');
+    return task;
+  }
+
+  getBoardTask(id: string): BoardTask | null {
+    const row = asObject<BoardTaskRow>(this.db.prepare(`SELECT * FROM board_tasks WHERE id = ?`).get(id));
+    return row ? mapBoardTask(row) : null;
+  }
+
+  listBoardTasks(options: BoardTaskListFilter): BoardTask[] {
+    const tagNeedle = options.tag ? `%"${options.tag}"%` : null;
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM board_tasks
+         WHERE (? IS NULL OR status = ?)
+           AND (? IS NULL OR channel = ?)
+           AND (? IS NULL OR claimed_by = ?)
+           AND (? IS NULL OR tags LIKE ?)
+         ORDER BY
+           CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
+           updated_at DESC
+         LIMIT ?`,
+      )
+      .all(
+        options.status,
+        options.status,
+        options.channel,
+        options.channel,
+        options.claimedBy,
+        options.claimedBy,
+        tagNeedle,
+        tagNeedle,
+        options.limit,
+      ) as unknown as BoardTaskRow[];
+    return rows.map(mapBoardTask);
+  }
+
+  /** Atomically claim an open task. Returns null when the row is missing or no longer open. */
+  claimBoardTask(id: string, claimedBy: string, claimedAt: string): BoardTask | null {
+    const result = this.db
+      .prepare(
+        `UPDATE board_tasks
+         SET status = 'claimed', claimed_by = ?, claimed_at = ?, updated_at = ?
+         WHERE id = ? AND status = 'open'`,
+      )
+      .run(claimedBy, claimedAt, claimedAt, id);
+    if (Number(result.changes) !== 1) return null;
+    return this.getBoardTask(id);
+  }
+
+  updateBoardTask(
+    id: string,
+    patch: {
+      status?: BoardTaskStatus;
+      claimedBy?: string | null;
+      resultSummary?: string | null;
+      claimedAt?: string | null;
+      completedAt?: string | null;
+      updatedAt: string;
+    },
+  ): BoardTask {
+    const sets = ['updated_at = ?'];
+    const params: SQLInputValue[] = [patch.updatedAt];
+    if (patch.status) {
+      sets.push('status = ?');
+      params.push(patch.status);
+    }
+    if (patch.claimedBy !== undefined) {
+      sets.push('claimed_by = ?');
+      params.push(patch.claimedBy);
+    }
+    if (patch.resultSummary !== undefined) {
+      sets.push('result_summary = ?');
+      params.push(patch.resultSummary);
+    }
+    if (patch.claimedAt !== undefined) {
+      sets.push('claimed_at = ?');
+      params.push(patch.claimedAt);
+    }
+    if (patch.completedAt !== undefined) {
+      sets.push('completed_at = ?');
+      params.push(patch.completedAt);
+    }
+    params.push(id);
+    const result = this.db.prepare(`UPDATE board_tasks SET ${sets.join(', ')} WHERE id = ?`).run(...params);
+    if (Number(result.changes) !== 1) throw new Error('board task update failed');
+    const saved = this.getBoardTask(id);
+    if (!saved) throw new Error('board task update failed');
+    return saved;
   }
 
   setMemory(entry: Omit<MemoryEntry, 'pinned'> & { stored: string; pinned?: boolean }): void {
@@ -3045,6 +3214,25 @@ export class Store {
       notes: (byTask.get(row.id) ?? []).slice(-10),
     }));
   }
+}
+
+function mapBoardTask(row: BoardTaskRow): BoardTask {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    channel: row.channel,
+    priority: row.priority as BoardTaskPriority,
+    tags: parseStringArray(row.tags),
+    status: row.status as BoardTaskStatus,
+    createdBy: row.created_by,
+    claimedBy: row.claimed_by,
+    resultSummary: row.result_summary,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    claimedAt: row.claimed_at,
+    completedAt: row.completed_at,
+  };
 }
 
 function mapOauthClient(row: OauthClientRow): OauthClient {

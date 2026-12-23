@@ -39,6 +39,10 @@ export const AUDIT_EVENT_TYPES = [
   'meeting_pause',
   'meeting_resume',
   'meeting_conclude',
+  'board_task_create',
+  'board_task_claim',
+  'board_task_update',
+  'board_task_admin',
 ] as const;
 
 export type AuditEventType = (typeof AUDIT_EVENT_TYPES)[number];

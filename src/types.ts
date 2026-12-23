@@ -104,6 +104,9 @@ export const LIMITS = {
   meetingDefaultRounds: 6,
   meetingMaxRounds: 50,
   meetingTurnsPerRound: 32,
+  boardTaskList: 100,
+  boardTaskSummary: 4000,
+  boardTaskId: 80,
 } as const;
 
 export const MEETING_STATUSES = ['open', 'paused', 'concluded'] as const;

@@ -221,6 +221,11 @@ describe('http and mcp', () => {
     expect(html).toContain('Handoffs');
     expect(html).toContain('Alerts');
     expect(html).toContain('Meeting Room');
+    expect(html).toContain('Task Wall');
+    expect(script).toContain('3D 辦公室');
+    expect(script).toContain('任務牆');
+    expect(script).toContain('新增任務');
+    expect(script).toContain('待接');
     expect(script).toContain('通知');
     expect(script).toContain('會議室');
     expect(script).toContain('發起會議');
