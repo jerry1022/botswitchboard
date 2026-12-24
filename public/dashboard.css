@@ -140,7 +140,7 @@ button { cursor: pointer; }
 
 .layout { min-height: 0; display: flex; flex-direction: column; }
 .classic-view { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1.35fr) minmax(0, 0.9fr); }
-.classic-view[hidden], .office-view[hidden], .office3d-view[hidden], .brain-view[hidden], .approvals-view[hidden], .handoffs-view[hidden], .audit-view[hidden], .alerts-view[hidden], .access-view[hidden], .meetings-view[hidden] { display: none !important; }
+.classic-view[hidden], .office-view[hidden], .office3d-view[hidden], .brain-view[hidden], .approvals-view[hidden], .handoffs-view[hidden], .audit-view[hidden], .alerts-view[hidden], .access-view[hidden], .meetings-view[hidden], .usage-view[hidden] { display: none !important; }
 .brain-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .approvals-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 .handoffs-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
@@ -161,6 +161,12 @@ button { cursor: pointer; }
 .alerts-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); }
 .access-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); }
 .meetings-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); }
+.usage-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto auto auto auto minmax(0, 1fr); }
+.usage-grid { min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr); }
+.usage-grid .panel-body { flex: 1; overflow: auto; }
+.usage-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.usage-table th, .usage-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.usage-crossed { color: #f0b429; }
 .meetings-grid { min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 0.7fr) minmax(0, 0.8fr) minmax(0, 1.3fr); }
 .meetings-grid .panel-body { flex: 1; }
 .meetings-form { display: grid; gap: 8px; }
@@ -708,12 +714,12 @@ select:focus, input:focus { border-color: #6a5420; }
 @media (max-width: 1100px) {
   body { height: auto; overflow: auto; }
   .classic-view, .top, .bottom { display: block; }
-  .classic-view[hidden], .office-view[hidden], .office3d-view[hidden], .brain-view[hidden], .approvals-view[hidden], .handoffs-view[hidden], .audit-view[hidden], .alerts-view[hidden], .access-view[hidden], .meetings-view[hidden] { display: none !important; }
+  .classic-view[hidden], .office-view[hidden], .office3d-view[hidden], .brain-view[hidden], .approvals-view[hidden], .handoffs-view[hidden], .audit-view[hidden], .alerts-view[hidden], .access-view[hidden], .meetings-view[hidden], .usage-view[hidden] { display: none !important; }
   .panel { border-right: 0; border-bottom: 1px solid var(--line); min-height: 280px; }
   .office-view { min-height: 720px; }
   .office3d-wrap { min-height: 420px; }
-  .brain-grid, .approvals-grid, .handoffs-grid, .alerts-grid, .access-grid, .meetings-grid { display: block; }
-  .brain-view, .approvals-view, .handoffs-view, .audit-view, .alerts-view, .access-view, .meetings-view { min-height: 720px; }
+  .brain-grid, .approvals-grid, .handoffs-grid, .alerts-grid, .access-grid, .meetings-grid, .usage-grid { display: block; }
+  .brain-view, .approvals-view, .handoffs-view, .audit-view, .alerts-view, .access-view, .meetings-view, .usage-view { min-height: 720px; }
 }
 
 @media (max-width: 900px) {

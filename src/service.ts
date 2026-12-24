@@ -116,6 +116,25 @@ import {
   parseSince,
 } from './validate.js';
 import { WakeDispatcher, type Clock } from './wake.js';
+import {
+  USAGE_LIMITS,
+  USAGE_SELF_REPORT_NOTICE,
+  costUsdToMicros,
+  crossedCapLabels,
+  evaluateCaps,
+  mergeUsageBudget,
+  parseCostUsd,
+  parseOptionalLabel,
+  parseTokens,
+  usageBudgetWriteSchema,
+  usageEventsToCsv,
+  usageSummaryToCsv,
+  utcDayFrom,
+  type UsageBudget,
+  type UsageDashboardSnapshot,
+  type UsageEvent,
+  type UsagePeriod,
+} from './usage.js';
 import { VERSION } from './version.js';
 
 const TASK_STATUSES = new Set<TaskStatus>(['open', 'in_progress', 'review', 'done', 'blocked']);
@@ -236,6 +255,7 @@ export class Switchboard {
       timeoutMs?: number;
       persistHumanAlerts?: (file: HumanAlertsFile) => void;
       persistChannelAccess?: (entries: ChannelAccessFileEntry[]) => void;
+      persistUsageBudget?: (budget: UsageBudget) => void;
       sleep?: (ms: number) => Promise<void>;
     },
   ) {
@@ -1955,6 +1975,248 @@ export class Switchboard {
       detail: { checkpointId: saved.id, fromBot: actorId, toBot: target },
     });
     return { checkpoint: toCheckpointPublic(saved), wakes: [wake], approval };
+  }
+
+  reportUsage(
+    botId: string,
+    input: { tokensIn: unknown; tokensOut: unknown; costUsd?: unknown; model?: unknown; ref?: unknown },
+  ): Promise<{
+    notice: string;
+    selfReported: true;
+    event: UsageEvent;
+    today: ReturnType<Store['sumUsage']>;
+    caps: ReturnType<typeof evaluateCaps>;
+    paused: boolean;
+  }> {
+    return this.enqueue(async () => {
+      this.requireBot(botId);
+      const tokensIn = parseTokens(input.tokensIn, 'tokens_in');
+      const tokensOut = parseTokens(input.tokensOut, 'tokens_out');
+      const costUsd = parseCostUsd(input.costUsd);
+      const model = parseOptionalLabel(input.model, 'model');
+      const ref = parseOptionalLabel(input.ref, 'ref');
+      const now = this.now();
+      const hourAgo = new Date(now.getTime() - 60 * 60 * 1000).toISOString();
+      if (this.options.store.countUsageReportsSince(botId, hourAgo) >= USAGE_LIMITS.reportsPerBotPerHour) {
+        throw new ServiceError('rate_limited', `At most ${USAGE_LIMITS.reportsPerBotPerHour} usage reports per hour`, 429);
+      }
+      const event: UsageEvent = {
+        id: createId('use'),
+        botId,
+        tokensIn,
+        tokensOut,
+        costUsd,
+        costMicros: costUsd === null ? null : costUsdToMicros(costUsd),
+        model,
+        ref,
+        createdAt: now.toISOString(),
+        utcDay: utcDayFrom(now),
+      };
+      this.options.store.insertUsageEvent(event);
+      this.recordAudit({
+        eventType: 'usage_report',
+        actorKind: 'bot',
+        actorId: botId,
+        botId,
+        outcome: 'ok',
+        detail: {
+          usageId: event.id,
+          tokensIn,
+          tokensOut,
+          hasCost: costUsd !== null,
+          selfReported: true,
+        },
+      });
+      const window = this.options.store.usageDayWindow(now);
+      const botToday = this.options.store.sumUsage({ botId, utcDayFrom: window.today, utcDayTo: window.today });
+      const globalToday = this.options.store.sumUsage({ botId: null, utcDayFrom: window.today, utcDayTo: window.today });
+      const caps = evaluateCaps({
+        budget: this.options.store.getUsageBudget(),
+        botId,
+        botToday,
+        globalToday,
+      });
+      let paused = this.options.store.getBot(botId)?.paused === true;
+      if (caps.crossed) {
+        paused = this.tripBudgetGuard(botId, caps, now);
+      }
+      return {
+        notice: USAGE_SELF_REPORT_NOTICE,
+        selfReported: true as const,
+        event,
+        today: botToday,
+        caps,
+        paused,
+      };
+    });
+  }
+
+  usageSummaryForBot(
+    botId: string,
+    input: { period?: unknown; botId?: unknown } = {},
+  ): {
+    notice: string;
+    selfReported: true;
+    botId: string;
+    period: UsagePeriod;
+    utcDay: string;
+    today: ReturnType<Store['sumUsage']>;
+    last7d: ReturnType<Store['sumUsage']>;
+    caps: ReturnType<typeof evaluateCaps>;
+    paused: boolean;
+  } {
+    this.requireBot(botId);
+    if (input.botId !== undefined && input.botId !== null && input.botId !== '') {
+      if (typeof input.botId !== 'string' || input.botId.trim().toLowerCase() !== botId) {
+        throw new ServiceError('forbidden', 'usage_summary returns only the caller bot', 403);
+      }
+    }
+    const period: UsagePeriod = input.period === undefined || input.period === 'day' ? 'day' : input.period === '7d' ? '7d' : (() => {
+      throw new ServiceError('invalid_input', 'period must be day or 7d', 400);
+    })();
+    const now = this.now();
+    const window = this.options.store.usageDayWindow(now);
+    const today = this.options.store.sumUsage({ botId, utcDayFrom: window.today, utcDayTo: window.today });
+    const last7d = this.options.store.sumUsage({ botId, utcDayFrom: window.weekFrom, utcDayTo: window.today });
+    const globalToday = this.options.store.sumUsage({ botId: null, utcDayFrom: window.today, utcDayTo: window.today });
+    const bot = this.requireBot(botId);
+    return {
+      notice: USAGE_SELF_REPORT_NOTICE,
+      selfReported: true,
+      botId,
+      period,
+      utcDay: window.today,
+      today,
+      last7d,
+      caps: evaluateCaps({
+        budget: this.options.store.getUsageBudget(),
+        botId,
+        botToday: today,
+        globalToday,
+      }),
+      paused: bot.paused,
+    };
+  }
+
+  usageDashboard(): UsageDashboardSnapshot {
+    const now = this.now();
+    const window = this.options.store.usageDayWindow(now);
+    const budget = this.options.store.getUsageBudget();
+    const globalToday = this.options.store.sumUsage({ botId: null, utcDayFrom: window.today, utcDayTo: window.today });
+    const globalLast7d = this.options.store.sumUsage({ botId: null, utcDayFrom: window.weekFrom, utcDayTo: window.today });
+    const bots = this.options.store.listBots().map((bot) => {
+      const today = this.options.store.sumUsage({ botId: bot.id, utcDayFrom: window.today, utcDayTo: window.today });
+      const last7d = this.options.store.sumUsage({ botId: bot.id, utcDayFrom: window.weekFrom, utcDayTo: window.today });
+      return {
+        botId: bot.id,
+        name: bot.name,
+        paused: bot.paused,
+        pausedReason: bot.pausedReason,
+        today,
+        last7d,
+        caps: evaluateCaps({ budget, botId: bot.id, botToday: today, globalToday }),
+      };
+    });
+    return {
+      notice: USAGE_SELF_REPORT_NOTICE,
+      selfReported: true,
+      utcDay: window.today,
+      generatedAt: now.toISOString(),
+      globalToday,
+      globalLast7d,
+      budget,
+      bots,
+    };
+  }
+
+  updateUsageBudget(raw: unknown): UsageBudget {
+    const parsed = usageBudgetWriteSchema.safeParse(raw);
+    if (!parsed.success) throw new ServiceError('invalid_input', 'Invalid usage budget', 400);
+    if (parsed.data.bots) {
+      for (const botId of Object.keys(parsed.data.bots)) {
+        if (!this.options.store.getBot(botId)) {
+          throw new ServiceError('not_found', `Unknown bot ${botId}`, 404);
+        }
+      }
+    }
+    const next = mergeUsageBudget(this.options.store.getUsageBudget(), parsed.data);
+    const saved = this.options.store.setUsageBudget(next);
+    this.recordAudit({
+      eventType: 'usage_budget',
+      actorKind: 'admin',
+      actorId: 'admin',
+      botId: null,
+      outcome: 'ok',
+      detail: {
+        globalDailyTokens: saved.globalDailyTokens,
+        hasGlobalCostCap: saved.globalDailyCostUsd !== null,
+        botCapCount: Object.keys(saved.bots).length,
+      },
+    });
+    if (this.options.persistUsageBudget) this.options.persistUsageBudget(saved);
+    return saved;
+  }
+
+  exportUsageCsv(kind: 'events' | 'summary' = 'events'): { body: string; contentType: string; filename: string } {
+    if (kind === 'summary') {
+      return {
+        body: usageSummaryToCsv(this.usageDashboard()),
+        contentType: 'text/csv; charset=utf-8',
+        filename: 'botswitchboard-usage-summary.csv',
+      };
+    }
+    return {
+      body: usageEventsToCsv(this.options.store.listUsageForExport(USAGE_LIMITS.export)),
+      contentType: 'text/csv; charset=utf-8',
+      filename: 'botswitchboard-usage.csv',
+    };
+  }
+
+  listUsageEvents(limit = USAGE_LIMITS.list): UsageEvent[] {
+    const capped = Math.min(Math.max(1, Math.floor(limit)), USAGE_LIMITS.list);
+    return this.options.store.listUsageEvents({ botId: null, limit: capped });
+  }
+
+  private tripBudgetGuard(botId: string, caps: ReturnType<typeof evaluateCaps>, now: Date): boolean {
+    const labels = crossedCapLabels(caps);
+    const bot = this.options.store.getBot(botId);
+    const alreadyPaused = bot?.paused === true;
+    if (!alreadyPaused) {
+      const reason = `Budget Guard: ${labels.join(', ')}`.slice(0, 200);
+      this.options.store.setBotPause(botId, true, reason, now.toISOString());
+      this.recordAudit({
+        eventType: 'bot_pause',
+        actorKind: 'system',
+        actorId: 'budget_guard',
+        botId,
+        outcome: 'ok',
+        detail: { paused: true, scope: 'bot', reason: 'budget_guard' },
+      });
+    }
+    this.recordAudit({
+      eventType: 'budget_guard',
+      actorKind: 'system',
+      actorId: 'budget_guard',
+      botId,
+      outcome: 'ok',
+      detail: {
+        caps: labels,
+        paused: true,
+        alreadyPaused,
+        selfReported: true,
+        botTokensUsed: caps.botTokensUsed,
+        globalTokensUsed: caps.globalTokensUsed,
+      },
+    });
+    this.emitAlert({
+      type: 'budget_guard_tripped',
+      eventId: `budget:${botId}:${utcDayFrom(now)}:${labels.join('+')}`,
+      dedupeKey: `budget:${botId}:${utcDayFrom(now)}:${labels.join('+')}`,
+      title: 'Budget Guard paused a bot',
+      summary: `${botId} crossed a self-reported daily usage cap (${labels.join(', ')}). Wakes stay paused until a human resumes the bot.`,
+      detail: { botId, caps: labels, selfReported: true },
+    });
+    return true;
   }
 
   private now(): Date {

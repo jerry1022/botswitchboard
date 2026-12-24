@@ -39,6 +39,9 @@ export const AUDIT_EVENT_TYPES = [
   'meeting_pause',
   'meeting_resume',
   'meeting_conclude',
+  'usage_report',
+  'budget_guard',
+  'usage_budget',
 ] as const;
 
 export type AuditEventType = (typeof AUDIT_EVENT_TYPES)[number];

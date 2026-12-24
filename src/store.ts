@@ -70,6 +70,16 @@ import type {
 } from './types.js';
 import { isMeetingStatus, isMeetingTurnKind } from './meeting.js';
 import { CHECKPOINT_SCHEMA_VERSION } from './types.js';
+import {
+  EMPTY_USAGE_BUDGET,
+  microsToCostUsd,
+  totalsFromParts,
+  utcDayFrom,
+  utcDaysAgo,
+  type UsageBudget,
+  type UsageEvent,
+  type UsageTotals,
+} from './usage.js';
 
 interface BotRow {
   id: string;
@@ -676,6 +686,30 @@ CREATE TABLE IF NOT EXISTS meeting_turns (
 CREATE INDEX IF NOT EXISTS idx_meetings_status_updated ON meetings(status, updated_at);
 CREATE INDEX IF NOT EXISTS idx_meetings_channel_updated ON meetings(channel, updated_at);
 CREATE INDEX IF NOT EXISTS idx_meeting_turns_meeting_created ON meeting_turns(meeting_id, created_at);
+
+CREATE TABLE IF NOT EXISTS usage_events (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  tokens_in INTEGER NOT NULL CHECK (tokens_in >= 0),
+  tokens_out INTEGER NOT NULL CHECK (tokens_out >= 0),
+  cost_micros INTEGER CHECK (cost_micros IS NULL OR cost_micros >= 0),
+  model TEXT,
+  ref TEXT,
+  created_at TEXT NOT NULL,
+  utc_day TEXT NOT NULL,
+  FOREIGN KEY (bot_id) REFERENCES bots(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_usage_events_bot_day ON usage_events(bot_id, utc_day);
+CREATE INDEX IF NOT EXISTS idx_usage_events_day ON usage_events(utc_day);
+CREATE INDEX IF NOT EXISTS idx_usage_events_created ON usage_events(created_at);
+
+CREATE TABLE IF NOT EXISTS usage_budget (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  global_daily_tokens INTEGER,
+  global_daily_cost_micros INTEGER,
+  bots_json TEXT NOT NULL
+);
 `;
 
 function asObject<T>(value: unknown): T | undefined {
@@ -900,6 +934,18 @@ export interface StoreOptions {
   auditRetention?: Partial<AuditRetention>;
 }
 
+interface UsageEventRow {
+  id: string;
+  bot_id: string;
+  tokens_in: number;
+  tokens_out: number;
+  cost_micros: number | null;
+  model: string | null;
+  ref: string | null;
+  created_at: string;
+  utc_day: string;
+}
+
 interface AuditRow {
   seq: number;
   id: string;
@@ -979,7 +1025,8 @@ export class Store {
       version.value !== '7' &&
       version.value !== '8' &&
       version.value !== '9' &&
-      version.value !== '10'
+      version.value !== '10' &&
+      version.value !== '11'
     ) {
       throw new Error(`Unsupported database schema version ${version.value}`);
     }
@@ -1056,11 +1103,51 @@ export class Store {
     this.ensureAlertTables();
     this.ensureChannelAclTables();
     this.ensureMeetingTables();
+    this.ensureUsageTables();
     if (!version) {
-      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '10')`).run();
-    } else if (version.value !== '10') {
-      this.db.prepare(`UPDATE schema_meta SET value = '10' WHERE key = 'version'`).run();
+      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '11')`).run();
+    } else if (version.value !== '11') {
+      this.db.prepare(`UPDATE schema_meta SET value = '11' WHERE key = 'version'`).run();
     }
+  }
+
+  private ensureUsageTables(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS usage_events (
+        id TEXT PRIMARY KEY,
+        bot_id TEXT NOT NULL,
+        tokens_in INTEGER NOT NULL CHECK (tokens_in >= 0),
+        tokens_out INTEGER NOT NULL CHECK (tokens_out >= 0),
+        cost_micros INTEGER CHECK (cost_micros IS NULL OR cost_micros >= 0),
+        model TEXT,
+        ref TEXT,
+        created_at TEXT NOT NULL,
+        utc_day TEXT NOT NULL,
+        FOREIGN KEY (bot_id) REFERENCES bots(id)
+      )
+    `);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_usage_events_bot_day ON usage_events(bot_id, utc_day)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_usage_events_day ON usage_events(utc_day)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_usage_events_created ON usage_events(created_at)`);
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS usage_budget (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        global_daily_tokens INTEGER,
+        global_daily_cost_micros INTEGER,
+        bots_json TEXT NOT NULL
+      )
+    `);
+    this.ensureUsageBudgetRow();
+  }
+
+  private ensureUsageBudgetRow(): void {
+    const row = this.db.prepare(`SELECT id FROM usage_budget WHERE id = 1`).get();
+    if (row) return;
+    this.db
+      .prepare(
+        `INSERT INTO usage_budget (id, global_daily_tokens, global_daily_cost_micros, bots_json) VALUES (1, NULL, NULL, '{}')`,
+      )
+      .run();
   }
 
   private ensureMeetingTables(): void {
@@ -1463,6 +1550,7 @@ export class Store {
           checkpoint_handoff_created: parsed.checkpoint_handoff_created !== false,
           checkpoint_handoff_unclaimed: parsed.checkpoint_handoff_unclaimed !== false,
           audit_verify_failed: parsed.audit_verify_failed !== false,
+          budget_guard_tripped: parsed.budget_guard_tripped !== false,
         },
       }).events;
     } catch {
@@ -1743,6 +1831,118 @@ export class Store {
         .get(meetingId),
     );
     return Number(row?.n ?? 0);
+  }
+
+  insertUsageEvent(event: UsageEvent): UsageEvent {
+    this.db
+      .prepare(
+        `INSERT INTO usage_events (id, bot_id, tokens_in, tokens_out, cost_micros, model, ref, created_at, utc_day)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        event.id,
+        event.botId,
+        event.tokensIn,
+        event.tokensOut,
+        event.costMicros,
+        event.model,
+        event.ref,
+        event.createdAt,
+        event.utcDay,
+      );
+    return event;
+  }
+
+  countUsageReportsSince(botId: string, sinceIso: string): number {
+    const row = asObject<{ n: number }>(
+      this.db
+        .prepare(`SELECT COUNT(*) AS n FROM usage_events WHERE bot_id = ? AND created_at >= ?`)
+        .get(botId, sinceIso),
+    );
+    return Number(row?.n ?? 0);
+  }
+
+  sumUsage(options: { botId: string | null; utcDayFrom: string; utcDayTo: string }): UsageTotals {
+    const row = asObject<{
+      tokens_in: number | null;
+      tokens_out: number | null;
+      cost_micros: number | null;
+      reports: number | null;
+    }>(
+      this.db
+        .prepare(
+          `SELECT
+             COALESCE(SUM(tokens_in), 0) AS tokens_in,
+             COALESCE(SUM(tokens_out), 0) AS tokens_out,
+             COALESCE(SUM(cost_micros), 0) AS cost_micros,
+             COUNT(*) AS reports
+           FROM usage_events
+           WHERE utc_day >= ? AND utc_day <= ? AND (? IS NULL OR bot_id = ?)`,
+        )
+        .get(options.utcDayFrom, options.utcDayTo, options.botId, options.botId),
+    );
+    return totalsFromParts(
+      Number(row?.tokens_in ?? 0),
+      Number(row?.tokens_out ?? 0),
+      Number(row?.cost_micros ?? 0),
+      Number(row?.reports ?? 0),
+    );
+  }
+
+  listUsageEvents(options: { botId: string | null; limit: number }): UsageEvent[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM usage_events
+         WHERE (? IS NULL OR bot_id = ?)
+         ORDER BY created_at DESC
+         LIMIT ?`,
+      )
+      .all(options.botId, options.botId, options.limit) as unknown as UsageEventRow[];
+    return rows.map(mapUsageEvent);
+  }
+
+  listUsageForExport(limit: number): UsageEvent[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM usage_events ORDER BY created_at ASC LIMIT ?`)
+      .all(limit) as unknown as UsageEventRow[];
+    return rows.map(mapUsageEvent);
+  }
+
+  getUsageBudget(): UsageBudget {
+    this.ensureUsageBudgetRow();
+    const row = asObject<{
+      global_daily_tokens: number | null;
+      global_daily_cost_micros: number | null;
+      bots_json: string;
+    }>(this.db.prepare(`SELECT global_daily_tokens, global_daily_cost_micros, bots_json FROM usage_budget WHERE id = 1`).get());
+    if (!row) return { ...EMPTY_USAGE_BUDGET, bots: {} };
+    return {
+      globalDailyTokens: row.global_daily_tokens === null ? null : Number(row.global_daily_tokens),
+      globalDailyCostUsd: row.global_daily_cost_micros === null ? null : microsToCostUsd(Number(row.global_daily_cost_micros)),
+      bots: parseUsageBudgetBots(row.bots_json),
+    };
+  }
+
+  setUsageBudget(budget: UsageBudget): UsageBudget {
+    this.ensureUsageBudgetRow();
+    const botsJson: Record<string, { dailyTokens: number | null; dailyCostUsd: string | null }> = {};
+    for (const [botId, cap] of Object.entries(budget.bots)) {
+      botsJson[botId] = { dailyTokens: cap.dailyTokens, dailyCostUsd: cap.dailyCostUsd };
+    }
+    this.db
+      .prepare(
+        `UPDATE usage_budget SET global_daily_tokens = ?, global_daily_cost_micros = ?, bots_json = ? WHERE id = 1`,
+      )
+      .run(
+        budget.globalDailyTokens,
+        budget.globalDailyCostUsd === null ? null : costUsdStringToMicros(budget.globalDailyCostUsd),
+        JSON.stringify(botsJson),
+      );
+    return this.getUsageBudget();
+  }
+
+  usageDayWindow(now: Date): { today: string; weekFrom: string } {
+    return { today: utcDayFrom(now), weekFrom: utcDaysAgo(now, 6) };
   }
 
   close(): void {
@@ -3125,6 +3325,51 @@ function mapAlertChannel(row: AlertChannelRow): AlertChannel | null {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function mapUsageEvent(row: UsageEventRow): UsageEvent {
+  const costMicros = row.cost_micros === null ? null : Number(row.cost_micros);
+  return {
+    id: row.id,
+    botId: row.bot_id,
+    tokensIn: Number(row.tokens_in),
+    tokensOut: Number(row.tokens_out),
+    costMicros,
+    costUsd: costMicros === null ? null : microsToCostUsd(costMicros),
+    model: row.model,
+    ref: row.ref,
+    createdAt: row.created_at,
+    utcDay: row.utc_day,
+  };
+}
+
+function parseUsageBudgetBots(raw: string): UsageBudget['bots'] {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: UsageBudget['bots'] = {};
+    for (const [botId, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(botId) || !value || typeof value !== 'object' || Array.isArray(value)) continue;
+      const cap = value as { dailyTokens?: unknown; dailyCostUsd?: unknown };
+      const dailyTokens =
+        typeof cap.dailyTokens === 'number' && Number.isInteger(cap.dailyTokens) && cap.dailyTokens > 0
+          ? cap.dailyTokens
+          : null;
+      const dailyCostUsd = typeof cap.dailyCostUsd === 'string' && cap.dailyCostUsd ? cap.dailyCostUsd : null;
+      if (dailyTokens === null && dailyCostUsd === null) continue;
+      out[botId] = { dailyTokens, dailyCostUsd };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function costUsdStringToMicros(cost: string): number {
+  const [wholeRaw, fracRaw = ''] = cost.split('.');
+  const whole = Number(wholeRaw);
+  const frac = (fracRaw + '000000').slice(0, 6);
+  return whole * 1_000_000 + Number(frac);
 }
 
 function mapAlertDelivery(row: AlertDeliveryRow): AlertDelivery | null {

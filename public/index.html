@@ -40,6 +40,7 @@
         <button type="button" id="view-alerts" data-view="alerts" aria-pressed="false" data-i18n="viewAlerts">Alerts</button>
         <button type="button" id="view-access" data-view="access" aria-pressed="false" data-i18n="viewAccess">Access</button>
         <button type="button" id="view-meetings" data-view="meetings" aria-pressed="false" data-i18n="viewMeetings">Meeting Room</button>
+        <button type="button" id="view-usage" data-view="usage" aria-pressed="false" data-i18n="viewUsage">Usage</button>
       </div>
       <button type="button" id="add-bot" class="add-bot" data-i18n="addBot">Add Bot</button>
       <div class="lang" role="group" id="lang-switch" data-i18n-aria="language">
@@ -430,6 +431,62 @@
                 </label>
                 <button type="button" id="meetings-conclude" data-i18n="meetingsConclude">Conclude &amp; Save Summary</button>
               </form>
+            </div>
+          </section>
+        </div>
+      </section>
+      <section id="usage-view" class="usage-view" hidden>
+        <div class="brain-toolbar">
+          <h2 data-i18n="usageTitle">Usage</h2>
+          <p class="office-hint" data-i18n="usageHint">Self-reported token and cost totals by bot. BotSwitchboard does not verify these figures against provider meters. Caps pause a bot until a human resumes it.</p>
+        </div>
+        <div class="audit-toolbar">
+          <label class="brain-field">
+            <span data-i18n="adminToken">Admin token</span>
+            <input id="usage-admin-token" type="password" autocomplete="off" data-i18n-placeholder="adminPlaceholder" placeholder="This tab only" />
+          </label>
+          <button type="button" id="usage-refresh" data-i18n="usageRefresh">Refresh</button>
+          <button type="button" id="usage-export" data-i18n="usageExportCsv">Export CSV</button>
+        </div>
+        <p id="usage-result" class="compose-result" role="status"></p>
+        <p class="office-hint" id="usage-notice" data-i18n="usageNotice">Usage figures are self-reported by bots and are not verified.</p>
+        <div class="usage-grid">
+          <section class="panel">
+            <header>
+              <h2 data-i18n="usageTable">Per-bot usage</h2>
+              <span class="hint" id="usage-day"></span>
+            </header>
+            <div class="panel-body" id="usage-table"></div>
+          </section>
+          <section class="panel">
+            <header><h2 data-i18n="usageCaps">Daily caps</h2></header>
+            <div class="panel-body">
+              <p class="office-hint" data-i18n="usageCapsHint">Optional UTC-day caps. Empty means no cap. Crossing a cap pauses that bot. Resume stays a human action.</p>
+              <form id="usage-caps-form" class="meetings-form">
+                <label>
+                  <span data-i18n="usageGlobalTokens">Global daily tokens</span>
+                  <input id="usage-global-tokens" type="number" min="1" max="1000000000" autocomplete="off" />
+                </label>
+                <label>
+                  <span data-i18n="usageGlobalCost">Global daily cost (USD)</span>
+                  <input id="usage-global-cost" type="text" inputmode="decimal" autocomplete="off" />
+                </label>
+                <label>
+                  <span data-i18n="usageBotId">Bot id</span>
+                  <input id="usage-bot-id" type="text" autocomplete="off" spellcheck="false" />
+                </label>
+                <label>
+                  <span data-i18n="usageBotTokens">Bot daily tokens</span>
+                  <input id="usage-bot-tokens" type="number" min="1" max="1000000000" autocomplete="off" />
+                </label>
+                <label>
+                  <span data-i18n="usageBotCost">Bot daily cost (USD)</span>
+                  <input id="usage-bot-cost" type="text" inputmode="decimal" autocomplete="off" />
+                </label>
+                <button type="submit" data-i18n="usageSaveCaps">Save caps</button>
+              </form>
+              <p id="usage-need-token" class="office-hint" data-i18n="usageNeedToken">Admin token required to save caps or export CSV.</p>
+              <div id="usage-totals"></div>
             </div>
           </section>
         </div>
