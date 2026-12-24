@@ -40,6 +40,7 @@
         <button type="button" id="view-alerts" data-view="alerts" aria-pressed="false" data-i18n="viewAlerts">Alerts</button>
         <button type="button" id="view-access" data-view="access" aria-pressed="false" data-i18n="viewAccess">Access</button>
         <button type="button" id="view-meetings" data-view="meetings" aria-pressed="false" data-i18n="viewMeetings">Meeting Room</button>
+        <button type="button" id="view-tasks" data-view="tasks" aria-pressed="false" data-i18n="viewTasks">Task Wall</button>
         <button type="button" id="view-usage" data-view="usage" aria-pressed="false" data-i18n="viewUsage">Usage</button>
       </div>
       <button type="button" id="add-bot" class="add-bot" data-i18n="addBot">Add Bot</button>
@@ -432,6 +433,75 @@
                 <button type="button" id="meetings-conclude" data-i18n="meetingsConclude">Conclude &amp; Save Summary</button>
               </form>
             </div>
+          </section>
+        </div>
+      </section>
+      <section id="tasks-view" class="tasks-view" hidden>
+        <div class="brain-toolbar">
+          <h2 data-i18n="taskWallTitle">Task Wall</h2>
+          <p class="office-hint" data-i18n="taskWallHint">Humans and bots post work here. Bots claim items atomically. Writes need the admin token.</p>
+        </div>
+        <div class="audit-toolbar">
+          <label class="brain-field">
+            <span data-i18n="adminToken">Admin token</span>
+            <input id="tasks-admin-token" type="password" autocomplete="off" data-i18n-placeholder="adminPlaceholder" placeholder="This tab only" />
+          </label>
+          <label class="brain-field">
+            <span data-i18n="channel">Channel</span>
+            <input id="tasks-filter-channel" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="taskWallChannelHint" placeholder="all channels" />
+          </label>
+          <label class="brain-field">
+            <span data-i18n="taskWallTag">Tag</span>
+            <input id="tasks-filter-tag" type="text" autocomplete="off" spellcheck="false" />
+          </label>
+          <button type="button" id="tasks-refresh" data-i18n="taskWallRefresh">Refresh</button>
+        </div>
+        <p id="tasks-result" class="compose-result" role="status"></p>
+        <form id="tasks-create" class="tasks-create">
+          <h3 data-i18n="taskWallPost">Post Task</h3>
+          <label>
+            <span data-i18n="taskWallTitleField">Title</span>
+            <input id="tasks-title" type="text" maxlength="200" autocomplete="off" />
+          </label>
+          <label>
+            <span data-i18n="taskWallDescription">Description</span>
+            <textarea id="tasks-description" maxlength="8000" rows="3"></textarea>
+          </label>
+          <label>
+            <span data-i18n="taskWallPriority">Priority</span>
+            <select id="tasks-priority">
+              <option value="low" data-i18n="priorityLow">Low</option>
+              <option value="normal" data-i18n="priorityNormal" selected>Normal</option>
+              <option value="high" data-i18n="priorityHigh">High</option>
+              <option value="urgent" data-i18n="priorityUrgent">Urgent</option>
+            </select>
+          </label>
+          <label>
+            <span data-i18n="taskWallTags">Tags</span>
+            <input id="tasks-tags" type="text" autocomplete="off" data-i18n-placeholder="taskWallTagsHint" placeholder="docs, review" />
+          </label>
+          <label>
+            <span data-i18n="channel">Channel</span>
+            <input id="tasks-channel" type="text" autocomplete="off" spellcheck="false" value="general" />
+          </label>
+          <button type="submit" data-i18n="taskWallPost">Post Task</button>
+        </form>
+        <div class="tasks-kanban" id="tasks-kanban">
+          <section class="panel">
+            <header><h2 data-i18n="taskWallOpen">Open</h2></header>
+            <div class="panel-body" id="tasks-col-open"></div>
+          </section>
+          <section class="panel">
+            <header><h2 data-i18n="taskWallProgress">In Progress</h2></header>
+            <div class="panel-body" id="tasks-col-progress"></div>
+          </section>
+          <section class="panel">
+            <header><h2 data-i18n="taskWallDone">Done</h2></header>
+            <div class="panel-body" id="tasks-col-done"></div>
+          </section>
+          <section class="panel">
+            <header><h2 data-i18n="taskWallCanceled">Canceled</h2></header>
+            <div class="panel-body" id="tasks-col-canceled"></div>
           </section>
         </div>
       </section>

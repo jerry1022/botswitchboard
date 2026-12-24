@@ -363,7 +363,7 @@ describe('meeting REST and MCP', () => {
     stores.push(store);
     const version = new DatabaseSync(path);
     const row = version.prepare(`SELECT value FROM schema_meta WHERE key = 'version'`).get() as { value: string };
-    expect(row.value).toBe('11');
+    expect(row.value).toBe('12');
     version.close();
 
     const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');

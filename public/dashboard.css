@@ -140,7 +140,7 @@ button { cursor: pointer; }
 
 .layout { min-height: 0; display: flex; flex-direction: column; }
 .classic-view { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1.35fr) minmax(0, 0.9fr); }
-.classic-view[hidden], .office-view[hidden], .office3d-view[hidden], .brain-view[hidden], .approvals-view[hidden], .handoffs-view[hidden], .audit-view[hidden], .alerts-view[hidden], .access-view[hidden], .meetings-view[hidden], .usage-view[hidden] { display: none !important; }
+.classic-view[hidden], .office-view[hidden], .office3d-view[hidden], .brain-view[hidden], .approvals-view[hidden], .handoffs-view[hidden], .audit-view[hidden], .alerts-view[hidden], .access-view[hidden], .meetings-view[hidden], .tasks-view[hidden], .usage-view[hidden] { display: none !important; }
 .brain-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .approvals-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 .handoffs-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
@@ -167,6 +167,46 @@ button { cursor: pointer; }
 .usage-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .usage-table th, .usage-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .usage-crossed { color: #f0b429; }
+.tasks-view { flex: 1; min-height: 0; display: grid; grid-template-rows: auto auto auto auto minmax(0, 1fr); }
+.tasks-view .compose-result { padding: 0 16px 8px; }
+.tasks-create { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.8fr) minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 0.8fr) auto; gap: 8px; padding: 0 16px 12px; align-items: end; }
+.tasks-create h3 { grid-column: 1 / -1; margin: 0; font-size: 14px; }
+.tasks-create label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.tasks-create input, .tasks-create select, .tasks-create textarea {
+  width: 100%;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+.tasks-create textarea { resize: vertical; min-height: 56px; }
+.tasks-create button {
+  background: var(--amber);
+  color: var(--amber-ink);
+  border: 0;
+  border-radius: 6px;
+  padding: 8px 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tasks-kanban { min-height: 0; overflow: hidden; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tasks-kanban .panel-body { flex: 1; overflow: auto; }
+.task-wall-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; }
+.task-wall-card h3 { margin: 0 0 6px; font-size: 14px; }
+.task-wall-meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
+.task-wall-body { white-space: pre-wrap; margin: 6px 0 0; font-size: 13px; }
+.task-wall-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.task-wall-actions button, .task-wall-actions select {
+  background: var(--bg);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.priority-urgent { color: var(--red); }
+.priority-high { color: var(--amber); }
 .meetings-grid { min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 0.7fr) minmax(0, 0.8fr) minmax(0, 1.3fr); }
 .meetings-grid .panel-body { flex: 1; }
 .meetings-form { display: grid; gap: 8px; }
@@ -714,12 +754,12 @@ select:focus, input:focus { border-color: #6a5420; }
 @media (max-width: 1100px) {
   body { height: auto; overflow: auto; }
   .classic-view, .top, .bottom { display: block; }
-  .classic-view[hidden], .office-view[hidden], .office3d-view[hidden], .brain-view[hidden], .approvals-view[hidden], .handoffs-view[hidden], .audit-view[hidden], .alerts-view[hidden], .access-view[hidden], .meetings-view[hidden], .usage-view[hidden] { display: none !important; }
+  .classic-view[hidden], .office-view[hidden], .office3d-view[hidden], .brain-view[hidden], .approvals-view[hidden], .handoffs-view[hidden], .audit-view[hidden], .alerts-view[hidden], .access-view[hidden], .meetings-view[hidden], .tasks-view[hidden], .usage-view[hidden] { display: none !important; }
   .panel { border-right: 0; border-bottom: 1px solid var(--line); min-height: 280px; }
   .office-view { min-height: 720px; }
   .office3d-wrap { min-height: 420px; }
-  .brain-grid, .approvals-grid, .handoffs-grid, .alerts-grid, .access-grid, .meetings-grid, .usage-grid { display: block; }
-  .brain-view, .approvals-view, .handoffs-view, .audit-view, .alerts-view, .access-view, .meetings-view, .usage-view { min-height: 720px; }
+  .brain-grid, .approvals-grid, .handoffs-grid, .alerts-grid, .access-grid, .meetings-grid, .tasks-kanban, .tasks-create, .usage-grid { display: block; }
+  .brain-view, .approvals-view, .handoffs-view, .audit-view, .alerts-view, .access-view, .meetings-view, .tasks-view, .usage-view { min-height: 720px; }
 }
 
 @media (max-width: 900px) {

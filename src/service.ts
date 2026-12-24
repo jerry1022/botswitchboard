@@ -69,6 +69,15 @@ import {
   toMeetingPublic,
   wrapMeetingForBot,
 } from './meeting.js';
+import {
+  boardTaskAdminUpdateSchema,
+  isBoardTaskStatus,
+  normalizeBoardTaskCreate,
+  normalizeBoardTaskId,
+  normalizeResultSummary,
+  type BoardTask,
+  type BoardTaskBotUpdateStatus,
+} from './task-wall.js';
 import { createRegisteredBot, type RegisteredBot } from './register-bot.js';
 import { createQueue } from './lock.js';
 import type { postPinned } from './http-post.js';
@@ -115,6 +124,7 @@ import {
   normalizeTags,
   parseSince,
 } from './validate.js';
+
 import { WakeDispatcher, type Clock } from './wake.js';
 import {
   USAGE_LIMITS,
@@ -868,6 +878,231 @@ export class Switchboard {
     return this.enqueue(async () => {
       this.requireBot(actorId);
       return this.queryTasks(actorId, input);
+    });
+  }
+
+  listBoardTasks(
+    actorId: string | null,
+    input: { status?: string; channel?: string; tag?: string; claimedBy?: string; limit?: number },
+  ): Promise<BoardTask[]> {
+    return this.enqueue(async () => {
+      if (actorId) this.requireBot(actorId);
+      return this.queryBoardTasks(actorId, input);
+    });
+  }
+
+  getBoardTask(actorId: string | null, taskId: string): Promise<BoardTask> {
+    return this.enqueue(async () => {
+      if (actorId) this.requireBot(actorId);
+      const task = this.requireBoardTask(normalizeBoardTaskId(taskId));
+      if (actorId && !botCanReadChannel(this.options.store, actorId, task.channel)) {
+        throw new ServiceError('not_found', 'Task was not found', 404);
+      }
+      return task;
+    });
+  }
+
+  createBoardTask(
+    creatorId: string,
+    raw: unknown,
+    options?: { admin?: boolean },
+  ): Promise<BoardTask> {
+    return this.enqueue(async () => {
+      const admin = options?.admin === true;
+      if (!admin) this.requireBot(creatorId);
+      const input = normalizeBoardTaskCreate(raw);
+      if (!admin) {
+        if (!botCanWriteChannel(this.options.store, creatorId, input.channel)) {
+          throw new ServiceError('forbidden', 'This bot cannot write that channel', 403);
+        }
+      }
+      const now = this.now().toISOString();
+      const task = this.options.store.insertBoardTask({
+        id: createId('btask'),
+        title: input.title,
+        description: input.description,
+        channel: input.channel,
+        priority: input.priority,
+        tags: input.tags,
+        createdBy: admin ? 'admin' : creatorId,
+        createdAt: now,
+      });
+      this.recordAudit({
+        eventType: 'board_task_create',
+        actorKind: admin ? 'admin' : 'bot',
+        actorId: admin ? 'admin' : creatorId,
+        botId: admin ? null : creatorId,
+        outcome: 'ok',
+        detail: { taskId: task.id, channel: task.channel, priority: task.priority },
+      });
+      return task;
+    });
+  }
+
+  claimBoardTask(claimerId: string, taskId: string): Promise<BoardTask> {
+    return this.enqueue(async () => {
+      const bot = this.requireBot(claimerId);
+      this.requireBoardTaskActorActive(bot);
+      const id = normalizeBoardTaskId(taskId);
+      const existing = this.options.store.getBoardTask(id);
+      if (!existing || !botCanReadChannel(this.options.store, claimerId, existing.channel)) {
+        throw new ServiceError('not_found', 'Task was not found', 404);
+      }
+      if (!botCanWriteChannel(this.options.store, claimerId, existing.channel)) {
+        throw new ServiceError('forbidden', 'This bot cannot claim tasks on that channel', 403);
+      }
+      const now = this.now().toISOString();
+      const claimed = this.options.store.claimBoardTask(id, claimerId, now);
+      if (!claimed) {
+        this.recordAudit({
+          eventType: 'board_task_claim',
+          actorKind: 'bot',
+          actorId: claimerId,
+          botId: claimerId,
+          outcome: 'denied',
+          detail: { taskId: id, reason: 'conflict' },
+        });
+        throw new ServiceError('conflict', 'Task is no longer open', 409);
+      }
+      this.recordAudit({
+        eventType: 'board_task_claim',
+        actorKind: 'bot',
+        actorId: claimerId,
+        botId: claimerId,
+        outcome: 'ok',
+        detail: { taskId: claimed.id, channel: claimed.channel },
+      });
+      return claimed;
+    });
+  }
+
+  updateBoardTask(
+    actorId: string,
+    input: { taskId: string; status?: string; resultSummary?: string },
+  ): Promise<BoardTask> {
+    return this.enqueue(async () => {
+      const bot = this.requireBot(actorId);
+      this.requireBoardTaskActorActive(bot);
+      const id = normalizeBoardTaskId(input.taskId);
+      const existing = this.options.store.getBoardTask(id);
+      if (!existing || !botCanReadChannel(this.options.store, actorId, existing.channel)) {
+        throw new ServiceError('not_found', 'Task was not found', 404);
+      }
+      if (!botCanWriteChannel(this.options.store, actorId, existing.channel)) {
+        throw new ServiceError('forbidden', 'This bot cannot update tasks on that channel', 403);
+      }
+      if (existing.claimedBy !== actorId) {
+        throw new ServiceError('forbidden', 'Only the claiming bot can update this task', 403);
+      }
+      if (existing.status !== 'claimed' && existing.status !== 'in_progress') {
+        throw new ServiceError('invalid_status', 'Only a claimed or in-progress task can be updated', 409);
+      }
+      const status = input.status?.trim() ? input.status.trim() : null;
+      if (status && status !== 'in_progress' && status !== 'done' && status !== 'open') {
+        throw new ServiceError('invalid_status', 'Status must be in_progress, done, or open');
+      }
+      const summary = input.resultSummary !== undefined ? normalizeResultSummary(input.resultSummary) : undefined;
+      if (!status && summary === undefined) {
+        throw new ServiceError('invalid_input', 'Provide a status or a result summary');
+      }
+      const now = this.now().toISOString();
+      const nextStatus = (status as BoardTaskBotUpdateStatus | null) ?? existing.status;
+      const saved = this.options.store.updateBoardTask(id, {
+        ...(status ? { status: nextStatus } : {}),
+        ...(nextStatus === 'open'
+          ? { claimedBy: null, claimedAt: null, completedAt: null }
+          : {}),
+        ...(nextStatus === 'done' ? { completedAt: now } : {}),
+        ...(summary !== undefined ? { resultSummary: summary } : {}),
+        updatedAt: now,
+      });
+      this.recordAudit({
+        eventType: 'board_task_update',
+        actorKind: 'bot',
+        actorId,
+        botId: actorId,
+        outcome: 'ok',
+        detail: { taskId: saved.id, status: saved.status, channel: saved.channel },
+      });
+      return saved;
+    });
+  }
+
+  adminUpdateBoardTask(taskId: string, raw: unknown): Promise<BoardTask> {
+    return this.enqueue(async () => {
+      const parsed = boardTaskAdminUpdateSchema.safeParse(raw);
+      if (!parsed.success) throw new ServiceError('invalid_input', 'Invalid task update', 400);
+      const id = normalizeBoardTaskId(taskId);
+      const existing = this.requireBoardTask(id);
+      const action = parsed.data.action ?? null;
+      const status = parsed.data.status ?? null;
+      const claimedByRaw = parsed.data.claimed_by !== undefined ? parsed.data.claimed_by : parsed.data.claimedBy;
+      const summaryRaw =
+        parsed.data.result_summary !== undefined ? parsed.data.result_summary : parsed.data.resultSummary;
+      if (!action && !status && claimedByRaw === undefined && summaryRaw === undefined) {
+        throw new ServiceError('invalid_input', 'Provide an action, status, assignee, or result summary');
+      }
+      const now = this.now().toISOString();
+      let next: BoardTask;
+      if (action === 'cancel' || status === 'canceled') {
+        next = this.options.store.updateBoardTask(id, { status: 'canceled', updatedAt: now });
+      } else if (action === 'reopen' || action === 'release' || status === 'open') {
+        next = this.options.store.updateBoardTask(id, {
+          status: 'open',
+          claimedBy: null,
+          claimedAt: null,
+          completedAt: null,
+          updatedAt: now,
+        });
+      } else if (action === 'assign' || claimedByRaw) {
+        const botId = typeof claimedByRaw === 'string' ? claimedByRaw.trim() : '';
+        if (!botId) throw new ServiceError('invalid_input', 'assign requires claimed_by');
+        this.requireBot(botId);
+        if (existing.status === 'done' || existing.status === 'canceled') {
+          throw new ServiceError('invalid_status', 'Reopen the task before assigning it', 409);
+        }
+        if (existing.status === 'open') {
+          const claimed = this.options.store.claimBoardTask(id, botId, now);
+          if (!claimed) throw new ServiceError('conflict', 'Task is no longer open', 409);
+          next = claimed;
+        } else {
+          next = this.options.store.updateBoardTask(id, {
+            status: existing.status === 'in_progress' ? 'in_progress' : 'claimed',
+            claimedBy: botId,
+            claimedAt: existing.claimedAt ?? now,
+            updatedAt: now,
+          });
+        }
+      } else if (status) {
+        if (!isBoardTaskStatus(status)) {
+          throw new ServiceError('invalid_status', 'Status must be open, claimed, in_progress, done, or canceled');
+        }
+        next = this.options.store.updateBoardTask(id, {
+          status,
+          ...(status === 'done' ? { completedAt: now } : {}),
+          ...(summaryRaw !== undefined ? { resultSummary: normalizeResultSummary(summaryRaw) } : {}),
+          updatedAt: now,
+        });
+      } else {
+        next = this.options.store.updateBoardTask(id, {
+          resultSummary: normalizeResultSummary(summaryRaw),
+          updatedAt: now,
+        });
+      }
+      this.recordAudit({
+        eventType: 'board_task_admin',
+        actorKind: 'admin',
+        actorId: 'admin',
+        botId: next.claimedBy,
+        outcome: 'ok',
+        detail: {
+          taskId: next.id,
+          action: action ?? status ?? 'update',
+          status: next.status,
+          channel: next.channel,
+        },
+      });
+      return next;
     });
   }
 
@@ -1759,6 +1994,47 @@ export class Switchboard {
     const task = this.options.store.getTask(id);
     if (!task) throw new ServiceError('not_found', 'Task was not found', 404);
     return task;
+  }
+
+  private requireBoardTask(id: string): BoardTask {
+    const task = this.options.store.getBoardTask(id);
+    if (!task) throw new ServiceError('not_found', 'Task was not found', 404);
+    return task;
+  }
+
+  private requireBoardTaskActorActive(bot: { id: string; paused: boolean }): void {
+    if (bot.paused || this.options.store.getKillSwitch().wakesPaused) {
+      throw new ServiceError('paused', 'Paused bots cannot claim or complete Task Wall items', 403);
+    }
+  }
+
+  private queryBoardTasks(
+    actorId: string | null,
+    input: { status?: string; channel?: string; tag?: string; claimedBy?: string; limit?: number },
+  ): BoardTask[] {
+    if (input.status && !isBoardTaskStatus(input.status)) {
+      throw new ServiceError('invalid_status', 'Status must be open, claimed, in_progress, done, or canceled');
+    }
+    const status = input.status && isBoardTaskStatus(input.status) ? input.status : null;
+    const channel = input.channel?.trim() ? normalizeChannel(input.channel) : null;
+    const tag = input.tag?.trim() ? normalizeTags([input.tag])[0] ?? null : null;
+    let claimedBy: string | null = null;
+    if (input.claimedBy?.trim()) {
+      const raw = input.claimedBy.trim().toLowerCase();
+      claimedBy = raw === 'me' && actorId ? actorId : normalizeBotId(raw, 'claimed_by');
+    }
+    if (actorId && channel && !botCanReadChannel(this.options.store, actorId, channel)) {
+      return [];
+    }
+    const rows = this.options.store.listBoardTasks({
+      status,
+      channel,
+      tag,
+      claimedBy,
+      limit: clampLimit(input.limit, 50, LIMITS.boardTaskList),
+    });
+    if (!actorId) return rows;
+    return rows.filter((task) => botCanReadChannel(this.options.store, actorId, task.channel));
   }
 
   private requireCheckpoint(id: string): Checkpoint {
