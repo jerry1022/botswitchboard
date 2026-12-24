@@ -71,6 +71,13 @@ import type {
 } from './types.js';
 import { isMeetingStatus, isMeetingTurnKind } from './meeting.js';
 import { CHECKPOINT_SCHEMA_VERSION } from './types.js';
+import {
+  isRefusalCategory,
+  isRefusalConfidence,
+  type RefusalEvent,
+  type RefusalFallbackConfig,
+  type RefusalHandoffRecord,
+} from './refusal.js';
 
 interface BotRow {
   id: string;
@@ -705,6 +712,48 @@ CREATE TABLE IF NOT EXISTS meeting_turns (
 CREATE INDEX IF NOT EXISTS idx_meetings_status_updated ON meetings(status, updated_at);
 CREATE INDEX IF NOT EXISTS idx_meetings_channel_updated ON meetings(channel, updated_at);
 CREATE INDEX IF NOT EXISTS idx_meeting_turns_meeting_created ON meeting_turns(meeting_id, created_at);
+
+CREATE TABLE IF NOT EXISTS refusal_events (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  task_summary TEXT NOT NULL,
+  refused_snippet TEXT,
+  category TEXT NOT NULL CHECK (category IN ('security', 'biology', 'policy', 'other', 'unknown')),
+  checkpoint_id TEXT,
+  channel TEXT NOT NULL,
+  chain_id TEXT NOT NULL,
+  detector_refused INTEGER NOT NULL CHECK (detector_refused IN (0, 1)),
+  detector_confidence TEXT NOT NULL CHECK (detector_confidence IN ('low', 'medium', 'high')),
+  detector_matched TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (bot_id) REFERENCES bots(id)
+);
+
+CREATE TABLE IF NOT EXISTS refusal_handoffs (
+  id TEXT PRIMARY KEY,
+  refusal_id TEXT NOT NULL,
+  chain_id TEXT NOT NULL,
+  from_bot TEXT NOT NULL,
+  to_bot TEXT NOT NULL,
+  source_checkpoint_id TEXT,
+  clean_checkpoint_id TEXT NOT NULL,
+  approval_id TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (refusal_id) REFERENCES refusal_events(id),
+  FOREIGN KEY (from_bot) REFERENCES bots(id),
+  FOREIGN KEY (to_bot) REFERENCES bots(id)
+);
+
+CREATE TABLE IF NOT EXISTS refusal_fallback (
+  scope TEXT PRIMARY KEY,
+  bots_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_refusal_events_bot_created ON refusal_events(bot_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_refusal_events_category_created ON refusal_events(category, created_at);
+CREATE INDEX IF NOT EXISTS idx_refusal_events_chain ON refusal_events(chain_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_refusal_handoffs_chain_from ON refusal_handoffs(chain_id, from_bot);
 `;
 
 function asObject<T>(value: unknown): T | undefined {
@@ -1009,7 +1058,8 @@ export class Store {
       version.value !== '8' &&
       version.value !== '9' &&
       version.value !== '10' &&
-      version.value !== '11'
+      version.value !== '11' &&
+      version.value !== '12'
     ) {
       throw new Error(`Unsupported database schema version ${version.value}`);
     }
@@ -1087,11 +1137,59 @@ export class Store {
     this.ensureChannelAclTables();
     this.ensureMeetingTables();
     this.ensureBoardTaskTables();
+    this.ensureRefusalTables();
     if (!version) {
-      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '11')`).run();
-    } else if (version.value !== '11') {
-      this.db.prepare(`UPDATE schema_meta SET value = '11' WHERE key = 'version'`).run();
+      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '12')`).run();
+    } else if (version.value !== '12') {
+      this.db.prepare(`UPDATE schema_meta SET value = '12' WHERE key = 'version'`).run();
     }
+  }
+
+  private ensureRefusalTables(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS refusal_events (
+        id TEXT PRIMARY KEY,
+        bot_id TEXT NOT NULL,
+        task_summary TEXT NOT NULL,
+        refused_snippet TEXT,
+        category TEXT NOT NULL CHECK (category IN ('security', 'biology', 'policy', 'other', 'unknown')),
+        checkpoint_id TEXT,
+        channel TEXT NOT NULL,
+        chain_id TEXT NOT NULL,
+        detector_refused INTEGER NOT NULL CHECK (detector_refused IN (0, 1)),
+        detector_confidence TEXT NOT NULL CHECK (detector_confidence IN ('low', 'medium', 'high')),
+        detector_matched TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (bot_id) REFERENCES bots(id)
+      )
+    `);
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS refusal_handoffs (
+        id TEXT PRIMARY KEY,
+        refusal_id TEXT NOT NULL,
+        chain_id TEXT NOT NULL,
+        from_bot TEXT NOT NULL,
+        to_bot TEXT NOT NULL,
+        source_checkpoint_id TEXT,
+        clean_checkpoint_id TEXT NOT NULL,
+        approval_id TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (refusal_id) REFERENCES refusal_events(id),
+        FOREIGN KEY (from_bot) REFERENCES bots(id),
+        FOREIGN KEY (to_bot) REFERENCES bots(id)
+      )
+    `);
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS refusal_fallback (
+        scope TEXT PRIMARY KEY,
+        bots_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    `);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_refusal_events_bot_created ON refusal_events(bot_id, created_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_refusal_events_category_created ON refusal_events(category, created_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_refusal_events_chain ON refusal_events(chain_id, created_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_refusal_handoffs_chain_from ON refusal_handoffs(chain_id, from_bot)`);
   }
 
   private ensureMeetingTables(): void {
@@ -1519,6 +1617,8 @@ export class Store {
           checkpoint_handoff_created: parsed.checkpoint_handoff_created !== false,
           checkpoint_handoff_unclaimed: parsed.checkpoint_handoff_unclaimed !== false,
           audit_verify_failed: parsed.audit_verify_failed !== false,
+          refusal_reported: parsed.refusal_reported !== false,
+          refusal_handoff_created: parsed.refusal_handoff_created !== false,
         },
       }).events;
     } catch {
@@ -3214,6 +3314,210 @@ export class Store {
       notes: (byTask.get(row.id) ?? []).slice(-10),
     }));
   }
+
+  insertRefusalEvent(input: RefusalEvent): RefusalEvent {
+    this.db
+      .prepare(
+        `INSERT INTO refusal_events (
+          id, bot_id, task_summary, refused_snippet, category, checkpoint_id, channel, chain_id,
+          detector_refused, detector_confidence, detector_matched, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.id,
+        input.botId,
+        input.taskSummary,
+        input.refusedSnippet,
+        input.category,
+        input.checkpointId,
+        input.channel,
+        input.chainId,
+        input.detectorRefused ? 1 : 0,
+        input.detectorConfidence,
+        JSON.stringify(input.detectorMatched),
+        input.createdAt,
+      );
+    const saved = this.getRefusalEvent(input.id);
+    if (!saved) throw new Error('refusal insert failed');
+    return saved;
+  }
+
+  getRefusalEvent(id: string): RefusalEvent | null {
+    const row = asObject<RefusalEventRow>(this.db.prepare(`SELECT * FROM refusal_events WHERE id = ?`).get(id));
+    return row ? mapRefusalEvent(row) : null;
+  }
+
+  listRefusalEvents(options: {
+    botId: string | null;
+    category: string | null;
+    since: string | null;
+    limit: number;
+  }): RefusalEvent[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM refusal_events
+         WHERE (? IS NULL OR bot_id = ?)
+           AND (? IS NULL OR category = ?)
+           AND (? IS NULL OR created_at >= ?)
+         ORDER BY created_at DESC
+         LIMIT ?`,
+      )
+      .all(
+        options.botId,
+        options.botId,
+        options.category,
+        options.category,
+        options.since,
+        options.since,
+        options.limit,
+      ) as unknown as RefusalEventRow[];
+    return rows.map(mapRefusalEvent).filter((row): row is RefusalEvent => row !== null);
+  }
+
+  findRefusalChainId(checkpointId: string): string | null {
+    const fromEvent = asObject<{ chain_id: string }>(
+      this.db
+        .prepare(`SELECT chain_id FROM refusal_events WHERE checkpoint_id = ? ORDER BY created_at ASC LIMIT 1`)
+        .get(checkpointId),
+    );
+    if (fromEvent?.chain_id) return fromEvent.chain_id;
+    const fromHandoff = asObject<{ chain_id: string }>(
+      this.db
+        .prepare(
+          `SELECT chain_id FROM refusal_handoffs
+           WHERE source_checkpoint_id = ? OR clean_checkpoint_id = ?
+           ORDER BY created_at ASC LIMIT 1`,
+        )
+        .get(checkpointId, checkpointId),
+    );
+    return fromHandoff?.chain_id ?? null;
+  }
+
+  countRefusalHandoffsForBot(chainId: string, botId: string): number {
+    const row = asObject<{ n: number }>(
+      this.db
+        .prepare(`SELECT COUNT(*) AS n FROM refusal_handoffs WHERE chain_id = ? AND from_bot = ?`)
+        .get(chainId, botId),
+    );
+    return Number(row?.n ?? 0);
+  }
+
+  listRefusalChainBots(chainId: string): string[] {
+    const events = this.db
+      .prepare(`SELECT bot_id FROM refusal_events WHERE chain_id = ?`)
+      .all(chainId) as unknown as Array<{ bot_id: string }>;
+    const handoffs = this.db
+      .prepare(`SELECT from_bot, to_bot FROM refusal_handoffs WHERE chain_id = ?`)
+      .all(chainId) as unknown as Array<{ from_bot: string; to_bot: string }>;
+    const ids = new Set<string>();
+    for (const row of events) ids.add(row.bot_id);
+    for (const row of handoffs) {
+      ids.add(row.from_bot);
+      ids.add(row.to_bot);
+    }
+    return [...ids];
+  }
+
+  insertRefusalHandoff(input: RefusalHandoffRecord): RefusalHandoffRecord {
+    this.db
+      .prepare(
+        `INSERT INTO refusal_handoffs (
+          id, refusal_id, chain_id, from_bot, to_bot, source_checkpoint_id, clean_checkpoint_id, approval_id, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.id,
+        input.refusalId,
+        input.chainId,
+        input.fromBot,
+        input.toBot,
+        input.sourceCheckpointId,
+        input.cleanCheckpointId,
+        input.approvalId,
+        input.createdAt,
+      );
+    return input;
+  }
+
+  findPendingRefusalApproval(botId: string, refusalId: string): Approval | null {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM approvals
+         WHERE bot_id = ? AND action = 'refusal_handoff' AND status = 'pending'
+         ORDER BY created_at DESC
+         LIMIT 20`,
+      )
+      .all(botId) as unknown as ApprovalRow[];
+    for (const row of rows) {
+      const approval = mapApproval(row);
+      if (approval.details && approval.details.includes(refusalId)) return approval;
+    }
+    return null;
+  }
+
+  getRefusalFallback(): RefusalFallbackConfig {
+    const rows = this.db.prepare(`SELECT scope, bots_json FROM refusal_fallback`).all() as unknown as Array<{
+      scope: string;
+      bots_json: string;
+    }>;
+    const config: RefusalFallbackConfig = { global: [], channels: {} };
+    for (const row of rows) {
+      const bots = parseStringArray(row.bots_json);
+      if (row.scope === 'global') config.global = bots;
+      else if (row.scope.startsWith('channel:')) config.channels[row.scope.slice('channel:'.length)] = bots;
+    }
+    return config;
+  }
+
+  setRefusalFallback(config: RefusalFallbackConfig, updatedAt: string): RefusalFallbackConfig {
+    this.db.exec('BEGIN');
+    try {
+      this.db.prepare(`DELETE FROM refusal_fallback`).run();
+      const insert = this.db.prepare(`INSERT INTO refusal_fallback (scope, bots_json, updated_at) VALUES (?, ?, ?)`);
+      insert.run('global', JSON.stringify(config.global), updatedAt);
+      for (const [channel, bots] of Object.entries(config.channels)) {
+        insert.run(`channel:${channel}`, JSON.stringify(bots), updatedAt);
+      }
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+    return this.getRefusalFallback();
+  }
+}
+
+interface RefusalEventRow {
+  id: string;
+  bot_id: string;
+  task_summary: string;
+  refused_snippet: string | null;
+  category: string;
+  checkpoint_id: string | null;
+  channel: string;
+  chain_id: string;
+  detector_refused: number;
+  detector_confidence: string;
+  detector_matched: string;
+  created_at: string;
+}
+
+function mapRefusalEvent(row: RefusalEventRow): RefusalEvent | null {
+  if (!isRefusalCategory(row.category) || !isRefusalConfidence(row.detector_confidence)) return null;
+  return {
+    id: row.id,
+    botId: row.bot_id,
+    taskSummary: row.task_summary,
+    refusedSnippet: row.refused_snippet,
+    category: row.category,
+    checkpointId: row.checkpoint_id,
+    channel: row.channel,
+    chainId: row.chain_id,
+    detectorRefused: row.detector_refused === 1,
+    detectorConfidence: row.detector_confidence,
+    detectorMatched: parseStringArray(row.detector_matched),
+    createdAt: row.created_at,
+  };
 }
 
 function mapBoardTask(row: BoardTaskRow): BoardTask {

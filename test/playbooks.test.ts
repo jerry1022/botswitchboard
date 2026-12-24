@@ -57,6 +57,33 @@ describe('checkpoint handoff playbooks', () => {
   });
 });
 
+describe('refusal handoff playbooks', () => {
+  it('ships bilingual refusal-handoff steps, snippets, and the honest detector limits', () => {
+    const en = readFileSync(new URL('../docs/playbooks/refusal-handoff.md', import.meta.url), 'utf8');
+    const zh = readFileSync(new URL('../docs/playbooks/refusal-handoff.zh-TW.md', import.meta.url), 'utf8');
+
+    for (const text of [en, zh]) {
+      expect(text).toContain('refusal_report');
+      expect(text).toContain('refusal_handoff');
+      expect(text).toContain('refusal_list');
+      expect(text).toContain('botswitchboard.checkpoint/v1');
+      expect(text).toContain('timingSafeEqual');
+      expect(text).toContain('refusal_reported');
+      expect(text).toContain('refusal_handoff_created');
+    }
+
+    expect(en).toContain('cannot');
+    expect(en).toContain('heuristic');
+    expect(en).toContain('does not bypass any provider');
+    expect(en).toContain('untrusted cross-bot data');
+    expect(zh).toContain('無法');
+    expect(zh).toContain('啟發式');
+    expect(zh).toContain('不會繞過任何服務的安全政策');
+    expect(zh).toContain('不可信任的跨機器人資料');
+    expect(zh).not.toMatch(/服务器|默认|内存|软件|信息|视频/);
+  });
+});
+
 describe('human alerts playbooks', () => {
   it('ships bilingual setup, verification, and the one-way notification limit', () => {
     const en = readFileSync(new URL('../docs/playbooks/human-alerts.md', import.meta.url), 'utf8');

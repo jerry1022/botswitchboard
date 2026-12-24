@@ -19,6 +19,8 @@ export const ALERT_EVENT_TYPES = [
   'checkpoint_handoff_created',
   'checkpoint_handoff_unclaimed',
   'audit_verify_failed',
+  'refusal_reported',
+  'refusal_handoff_created',
   'test',
 ] as const;
 export type AlertEventType = (typeof ALERT_EVENT_TYPES)[number];
@@ -31,6 +33,8 @@ export const ALERT_TOGGLE_EVENTS = [
   'checkpoint_handoff_created',
   'checkpoint_handoff_unclaimed',
   'audit_verify_failed',
+  'refusal_reported',
+  'refusal_handoff_created',
 ] as const;
 export type AlertToggleEvent = (typeof ALERT_TOGGLE_EVENTS)[number];
 
@@ -44,6 +48,8 @@ export const DEFAULT_ALERT_EVENTS: Record<AlertToggleEvent, boolean> = {
   checkpoint_handoff_created: true,
   checkpoint_handoff_unclaimed: true,
   audit_verify_failed: true,
+  refusal_reported: true,
+  refusal_handoff_created: true,
 };
 
 export const DEFAULT_HUMAN_ALERTS: HumanAlertSettings = {
@@ -177,6 +183,8 @@ export const alertSettingsPatchSchema = z
         checkpoint_handoff_created: z.boolean().optional(),
         checkpoint_handoff_unclaimed: z.boolean().optional(),
         audit_verify_failed: z.boolean().optional(),
+        refusal_reported: z.boolean().optional(),
+        refusal_handoff_created: z.boolean().optional(),
       })
       .strict()
       .optional(),

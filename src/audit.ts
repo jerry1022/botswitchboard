@@ -43,6 +43,9 @@ export const AUDIT_EVENT_TYPES = [
   'board_task_claim',
   'board_task_update',
   'board_task_admin',
+  'refusal_report',
+  'refusal_handoff',
+  'refusal_fallback',
 ] as const;
 
 export type AuditEventType = (typeof AUDIT_EVENT_TYPES)[number];

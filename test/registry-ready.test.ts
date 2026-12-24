@@ -44,6 +44,9 @@ const EXPECTED_TOOLS = [
   'board_meeting_read',
   'board_meeting_speak',
   'board_meeting_conclude',
+  'refusal_report',
+  'refusal_handoff',
+  'refusal_list',
 ] as const;
 
 const handles: AppHandle[] = [];
@@ -98,7 +101,7 @@ describe('glama and npm registry metadata', () => {
 });
 
 describe('mcp tool definitions', () => {
-  it('registers all 27 tools with descriptions and explicit annotations', async () => {
+  it('registers all 34 tools with descriptions and explicit annotations', async () => {
     const store = new Store(':memory:');
     stores.push(store);
     const token = 'token-registry-ready';

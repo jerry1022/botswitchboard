@@ -51,5 +51,6 @@ Each event can be toggled:
 - `kill_switch_on` / `kill_switch_off`
 - `checkpoint_handoff_created` / `checkpoint_handoff_unclaimed`
 - `audit_verify_failed`
+- `refusal_reported` / `refusal_handoff_created`
 
 Use **Send test alert** on the Alerts tab after you save a channel. The delivery log on that tab records `sent`, `failed`, `skipped_rate_limit`, and `skipped_dedupe`.

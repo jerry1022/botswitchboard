@@ -51,5 +51,6 @@ export function verifyBotSwitchboardAlert(rawBody, secret, timestamp, signature)
 - `kill_switch_on` / `kill_switch_off`
 - `checkpoint_handoff_created` / `checkpoint_handoff_unclaimed`
 - `audit_verify_failed`
+- `refusal_reported` / `refusal_handoff_created`
 
 儲存通道後，可在「通知」分頁按「傳送測試通知」。同一分頁的傳送紀錄會記下 `sent`、`failed`、`skipped_rate_limit` 與 `skipped_dedupe`。
