@@ -50,6 +50,7 @@ import {
 } from './task-wall.js';
 import { normalizeBotId, parseAuditQuery } from './validate.js';
 import { meetingListQuerySchema, toMeetingPublic, toMeetingTurnPublic } from './meeting.js';
+import { adminRefusalHandoffSchema, adminRefusalReportSchema } from './refusal.js';
 import { VERSION } from './version.js';
 
 export const CONTENT_SECURITY_POLICY =
@@ -358,6 +359,25 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
         ...(rawLimit !== undefined ? { limit: rawLimit } : {}),
       });
       res.json({ checkpoints });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/refusals', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      const bot = typeof req.query.bot === 'string' ? req.query.bot : undefined;
+      const category = typeof req.query.category === 'string' ? req.query.category : undefined;
+      const since = typeof req.query.since === 'string' ? req.query.since : undefined;
+      const rawLimit = typeof req.query.limit === 'string' ? Number(req.query.limit) : undefined;
+      const listed = await switchboard.listRefusals(null, {
+        ...(bot ? { bot } : {}),
+        ...(category ? { category } : {}),
+        ...(since ? { since } : {}),
+        ...(rawLimit !== undefined ? { limit: rawLimit } : {}),
+      });
+      res.json(listed);
     } catch (error) {
       next(error);
     }
@@ -817,6 +837,73 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
       const channel = typeof req.params.channel === 'string' ? req.params.channel : '';
       const saved = switchboard.setChannelAccess(channel, req.body);
       res.json({ channel: saved });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/refusals', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const parsed = adminRefusalReportSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const refusal = await switchboard.reportRefusal(
+        parsed.data.bot_id,
+        {
+          taskSummary: parsed.data.task_summary,
+          ...(parsed.data.refused_snippet !== undefined ? { refusedSnippet: parsed.data.refused_snippet } : {}),
+          ...(parsed.data.category !== undefined ? { category: parsed.data.category } : {}),
+          ...(parsed.data.checkpoint_id !== undefined ? { checkpointId: parsed.data.checkpoint_id } : {}),
+          ...(parsed.data.channel !== undefined ? { channel: parsed.data.channel } : {}),
+        },
+        { kind: 'admin', id: 'admin' },
+      );
+      res.status(201).json({ refusal });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/refusals/:id/handoff', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const parsed = adminRefusalHandoffSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const id = typeof req.params.id === 'string' ? req.params.id : '';
+      const result = await switchboard.adminHandoffRefusal(id, {
+        ...(parsed.data.to_bot !== undefined ? { toBot: parsed.data.to_bot } : {}),
+        ...(parsed.data.channel !== undefined ? { channel: parsed.data.channel } : {}),
+      });
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/admin/refusals/fallback', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      res.json({ fallback: switchboard.getRefusalFallback() });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/admin/refusals/fallback', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const fallback = switchboard.setRefusalFallback(req.body ?? {});
+      res.json({ fallback });
     } catch (error) {
       next(error);
     }

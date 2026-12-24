@@ -107,6 +107,12 @@ export const LIMITS = {
   boardTaskList: 100,
   boardTaskSummary: 4000,
   boardTaskId: 80,
+  refusalSummary: 200,
+  refusalSnippet: 2000,
+  refusalId: 80,
+  refusalList: 100,
+  refusalFallbackBots: 16,
+  refusalChannels: 32,
 } as const;
 
 export const MEETING_STATUSES = ['open', 'paused', 'concluded'] as const;

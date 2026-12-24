@@ -41,6 +41,7 @@
         <button type="button" id="view-access" data-view="access" aria-pressed="false" data-i18n="viewAccess">Access</button>
         <button type="button" id="view-meetings" data-view="meetings" aria-pressed="false" data-i18n="viewMeetings">Meeting Room</button>
         <button type="button" id="view-tasks" data-view="tasks" aria-pressed="false" data-i18n="viewTasks">Task Wall</button>
+        <button type="button" id="view-refusals" data-view="refusals" aria-pressed="false" data-i18n="viewRefusals">Refusals</button>
       </div>
       <button type="button" id="add-bot" class="add-bot" data-i18n="addBot">Add Bot</button>
       <div class="lang" role="group" id="lang-switch" data-i18n-aria="language">
@@ -501,6 +502,83 @@
           <section class="panel">
             <header><h2 data-i18n="taskWallCanceled">Canceled</h2></header>
             <div class="panel-body" id="tasks-col-canceled"></div>
+          </section>
+        </div>
+      </section>
+      <section id="refusals-view" class="refusals-view" hidden>
+        <div class="brain-toolbar">
+          <h2 data-i18n="refusalsTitle">Refusals</h2>
+          <p class="office-hint" data-i18n="refusalsHint">Reported refusals and clean handoffs. Detection is a heuristic. BotSwitchboard cannot see provider internals and does not bypass any provider safety policy.</p>
+        </div>
+        <div class="audit-toolbar">
+          <label class="brain-field">
+            <span data-i18n="adminToken">Admin token</span>
+            <input id="refusals-admin-token" type="password" autocomplete="off" data-i18n-placeholder="adminPlaceholder" placeholder="This tab only" />
+          </label>
+          <label>
+            <span data-i18n="refusalsBot">Bot</span>
+            <input id="refusals-bot" type="text" autocomplete="off" spellcheck="false" />
+          </label>
+          <label>
+            <span data-i18n="refusalsCategory">Category</span>
+            <select id="refusals-category">
+              <option value="" data-i18n="refusalsAllCategories">All categories</option>
+              <option value="security">security</option>
+              <option value="biology">biology</option>
+              <option value="policy">policy</option>
+              <option value="other">other</option>
+              <option value="unknown">unknown</option>
+            </select>
+          </label>
+          <button type="button" id="refusals-refresh" data-i18n="refreshNow">Refresh</button>
+        </div>
+        <div class="refusals-grid">
+          <section class="panel">
+            <header>
+              <h2 data-i18n="refusalsCounts">Counts</h2>
+            </header>
+            <div class="panel-body" id="refusals-counts"></div>
+          </section>
+          <section class="panel">
+            <header>
+              <h2 data-i18n="refusalsRecent">Recent events</h2>
+              <span class="hint" id="refusals-count"></span>
+            </header>
+            <div class="panel-body" id="refusals-list"></div>
+          </section>
+          <section class="panel">
+            <header>
+              <h2 data-i18n="refusalsFallback">Fallback order</h2>
+            </header>
+            <div class="panel-body">
+              <form id="refusals-fallback-form" class="meetings-form">
+                <label>
+                  <span data-i18n="refusalsGlobalOrder">Global fallback bots, comma-separated</span>
+                  <input id="refusals-fallback-global" type="text" autocomplete="off" spellcheck="false" />
+                </label>
+                <label>
+                  <span data-i18n="refusalsChannel">Channel override (optional)</span>
+                  <input id="refusals-fallback-channel" type="text" autocomplete="off" spellcheck="false" />
+                </label>
+                <label>
+                  <span data-i18n="refusalsChannelOrder">Channel fallback bots, comma-separated</span>
+                  <input id="refusals-fallback-channel-bots" type="text" autocomplete="off" spellcheck="false" />
+                </label>
+                <button type="submit" data-i18n="refusalsSaveFallback">Save fallback order</button>
+              </form>
+              <form id="refusals-handoff-form" class="meetings-form">
+                <label>
+                  <span data-i18n="refusalsHandoffId">Refusal id</span>
+                  <input id="refusals-handoff-id" type="text" autocomplete="off" spellcheck="false" />
+                </label>
+                <label>
+                  <span data-i18n="refusalsToBot">Target bot (optional)</span>
+                  <input id="refusals-handoff-to" type="text" autocomplete="off" spellcheck="false" />
+                </label>
+                <button type="submit" data-i18n="refusalsStartHandoff">Start refusal handoff</button>
+              </form>
+              <p id="refusals-result" class="compose-result" role="status"></p>
+            </div>
           </section>
         </div>
       </section>

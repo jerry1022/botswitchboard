@@ -9,7 +9,7 @@ import {
   resolveAuditHmacKey,
   verifyAuditChain,
 } from './audit.js';
-import { buildInitialConfig, defaultConfigPath, loadConfig, persistChannelAccess, persistHumanAlerts, syncBots, syncChannelAccess, syncHumanAlerts, writeConfig, type BotFile } from './config.js';
+import { buildInitialConfig, defaultConfigPath, loadConfig, persistChannelAccess, persistHumanAlerts, persistRefusalFallback, syncBots, syncChannelAccess, syncHumanAlerts, syncRefusalFallback, writeConfig, type BotFile } from './config.js';
 import { createSecret, createToken, redactSecrets } from './crypto.js';
 import { ensurePrivateDirectory, protectDesktopScope } from './permissions.js';
 import {
@@ -150,6 +150,7 @@ async function start(flags: Map<string, string | true>): Promise<void> {
   syncBots(store, loaded.file.bots);
   syncHumanAlerts(store, loaded.humanAlerts);
   syncChannelAccess(store, loaded.channelAccess);
+  syncRefusalFallback(store, loaded.refusalFallback);
   protectDesktopFiles(loaded.configPath, loaded.databasePath);
   const board = new Switchboard({
     store,
@@ -159,6 +160,7 @@ async function start(flags: Map<string, string | true>): Promise<void> {
     publicUrl: resolvePublicUrl(loaded.publicUrl, port),
     persistHumanAlerts: (file) => persistHumanAlerts(loaded.configPath, file),
     persistChannelAccess: (entries) => persistChannelAccess(loaded.configPath, entries),
+    persistRefusalFallback: (config) => persistRefusalFallback(loaded.configPath, config),
   });
   await serve(board, store, {
     host,

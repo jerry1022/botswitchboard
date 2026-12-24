@@ -78,6 +78,8 @@ const fileSchema = z
             checkpoint_handoff_created: z.boolean().optional(),
             checkpoint_handoff_unclaimed: z.boolean().optional(),
             audit_verify_failed: z.boolean().optional(),
+            refusal_reported: z.boolean().optional(),
+            refusal_handoff_created: z.boolean().optional(),
           })
           .strict()
           .optional(),
@@ -100,6 +102,18 @@ const fileSchema = z
       .strict()
       .optional(),
     channelAccess: channelAccessFileSchema.optional(),
+    refusalFallback: z
+      .object({
+        global: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/)).max(16).optional(),
+        channels: z
+          .record(
+            z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/),
+            z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/)).max(16),
+          )
+          .optional(),
+      })
+      .strict()
+      .optional(),
     bots: z.array(botSchema),
   })
   .strict();
@@ -121,6 +135,7 @@ export interface LoadedConfig {
   audit: AuditRetention;
   humanAlerts: HumanAlertsFile | undefined;
   channelAccess: ChannelAccessFileEntry[] | undefined;
+  refusalFallback: { global: string[]; channels: Record<string, string[]> } | undefined;
 }
 
 export function defaultConfigPath(): string {
@@ -249,6 +264,12 @@ export function loadConfig(configPath: string, overrides?: { host?: string; port
     },
     humanAlerts: file.humanAlerts,
     channelAccess: file.channelAccess ? parseChannelAccessFile(file.channelAccess) : undefined,
+    refusalFallback: file.refusalFallback
+      ? {
+          global: file.refusalFallback.global ?? [],
+          channels: file.refusalFallback.channels ?? {},
+        }
+      : undefined,
   };
 }
 
@@ -302,6 +323,33 @@ export function syncHumanAlerts(store: Store, file: HumanAlertsFile | undefined)
 export function persistHumanAlerts(configPath: string, file: HumanAlertsFile): void {
   const loaded = loadConfig(configPath);
   writeConfig(configPath, { ...loaded.file, humanAlerts: file });
+}
+
+export function syncRefusalFallback(
+  store: Store,
+  fallback: { global: string[]; channels: Record<string, string[]> } | undefined,
+): void {
+  if (!fallback) return;
+  for (const id of fallback.global) {
+    if (!store.getBot(id)) throw new Error(`Unknown bot ${id} in refusalFallback`);
+  }
+  for (const bots of Object.values(fallback.channels)) {
+    for (const id of bots) {
+      if (!store.getBot(id)) throw new Error(`Unknown bot ${id} in refusalFallback`);
+    }
+  }
+  store.setRefusalFallback(
+    { global: fallback.global, channels: fallback.channels },
+    new Date().toISOString(),
+  );
+}
+
+export function persistRefusalFallback(
+  configPath: string,
+  fallback: { global: string[]; channels: Record<string, string[]> },
+): void {
+  const loaded = loadConfig(configPath);
+  writeConfig(configPath, { ...loaded.file, refusalFallback: fallback });
 }
 
 export function syncBots(store: Store, bots: BotFile[]): void {

@@ -291,6 +291,31 @@
       botPauseSaved: 'Bot pause updated.',
       approvalDecided: 'Approval updated.',
       alreadyDecided: 'That approval was already decided.',
+      viewRefusals: 'Refusals',
+      refusalsTitle: 'Refusals',
+      refusalsHint: 'Reported refusals and clean handoffs. Detection is a heuristic. BotSwitchboard cannot see provider internals and does not bypass any provider safety policy.',
+      refusalsBot: 'Bot',
+      refusalsCategory: 'Category',
+      refusalsAllCategories: 'All categories',
+      refreshNow: 'Refresh',
+      refusalsCounts: 'Counts',
+      refusalsRecent: 'Recent events',
+      refusalsFallback: 'Fallback order',
+      refusalsGlobalOrder: 'Global fallback bots, comma-separated',
+      refusalsChannel: 'Channel override (optional)',
+      refusalsChannelOrder: 'Channel fallback bots, comma-separated',
+      refusalsSaveFallback: 'Save fallback order',
+      refusalsHandoffId: 'Refusal id',
+      refusalsToBot: 'Target bot (optional)',
+      refusalsStartHandoff: 'Start refusal handoff',
+      emptyRefusals: 'No refusal events yet.',
+      refusalsLoaded: '{n} refusal event(s)',
+      refusalsByBot: 'By bot',
+      refusalsByCategory: 'By category',
+      refusalsNeedToken: 'Admin token required for handoff and fallback edits.',
+      refusalsHandoffStarted: 'Refusal handoff started.',
+      refusalsFallbackSaved: 'Fallback order saved.',
+      refusalHandoff: 'Hand off',
       viewHandoffs: 'Handoffs',
       handoffsTitle: 'Handoffs',
       handoffsHint: 'Portable checkpoints for quota or context handoff. Copy Markdown or JSON. BotSwitchboard cannot read provider usage meters.',
@@ -463,6 +488,8 @@
       event_checkpoint_handoff_created: 'Checkpoint handoff created',
       event_checkpoint_handoff_unclaimed: 'Checkpoint handoff unclaimed',
       event_audit_verify_failed: 'Audit verification failed',
+      event_refusal_reported: 'Refusal reported',
+      event_refusal_handoff_created: 'Refusal handoff created',
       event_test: 'Test',
       delivery_sent: 'sent',
       delivery_failed: 'failed',
@@ -756,6 +783,31 @@
       botPauseSaved: '機器人暫停狀態已更新。',
       approvalDecided: '審批已更新。',
       alreadyDecided: '這筆審批已經決定過了。',
+      viewRefusals: '拒答',
+      refusalsTitle: '拒答',
+      refusalsHint: '已回報的拒答與乾淨接力。偵測只是啟發式規則。BotSwitchboard 看不到服務內部，也不會繞過任何服務的安全政策。',
+      refusalsBot: '機器人',
+      refusalsCategory: '類別',
+      refusalsAllCategories: '全部類別',
+      refreshNow: '重新整理',
+      refusalsCounts: '統計',
+      refusalsRecent: '最近事件',
+      refusalsFallback: '備援順序',
+      refusalsGlobalOrder: '全域備援機器人，以逗號分隔',
+      refusalsChannel: '頻道覆寫（選填）',
+      refusalsChannelOrder: '頻道備援機器人，以逗號分隔',
+      refusalsSaveFallback: '儲存備援順序',
+      refusalsHandoffId: '拒答 id',
+      refusalsToBot: '接手機器人（選填）',
+      refusalsStartHandoff: '開始拒答接力',
+      emptyRefusals: '還沒有拒答事件。',
+      refusalsLoaded: '{n} 筆拒答',
+      refusalsByBot: '依機器人',
+      refusalsByCategory: '依類別',
+      refusalsNeedToken: '接力與備援編輯需要管理員權杖。',
+      refusalsHandoffStarted: '已開始拒答接力。',
+      refusalsFallbackSaved: '已儲存備援順序。',
+      refusalHandoff: '接力',
       viewHandoffs: '交接',
       handoffsTitle: '交接',
       handoffsHint: '用量或上下文交接用的可攜式檢查點。可複製 Markdown 或 JSON。BotSwitchboard 讀不到各家服務的即時用量。',
@@ -928,6 +980,8 @@
       event_checkpoint_handoff_created: '已建立檢查點交接',
       event_checkpoint_handoff_unclaimed: '檢查點交接尚未認領',
       event_audit_verify_failed: '稽核驗證失敗',
+      event_refusal_reported: '已回報拒答',
+      event_refusal_handoff_created: '已建立拒答接力',
       event_test: '測試',
       delivery_sent: '已送出',
       delivery_failed: '失敗',
@@ -1042,6 +1096,10 @@
     meetingTurns: [],
     boardTasks: [],
     taskWallResultKey: '',
+    refusals: [],
+    refusalCounts: { by_bot: {}, by_category: {} },
+    refusalFallback: { global: [], channels: {} },
+    refusalsResultKey: '',
   };
 
   function knownLabel(key) {
@@ -1471,6 +1529,7 @@
     renderAccess();
     renderMeetings();
     renderTaskWall();
+    renderRefusals();
   }
 
   var AUDIT_EVENTS = [
@@ -1504,6 +1563,9 @@
     'board_task_claim',
     'board_task_update',
     'board_task_admin',
+    'refusal_report',
+    'refusal_handoff',
+    'refusal_fallback',
   ];
 
   function fillAuditEvents() {
@@ -1820,6 +1882,8 @@
     'checkpoint_handoff_created',
     'checkpoint_handoff_unclaimed',
     'audit_verify_failed',
+    'refusal_reported',
+    'refusal_handoff_created',
   ];
 
   function setAlertsResult(text) {
@@ -2424,6 +2488,166 @@
     });
   }
 
+  function setRefusalsResult(text, key) {
+    state.refusalsResultKey = key || '';
+    var node = document.getElementById('refusals-result');
+    if (node) node.textContent = key ? t(key) : text || '';
+  }
+
+  function splitBotList(value) {
+    return String(value || '')
+      .split(',')
+      .map(function (item) { return item.trim(); })
+      .filter(Boolean);
+  }
+
+  function renderCountMap(parent, titleKey, map) {
+    parent.appendChild(el('div', 'title', t(titleKey)));
+    var keys = Object.keys(map || {});
+    if (!keys.length) {
+      parent.appendChild(el('p', 'empty', t('none')));
+      return;
+    }
+    keys.sort();
+    for (var i = 0; i < keys.length; i += 1) {
+      parent.appendChild(el('div', 'handoff-meta', keys[i] + ': ' + String(map[keys[i]])));
+    }
+  }
+
+  function renderRefusals() {
+    var counts = document.getElementById('refusals-counts');
+    var list = document.getElementById('refusals-list');
+    var count = document.getElementById('refusals-count');
+    var globalInput = document.getElementById('refusals-fallback-global');
+    if (!counts || !list) return;
+    counts.replaceChildren();
+    renderCountMap(counts, 'refusalsByBot', state.refusalCounts && state.refusalCounts.by_bot);
+    renderCountMap(counts, 'refusalsByCategory', state.refusalCounts && state.refusalCounts.by_category);
+    var rows = state.refusals || [];
+    if (count) count.textContent = t('refusalsLoaded', { n: rows.length });
+    if (!rows.length) empty(list, 'emptyRefusals');
+    else {
+      list.replaceChildren();
+      for (var i = 0; i < rows.length; i += 1) {
+        (function (event) {
+          var card = el('article', 'handoff-card');
+          card.appendChild(el('div', 'title', event.task_summary || event.id || ''));
+          card.appendChild(el('span', 'badge', event.category || 'unknown'));
+          card.appendChild(
+            el(
+              'div',
+              'handoff-meta',
+              (event.bot_id || '') + ' · ' + (event.channel || '') + ' · ' + (event.id || ''),
+            ),
+          );
+          card.appendChild(el('div', 'handoff-meta', event.created_at || ''));
+          if (event.refused_snippet) card.appendChild(el('div', 'handoff-block', event.refused_snippet));
+          var actions = el('div', 'handoff-actions');
+          var button = el('button', '', t('refusalHandoff'));
+          button.type = 'button';
+          button.addEventListener('click', function () {
+            var idInput = document.getElementById('refusals-handoff-id');
+            if (idInput) idInput.value = event.id || '';
+          });
+          actions.appendChild(button);
+          card.appendChild(actions);
+          list.appendChild(card);
+        })(rows[i]);
+      }
+    }
+    if (globalInput && document.activeElement !== globalInput) {
+      globalInput.value = ((state.refusalFallback && state.refusalFallback.global) || []).join(', ');
+    }
+  }
+
+  function loadRefusals() {
+    var params = [];
+    var bot = document.getElementById('refusals-bot');
+    var category = document.getElementById('refusals-category');
+    if (bot && bot.value.trim()) params.push('bot=' + encodeURIComponent(bot.value.trim()));
+    if (category && category.value) params.push('category=' + encodeURIComponent(category.value));
+    var url = '/api/refusals' + (params.length ? '?' + params.join('&') : '');
+    return getJson(url).then(function (body) {
+      state.refusals = (body && body.refusals) || [];
+      state.refusalCounts = (body && body.counts) || { by_bot: {}, by_category: {} };
+      state.refusalFallback = (body && body.fallback) || { global: [], channels: {} };
+      renderRefusals();
+    }).catch(function () {
+      setRefusalsResult('', 'writeFailed');
+    });
+  }
+
+  function saveRefusalFallback(event) {
+    event.preventDefault();
+    var token = readAdmin();
+    if (!token) {
+      setRefusalsResult('', 'refusalsNeedToken');
+      return;
+    }
+    rememberAdmin(token);
+    var globalInput = document.getElementById('refusals-fallback-global');
+    var channelInput = document.getElementById('refusals-fallback-channel');
+    var channelBots = document.getElementById('refusals-fallback-channel-bots');
+    var payload = { global: splitBotList(globalInput && globalInput.value) };
+    var channel = channelInput && channelInput.value.trim();
+    if (channel) {
+      payload.channels = {};
+      payload.channels[channel] = splitBotList(channelBots && channelBots.value);
+    }
+    fetch('/api/admin/refusals/fallback', {
+      method: 'PUT',
+      headers: adminHeaders(token),
+      body: JSON.stringify(payload),
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          setRefusalsResult(errorText(body && body.error));
+          return;
+        }
+        state.refusalFallback = (body && body.fallback) || payload;
+        setRefusalsResult('', 'refusalsFallbackSaved');
+        renderRefusals();
+      });
+    }).catch(function () {
+      setRefusalsResult('', 'writeFailed');
+    });
+  }
+
+  function startRefusalHandoff(event) {
+    event.preventDefault();
+    var token = readAdmin();
+    if (!token) {
+      setRefusalsResult('', 'refusalsNeedToken');
+      return;
+    }
+    rememberAdmin(token);
+    var idInput = document.getElementById('refusals-handoff-id');
+    var toInput = document.getElementById('refusals-handoff-to');
+    var id = idInput && idInput.value.trim();
+    if (!id) {
+      setRefusalsResult('', 'invalidInput');
+      return;
+    }
+    var payload = {};
+    if (toInput && toInput.value.trim()) payload.to_bot = toInput.value.trim();
+    fetch('/api/admin/refusals/' + encodeURIComponent(id) + '/handoff', {
+      method: 'POST',
+      headers: adminHeaders(token),
+      body: JSON.stringify(payload),
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          setRefusalsResult(errorText((body && (body.error || body.message)) || ''));
+          return;
+        }
+        setRefusalsResult('', 'refusalsHandoffStarted');
+        loadRefusals();
+      });
+    }).catch(function () {
+      setRefusalsResult('', 'writeFailed');
+    });
+  }
+
   function getJson(url) {
     return fetch(url, { headers: { accept: 'application/json' } }).then(function (response) {
       if (!response.ok) throw new Error('status');
@@ -2663,6 +2887,7 @@
       getJson('/api/checkpoints').catch(function () { return { checkpoints: [] }; }),
       getJson('/api/meetings').catch(function () { return { meetings: [] }; }),
       getJson('/api/board-tasks').catch(function () { return { tasks: [] }; }),
+      getJson('/api/refusals').catch(function () { return { refusals: [], counts: { by_bot: {}, by_category: {} }, fallback: { global: [], channels: {} } }; }),
     ]).then(function (pack) {
       state.data = pack[0];
       state.office = pack[1];
@@ -2679,6 +2904,9 @@
       state.checkpoints = (pack[8] && pack[8].checkpoints) || [];
       state.meetings = (pack[9] && pack[9].meetings) || [];
       state.boardTasks = (pack[10] && pack[10].tasks) || [];
+      state.refusals = (pack[11] && pack[11].refusals) || [];
+      state.refusalCounts = (pack[11] && pack[11].counts) || { by_bot: {}, by_category: {} };
+      state.refusalFallback = (pack[11] && pack[11].fallback) || { global: [], channels: {} };
       if (state.selectedMeeting) {
         var keepMeeting = null;
         for (var m = 0; m < state.meetings.length; m += 1) {
@@ -2706,7 +2934,7 @@
   function readView() {
     try {
       var stored = localStorage.getItem(VIEW_KEY);
-      if (stored === 'classic' || stored === 'office3d' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit' || stored === 'alerts' || stored === 'access' || stored === 'meetings' || stored === 'tasks') return stored;
+      if (stored === 'classic' || stored === 'office3d' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit' || stored === 'alerts' || stored === 'access' || stored === 'meetings' || stored === 'tasks' || stored === 'refusals') return stored;
       return 'office';
     } catch (error) {
       return 'office';
@@ -2725,6 +2953,7 @@
     var accessOn = state.view === 'access';
     var meetingsOn = state.view === 'meetings';
     var tasksOn = state.view === 'tasks';
+    var refusalsOn = state.view === 'refusals';
     var classic = document.getElementById('classic-view');
     var officeView = document.getElementById('office-view');
     var office3dView = document.getElementById('office3d-view');
@@ -2736,6 +2965,7 @@
     var accessView = document.getElementById('access-view');
     var meetingsView = document.getElementById('meetings-view');
     var tasksView = document.getElementById('tasks-view');
+    var refusalsView = document.getElementById('refusals-view');
     if (classic) classic.hidden = !classicOn;
     if (officeView) officeView.hidden = !office;
     if (office3dView) office3dView.hidden = !office3d;
@@ -2747,6 +2977,7 @@
     if (accessView) accessView.hidden = !accessOn;
     if (meetingsView) meetingsView.hidden = !meetingsOn;
     if (tasksView) tasksView.hidden = !tasksOn;
+    if (refusalsView) refusalsView.hidden = !refusalsOn;
     var officeBtn = document.getElementById('view-office');
     var office3dBtn = document.getElementById('view-office3d');
     var classicBtn = document.getElementById('view-classic');
@@ -2758,6 +2989,7 @@
     var accessBtn = document.getElementById('view-access');
     var meetingsBtn = document.getElementById('view-meetings');
     var tasksBtn = document.getElementById('view-tasks');
+    var refusalsBtn = document.getElementById('view-refusals');
     if (officeBtn) officeBtn.setAttribute('aria-pressed', office ? 'true' : 'false');
     if (office3dBtn) office3dBtn.setAttribute('aria-pressed', office3d ? 'true' : 'false');
     if (classicBtn) classicBtn.setAttribute('aria-pressed', classicOn ? 'true' : 'false');
@@ -2769,12 +3001,13 @@
     if (accessBtn) accessBtn.setAttribute('aria-pressed', accessOn ? 'true' : 'false');
     if (meetingsBtn) meetingsBtn.setAttribute('aria-pressed', meetingsOn ? 'true' : 'false');
     if (tasksBtn) tasksBtn.setAttribute('aria-pressed', tasksOn ? 'true' : 'false');
+    if (refusalsBtn) refusalsBtn.setAttribute('aria-pressed', refusalsOn ? 'true' : 'false');
     if (window.BotOffice) window.BotOffice.setActive(office);
     if (window.BotOffice3D) window.BotOffice3D.setActive(office3d);
   }
 
   function setView(view) {
-    state.view = view === 'classic' || view === 'office3d' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' || view === 'alerts' || view === 'access' || view === 'meetings' || view === 'tasks' ? view : 'office';
+    state.view = view === 'classic' || view === 'office3d' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' || view === 'alerts' || view === 'access' || view === 'meetings' || view === 'tasks' || view === 'refusals' ? view : 'office';
     try {
       localStorage.setItem(VIEW_KEY, state.view);
     } catch (error) {
@@ -2795,6 +3028,7 @@
     }
     applyI18n();
     setMeetingsResult('');
+    if (state.refusalsResultKey) setRefusalsResult('', state.refusalsResultKey);
     render();
     if (source !== 'desktop') {
       var desktop = desktopBridge();
@@ -3051,7 +3285,9 @@
     var alertsAdmin = document.getElementById('alerts-admin-token');
     var meetingsAdmin = document.getElementById('meetings-admin-token');
     var tasksAdmin = document.getElementById('tasks-admin-token');
+    var refusalsAdmin = document.getElementById('refusals-admin-token');
     var token = modalAdmin ? modalAdmin.value.trim() : '';
+    if (!token && refusalsAdmin) token = refusalsAdmin.value.trim();
     if (!token && tasksAdmin) token = tasksAdmin.value.trim();
     if (!token && meetingsAdmin) token = meetingsAdmin.value.trim();
     if (!token && alertsAdmin) token = alertsAdmin.value.trim();
@@ -3071,6 +3307,7 @@
     var alertsAdmin = document.getElementById('alerts-admin-token');
     var meetingsAdmin = document.getElementById('meetings-admin-token');
     var tasksAdmin = document.getElementById('tasks-admin-token');
+    var refusalsAdmin = document.getElementById('refusals-admin-token');
     if (footer) footer.value = token;
     if (modalAdmin) modalAdmin.value = token;
     if (brainAdmin) brainAdmin.value = token;
@@ -3079,6 +3316,7 @@
     if (alertsAdmin) alertsAdmin.value = token;
     if (meetingsAdmin) meetingsAdmin.value = token;
     if (tasksAdmin) tasksAdmin.value = token;
+    if (refusalsAdmin) refusalsAdmin.value = token;
     try {
       if (token) sessionStorage.setItem(ADMIN_KEY, token);
       else sessionStorage.removeItem(ADMIN_KEY);
@@ -3734,6 +3972,24 @@
   if (tasksFilterChannel) tasksFilterChannel.addEventListener('change', function () { loadTaskWall(); });
   var tasksFilterTag = document.getElementById('tasks-filter-tag');
   if (tasksFilterTag) tasksFilterTag.addEventListener('change', function () { loadTaskWall(); });
+  document.getElementById('view-refusals').addEventListener('click', function () { setView('refusals'); loadRefusals(); });
+  var refusalsRefresh = document.getElementById('refusals-refresh');
+  if (refusalsRefresh) refusalsRefresh.addEventListener('click', function () { loadRefusals(); });
+  var refusalsAdmin = document.getElementById('refusals-admin-token');
+  if (refusalsAdmin) {
+    refusalsAdmin.addEventListener('change', function () {
+      rememberAdmin(refusalsAdmin.value.trim());
+    });
+  }
+  var refusalsFallbackForm = document.getElementById('refusals-fallback-form');
+  if (refusalsFallbackForm) refusalsFallbackForm.addEventListener('submit', saveRefusalFallback);
+  var refusalsHandoffForm = document.getElementById('refusals-handoff-form');
+  if (refusalsHandoffForm) refusalsHandoffForm.addEventListener('submit', startRefusalHandoff);
+  ['refusals-bot', 'refusals-category'].forEach(function (id) {
+    var node = document.getElementById(id);
+    if (!node) return;
+    node.addEventListener('change', function () { loadRefusals(); });
+  });
   var meetingsRefresh = document.getElementById('meetings-refresh');
   if (meetingsRefresh) meetingsRefresh.addEventListener('click', function () { loadMeetings(); });
   var meetingsAdmin = document.getElementById('meetings-admin-token');
@@ -3836,6 +4092,8 @@
     if (saved && savedAuditAdmin) savedAuditAdmin.value = saved;
     var savedMeetingsAdmin = document.getElementById('meetings-admin-token');
     if (saved && savedMeetingsAdmin) savedMeetingsAdmin.value = saved;
+    var savedRefusalsAdmin = document.getElementById('refusals-admin-token');
+    if (saved && savedRefusalsAdmin) savedRefusalsAdmin.value = saved;
   } catch (error) {
     /* ignore */
   }
