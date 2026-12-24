@@ -38,6 +38,8 @@ const bundle = [
   browserCircuit.trim(),
   readFileSync(resolve(site, 'i18n.js'), 'utf8').trim(),
   readFileSync(resolve(site, 'office.js'), 'utf8').trim(),
+  readFileSync(resolve(root, 'public/office3d-math.js'), 'utf8').trim(),
+  readFileSync(resolve(root, 'public/office3d.js'), 'utf8').trim(),
   readFileSync(resolve(site, 'app.js'), 'utf8').trim(),
   '',
 ].join('\n\n');

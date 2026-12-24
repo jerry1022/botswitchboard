@@ -53,6 +53,22 @@
           aria-label="Pixel office with four simulated bots at their desks"
         ></canvas>
       </section>
+      <section class="office-wrap office3d-demo" aria-labelledby="office3d-heading">
+        <div class="office-head">
+          <h2 id="office3d-heading" data-i18n="office3d">Live 3D office</h2>
+          <div class="office3d-zoom">
+            <button type="button" id="office3d-zoom-out" data-i18n="zoomOut">Zoom out</button>
+            <button type="button" id="office3d-zoom-in" data-i18n="zoomIn">Zoom in</button>
+            <button type="button" id="office3d-reset" data-i18n="office3dReset">Reset View</button>
+          </div>
+        </div>
+        <p class="hint" data-i18n="office3dHint">Drag to orbit, scroll or pinch to zoom. This view follows the same simulated bots.</p>
+        <div class="office3d-wrap" id="office3d-wrap">
+          <canvas id="office3d-canvas" width="960" height="420" role="img" data-i18n-aria="office3dCanvas" aria-label="Live 3D office with simulated bots"></canvas>
+          <span id="office3d-canvas-label" class="sr" data-i18n="office3dCanvas">Live 3D office</span>
+          <p id="office3d-empty" hidden></p>
+        </div>
+      </section>
       <section class="controls" aria-labelledby="controls-heading">
         <h2 id="controls-heading" data-i18n="controls">Circuit breaker</h2>
         <div class="sliders">

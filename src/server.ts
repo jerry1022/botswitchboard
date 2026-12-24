@@ -37,6 +37,7 @@ import {
   sendUnauthorizedMcp,
 } from './oauth-http.js';
 import { deriveOffice, parseOfficeSignalLimit } from './office.js';
+import { deriveOffice3D } from './office3d.js';
 import { connectPresets } from './presets.js';
 import type { Switchboard } from './service.js';
 import type { Store } from './store.js';
@@ -1007,6 +1008,24 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     res.json(deriveOffice(switchboard.overview(), parsed.signalLimit ? { signalLimit: parsed.signalLimit } : {}));
   });
 
+  app.get('/api/office3d', (_req, res) => {
+    const overview = switchboard.overview();
+    res.json(
+      deriveOffice3D({
+        now: overview.now,
+        demo: overview.demo,
+        bots: overview.bots,
+        messages: overview.messages,
+        tasks: overview.tasks,
+        memory: overview.memory,
+        wakes: overview.wakes,
+        approvals: overview.approvals,
+        channels: overview.channels,
+        killSwitchPaused: overview.killSwitch.wakesPaused,
+      }),
+    );
+  });
+
   app.post('/api/messages', async (req, res, next) => {
     try {
       if (!requireAdmin(req, res)) return;
@@ -1102,6 +1121,8 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   app.get('/dashboard.css', (_req, res) => sendAsset(res, 'dashboard.css', 'text/css; charset=utf-8'));
   app.get('/dashboard.js', (_req, res) => sendAsset(res, 'dashboard.js', 'text/javascript; charset=utf-8'));
   app.get('/office.js', (_req, res) => sendAsset(res, 'office.js', 'text/javascript; charset=utf-8'));
+  app.get('/office3d-math.js', (_req, res) => sendAsset(res, 'office3d-math.js', 'text/javascript; charset=utf-8'));
+  app.get('/office3d.js', (_req, res) => sendAsset(res, 'office3d.js', 'text/javascript; charset=utf-8'));
   app.get('/favicon.svg', (_req, res) => sendAsset(res, 'favicon.svg', 'image/svg+xml'));
 
   app.options('/mcp', mcpCors);

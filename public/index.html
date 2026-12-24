@@ -28,6 +28,7 @@
       </div>
       <div class="view-switch" role="group" id="view-switch" data-i18n-aria="view">
         <button type="button" id="view-office" data-view="office" aria-pressed="true" data-i18n="viewOffice">Office</button>
+        <button type="button" id="view-office3d" data-view="office3d" aria-pressed="false" data-i18n="viewOffice3d">3D Office</button>
         <button type="button" id="view-classic" data-view="classic" aria-pressed="false" data-i18n="viewClassic">Board</button>
         <button type="button" id="view-brain" data-view="brain" aria-pressed="false" data-i18n="viewBrain">Shared Brain</button>
         <button type="button" id="view-approvals" data-view="approvals" aria-pressed="false">
@@ -462,6 +463,43 @@
           <div id="office-roster" role="listbox" data-i18n-aria="roster"></div>
         </div>
       </section>
+      <section id="office3d-view" class="office-view office3d-view" hidden>
+        <div class="office-toolbar">
+          <h2 data-i18n="office3dTitle">Live 3D office</h2>
+          <ul class="office-legend">
+            <li><i class="swatch working" aria-hidden="true"></i><span data-i18n="statusWorking">Working</span></li>
+            <li><i class="swatch online" aria-hidden="true"></i><span data-i18n="statusOnline">Online</span></li>
+            <li><i class="swatch waiting" aria-hidden="true"></i><span data-i18n="statusWaiting">Waiting for approval</span></li>
+            <li><i class="swatch paused" aria-hidden="true"></i><span data-i18n="statusPaused">Paused</span></li>
+            <li><i class="swatch idle" aria-hidden="true"></i><span data-i18n="statusIdle">Idle</span></li>
+          </ul>
+          <p class="office-hint" data-i18n="office3dHint">Drag to orbit, right-drag or Shift-drag to pan, and scroll or pinch to zoom. Click a desk to inspect a bot.</p>
+          <label class="office3d-toggle"><input id="office3d-labels" type="checkbox" checked /> <span data-i18n="office3dLabels">Labels</span></label>
+          <label class="office3d-toggle"><input id="office3d-zones" type="checkbox" checked /> <span data-i18n="office3dZones">Zones</span></label>
+          <div class="zoom" role="group" data-i18n-aria="zoom">
+            <button type="button" id="office3d-zoom-out" data-i18n="zoomOut">Zoom out</button>
+            <button type="button" id="office3d-zoom-in" data-i18n="zoomIn">Zoom in</button>
+            <button type="button" id="office3d-reset" data-i18n="office3dReset">Reset View</button>
+          </div>
+          <div class="zoom" role="group" data-i18n-aria="office3dPresets">
+            <button type="button" id="office3d-overview" data-i18n="office3dOverview">Overview</button>
+            <button type="button" id="office3d-isometric" data-i18n="office3dIsometric">Isometric</button>
+            <button type="button" id="office3d-topdown" data-i18n="office3dTopdown">Top-Down</button>
+          </div>
+        </div>
+        <div class="office-stage">
+          <div class="office-canvas-wrap office3d-wrap" id="office3d-wrap">
+            <canvas id="office3d-canvas" width="1280" height="720"></canvas>
+            <span id="office3d-canvas-label" class="sr" data-i18n="office3dCanvas">Live 3D office</span>
+            <p id="office3d-empty" class="office3d-empty" hidden data-i18n="office3dEmpty">The office is ready. Add a bot to seat the first desk.</p>
+          </div>
+          <aside id="office3d-inspector" class="inspector"></aside>
+        </div>
+        <div class="office-roster-bar">
+          <span class="office-roster-label" data-i18n="rosterBar">Roster</span>
+          <div id="office3d-roster" role="listbox" data-i18n-aria="roster"></div>
+        </div>
+      </section>
     </main>
     <footer class="foot">
       <p><span data-i18n="readonly">Read-only view. Agents write through MCP.</span> <span class="dim" data-i18n="refresh">Refreshes every 3 seconds.</span></p>
@@ -559,6 +597,8 @@
       </div>
     </div>
     <script src="/office.js"></script>
+    <script src="/office3d-math.js"></script>
+    <script src="/office3d.js"></script>
     <script src="/dashboard.js"></script>
   </body>
 </html>

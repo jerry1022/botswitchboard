@@ -319,7 +319,7 @@ describe('office state', () => {
 
   it('keeps the dashboard scripts free of HTML injection sinks', () => {
     const banned = ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function'];
-    for (const name of ['public/dashboard.js', 'public/office.js', 'public/index.html']) {
+    for (const name of ['public/dashboard.js', 'public/office.js', 'public/office3d.js', 'public/office3d-math.js', 'public/index.html']) {
       const file = readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
       for (const token of banned) expect(file.includes(token), `${name} ${token}`).toBe(false);
     }

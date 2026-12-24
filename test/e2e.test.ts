@@ -177,6 +177,8 @@ describe('http and mcp', () => {
     expect(html).toContain('繁體中文');
     expect(html).toContain('/dashboard.js');
     expect(html).toContain('/office.js');
+    expect(html).toContain('/office3d.js');
+    expect(html).toContain('3D Office');
     expect(html).not.toContain('innerHTML');
     expect(html).not.toContain('<script>');
 
@@ -192,9 +194,11 @@ describe('http and mcp', () => {
 
     const script = readFileSync(new URL('../public/dashboard.js', import.meta.url), 'utf8');
     const officeScript = readFileSync(new URL('../public/office.js', import.meta.url), 'utf8');
+    const office3dScript = readFileSync(new URL('../public/office3d.js', import.meta.url), 'utf8');
     for (const banned of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function']) {
       expect(script.includes(banned), banned).toBe(false);
       expect(officeScript.includes(banned), `office ${banned}`).toBe(false);
+      expect(office3dScript.includes(banned), `office3d ${banned}`).toBe(false);
     }
     expect(script).toContain('botswitchboard.lang');
     expect(script).toContain('斷路器運作中');
