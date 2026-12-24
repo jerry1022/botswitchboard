@@ -9,7 +9,7 @@ import {
   resolveAuditHmacKey,
   verifyAuditChain,
 } from './audit.js';
-import { buildInitialConfig, defaultConfigPath, loadConfig, persistChannelAccess, persistHumanAlerts, syncBots, syncChannelAccess, syncHumanAlerts, writeConfig, type BotFile } from './config.js';
+import { buildInitialConfig, defaultConfigPath, loadConfig, persistChannelAccess, persistHumanAlerts, persistUsageBudget, syncBots, syncChannelAccess, syncHumanAlerts, syncUsageBudget, writeConfig, type BotFile } from './config.js';
 import { createSecret, createToken, redactSecrets } from './crypto.js';
 import { ensurePrivateDirectory, protectDesktopScope } from './permissions.js';
 import {
@@ -76,6 +76,8 @@ Usage:
   botswitchboard checkpoint export <id> [--config path] [--format md|json] [--out path]
   botswitchboard channel list [--config path]
   botswitchboard channel set --channel <name> --mode open|restricted [--member bot:read|write ...] [--config path]
+  botswitchboard usage list [--config path]
+  botswitchboard usage export --csv [--config path] [--kind events|summary] [--out path]
 
 Vendors: ${VENDORS.join(', ')}
 Wake modes: webhook, poll, email_webhook
@@ -150,6 +152,7 @@ async function start(flags: Map<string, string | true>): Promise<void> {
   syncBots(store, loaded.file.bots);
   syncHumanAlerts(store, loaded.humanAlerts);
   syncChannelAccess(store, loaded.channelAccess);
+  syncUsageBudget(store, loaded.usageBudget);
   protectDesktopFiles(loaded.configPath, loaded.databasePath);
   const board = new Switchboard({
     store,
@@ -159,6 +162,7 @@ async function start(flags: Map<string, string | true>): Promise<void> {
     publicUrl: resolvePublicUrl(loaded.publicUrl, port),
     persistHumanAlerts: (file) => persistHumanAlerts(loaded.configPath, file),
     persistChannelAccess: (entries) => persistChannelAccess(loaded.configPath, entries),
+    persistUsageBudget: (budget) => persistUsageBudget(loaded.configPath, budget),
   });
   await serve(board, store, {
     host,
@@ -539,6 +543,62 @@ async function channelSet(flags: Map<string, string | true>): Promise<void> {
   }
 }
 
+async function usageCommand(flags: Map<string, string | true>, positionals: string[]): Promise<void> {
+  const sub = positionals[1];
+  if (sub === 'list') return usageList(flags);
+  if (sub === 'export') return usageExport(flags);
+  console.error('usage requires list or export');
+  process.exitCode = 1;
+}
+
+function openUsageBoard(configPath: string): { store: Store; board: Switchboard } {
+  const { store, loaded } = openConfiguredStore(configPath);
+  syncBots(store, loaded.file.bots);
+  syncUsageBudget(store, loaded.usageBudget);
+  const board = new Switchboard({
+    store,
+    circuit: loaded.circuit,
+    allowPrivateWebhooks: loaded.allowPrivateWebhooks,
+    localWebhookAllowlist: loaded.localWebhookAllowlist,
+    publicUrl: loaded.publicUrl || 'http://127.0.0.1',
+  });
+  return { store, board };
+}
+
+async function usageList(flags: Map<string, string | true>): Promise<void> {
+  const configPath = resolve(flagString(flags, 'config') ?? defaultConfigPath());
+  const { store, board } = openUsageBoard(configPath);
+  try {
+    process.stdout.write(`${JSON.stringify(board.usageDashboard(), null, 2)}\n`);
+  } finally {
+    store.close();
+  }
+}
+
+async function usageExport(flags: Map<string, string | true>): Promise<void> {
+  if (flags.get('csv') !== true) {
+    console.error('usage export requires --csv');
+    process.exitCode = 1;
+    return;
+  }
+  const kindFlag = flagString(flags, 'kind') ?? 'events';
+  if (kindFlag !== 'events' && kindFlag !== 'summary') {
+    console.error('kind must be events or summary');
+    process.exitCode = 1;
+    return;
+  }
+  const configPath = resolve(flagString(flags, 'config') ?? defaultConfigPath());
+  const { store, board } = openUsageBoard(configPath);
+  try {
+    const exported = board.exportUsageCsv(kindFlag);
+    const out = flagString(flags, 'out');
+    if (out) writeFileSync(resolve(out), exported.body, { encoding: 'utf8', mode: 0o600 });
+    else process.stdout.write(exported.body);
+  } finally {
+    store.close();
+  }
+}
+
 async function main(): Promise<void> {
   const { flags, positionals } = parseArgs(process.argv.slice(2));
   const command = positionals[0] ?? 'help';
@@ -553,6 +613,7 @@ async function main(): Promise<void> {
   if (command === 'audit') return auditCommand(flags, positionals);
   if (command === 'checkpoint') return checkpointCommand(flags, positionals);
   if (command === 'channel') return channelCommand(flags, positionals);
+  if (command === 'usage') return usageCommand(flags, positionals);
   console.error(`Unknown command ${command}`);
   help();
   process.exitCode = 1;

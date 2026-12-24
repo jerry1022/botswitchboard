@@ -672,6 +672,40 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     });
   });
 
+  app.get('/api/usage', (_req, res) => {
+    res.setHeader('cache-control', 'no-store');
+    res.json(switchboard.usageDashboard());
+  });
+
+  app.get('/api/admin/usage/export', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const kind = typeof req.query.kind === 'string' ? req.query.kind : 'events';
+      if (kind !== 'events' && kind !== 'summary') {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const exported = switchboard.exportUsageCsv(kind);
+      res.setHeader('content-type', exported.contentType);
+      res.setHeader('content-disposition', `attachment; filename="${exported.filename}"`);
+      res.status(200).send(exported.body);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/admin/usage/caps', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const budget = switchboard.updateUsageBudget(req.body);
+      res.json({ budget, notice: switchboard.usageDashboard().notice });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get('/api/meetings', (req, res, next) => {
     try {
       res.setHeader('cache-control', 'no-store');

@@ -125,7 +125,7 @@ describe('task wall store', () => {
     stores.push(store);
     const version = new DatabaseSync(path);
     const row = version.prepare(`SELECT value FROM schema_meta WHERE key = 'version'`).get() as { value: string };
-    expect(row.value).toBe('11');
+    expect(row.value).toBe('12');
     const table = version.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'board_tasks'`).get() as
       | { name: string }
       | undefined;

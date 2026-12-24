@@ -107,6 +107,10 @@ export const LIMITS = {
   boardTaskList: 100,
   boardTaskSummary: 4000,
   boardTaskId: 80,
+  usageTokensPerField: 10_000_000,
+  usageModel: 80,
+  usageRef: 80,
+  usageExport: 10_000,
 } as const;
 
 export const MEETING_STATUSES = ['open', 'paused', 'concluded'] as const;

@@ -376,6 +376,37 @@
       priorityUrgent: 'Urgent',
       claimed: 'claimed',
       canceled: 'canceled',
+      viewUsage: 'Usage',
+      usageTitle: 'Usage',
+      usageHint: 'Self-reported token and cost totals by bot. BotSwitchboard does not verify these figures against provider meters. Caps pause a bot until a human resumes it.',
+      usageNotice: 'Usage figures are self-reported by bots and are not verified.',
+      usageRefresh: 'Refresh',
+      usageExportCsv: 'Export CSV',
+      usageTable: 'Per-bot usage',
+      usageCaps: 'Daily caps',
+      usageCapsHint: 'Optional UTC-day caps. Empty means no cap. Crossing a cap pauses that bot. Resume stays a human action.',
+      usageGlobalTokens: 'Global daily tokens',
+      usageGlobalCost: 'Global daily cost (USD)',
+      usageBotId: 'Bot id',
+      usageBotTokens: 'Bot daily tokens',
+      usageBotCost: 'Bot daily cost (USD)',
+      usageSaveCaps: 'Save caps',
+      usageNeedToken: 'Admin token required to save caps or export CSV.',
+      usageEmpty: 'No usage reports yet.',
+      usageSaved: 'Usage caps saved.',
+      usageExported: 'CSV export started.',
+      usageTodayTokens: 'Today tokens',
+      usageTodayCost: 'Today cost',
+      usageWeekTokens: '7-day tokens',
+      usageWeekCost: '7-day cost',
+      usageCapStatus: 'Cap status',
+      usageCapOk: 'within cap',
+      usageCapCrossed: 'cap crossed',
+      usagePaused: 'paused',
+      usageGlobalToday: 'Global today',
+      usageGlobalWeek: 'Global 7 days',
+      usageUtcDay: 'UTC day {day}',
+      event_budget_guard_tripped: 'Budget Guard tripped',
       meetingsTitle: 'Meeting Room',
       meetingsHint: 'Host a structured brainstorm. Bots propose ideas, ask questions, and discuss until max rounds. Writes need the admin token. Meeting speech does not wake other bots.',
       meetingsRefresh: 'Refresh',
@@ -841,6 +872,37 @@
       priorityUrgent: '緊急',
       claimed: '已認領',
       canceled: '已取消',
+      viewUsage: '用量',
+      usageTitle: '用量',
+      usageHint: '各機器人自行回報的權杖與費用合計。BotSwitchboard 不會向服務商儀表核對這些數字。超過上限會暫停該機器人，直到人類恢復。',
+      usageNotice: '用量數字由機器人自行回報，系統不會驗證。',
+      usageRefresh: '重新整理',
+      usageExportCsv: '匯出 CSV',
+      usageTable: '各機器人用量',
+      usageCaps: '每日上限',
+      usageCapsHint: '選填的 UTC 日上限。留空表示不設限。超過上限會暫停該機器人。恢復仍須由人類操作。',
+      usageGlobalTokens: '全域每日權杖',
+      usageGlobalCost: '全域每日費用（美元）',
+      usageBotId: '機器人 id',
+      usageBotTokens: '機器人每日權杖',
+      usageBotCost: '機器人每日費用（美元）',
+      usageSaveCaps: '儲存上限',
+      usageNeedToken: '儲存上限或匯出 CSV 需要管理員權杖。',
+      usageEmpty: '還沒有用量回報。',
+      usageSaved: '已儲存用量上限。',
+      usageExported: '已開始匯出 CSV。',
+      usageTodayTokens: '今日權杖',
+      usageTodayCost: '今日費用',
+      usageWeekTokens: '7 日權杖',
+      usageWeekCost: '7 日費用',
+      usageCapStatus: '上限狀態',
+      usageCapOk: '未超上限',
+      usageCapCrossed: '已超上限',
+      usagePaused: '已暫停',
+      usageGlobalToday: '全域今日',
+      usageGlobalWeek: '全域 7 日',
+      usageUtcDay: 'UTC 日期 {day}',
+      event_budget_guard_tripped: '預算守門觸發',
       meetingsTitle: '會議室',
       meetingsHint: '主持結構化腦力激盪。機器人提出想法、提問並互相討論，直到達到回合上限。寫入需要管理員權杖。會議發言不會喚醒其他機器人。',
       meetingsRefresh: '重新整理',
@@ -1040,6 +1102,7 @@
     meetings: [],
     selectedMeeting: null,
     meetingTurns: [],
+    usage: null,
     boardTasks: [],
     taskWallResultKey: '',
   };
@@ -1471,6 +1534,7 @@
     renderAccess();
     renderMeetings();
     renderTaskWall();
+    renderUsage();
   }
 
   var AUDIT_EVENTS = [
@@ -1504,6 +1568,9 @@
     'board_task_claim',
     'board_task_update',
     'board_task_admin',
+    'usage_report',
+    'budget_guard',
+    'usage_budget',
   ];
 
   function fillAuditEvents() {
@@ -1820,6 +1887,7 @@
     'checkpoint_handoff_created',
     'checkpoint_handoff_unclaimed',
     'audit_verify_failed',
+    'budget_guard_tripped',
   ];
 
   function setAlertsResult(text) {
@@ -2424,6 +2492,189 @@
     });
   }
 
+  function setUsageResult(text) {
+    var node = document.getElementById('usage-result');
+    if (node) node.textContent = text || '';
+  }
+
+  function usageAdminToken() {
+    var field = document.getElementById('usage-admin-token');
+    var typed = field ? field.value.trim() : '';
+    return typed || readAdmin();
+  }
+
+  function loadUsage(keepResult) {
+    return getJson('/api/usage').then(function (body) {
+      state.usage = body;
+      if (!keepResult) setUsageResult('');
+      renderUsage();
+    }).catch(function () {
+      if (!keepResult) setUsageResult(t('writeFailed'));
+    });
+  }
+
+  function renderUsage() {
+    var tableRoot = document.getElementById('usage-table');
+    var totalsRoot = document.getElementById('usage-totals');
+    var dayNode = document.getElementById('usage-day');
+    var notice = document.getElementById('usage-notice');
+    if (!tableRoot) return;
+    tableRoot.replaceChildren();
+    if (totalsRoot) totalsRoot.replaceChildren();
+    var data = state.usage;
+    if (notice) notice.textContent = t('usageNotice');
+    if (dayNode) dayNode.textContent = data && data.utcDay ? t('usageUtcDay', { day: data.utcDay }) : '';
+    if (!data) {
+      empty(tableRoot, 'usageEmpty');
+      return;
+    }
+    var bots = data.bots || [];
+    if (bots.length === 0) empty(tableRoot, 'usageEmpty');
+    else {
+      var table = document.createElement('table');
+      table.className = 'usage-table';
+      var head = document.createElement('thead');
+      var headRow = document.createElement('tr');
+      ['bot_roster', 'usageTodayTokens', 'usageTodayCost', 'usageWeekTokens', 'usageWeekCost', 'usageCapStatus'].forEach(function (key) {
+        var th = document.createElement('th');
+        th.textContent = key === 'bot_roster' ? t('roster') : t(key);
+        headRow.appendChild(th);
+      });
+      head.appendChild(headRow);
+      table.appendChild(head);
+      var body = document.createElement('tbody');
+      for (var i = 0; i < bots.length; i += 1) {
+        var bot = bots[i];
+        if (!bot) continue;
+        var row = document.createElement('tr');
+        var name = document.createElement('td');
+        name.textContent = (bot.name || bot.botId || '') + (bot.paused ? ' · ' + t('usagePaused') : '');
+        row.appendChild(name);
+        var todayTokens = document.createElement('td');
+        todayTokens.textContent = String((bot.today && bot.today.tokens) || 0);
+        row.appendChild(todayTokens);
+        var todayCost = document.createElement('td');
+        todayCost.textContent = (bot.today && bot.today.costUsd) || '0';
+        row.appendChild(todayCost);
+        var weekTokens = document.createElement('td');
+        weekTokens.textContent = String((bot.last7d && bot.last7d.tokens) || 0);
+        row.appendChild(weekTokens);
+        var weekCost = document.createElement('td');
+        weekCost.textContent = (bot.last7d && bot.last7d.costUsd) || '0';
+        row.appendChild(weekCost);
+        var cap = document.createElement('td');
+        var crossed = bot.caps && bot.caps.crossed;
+        cap.textContent = crossed ? t('usageCapCrossed') : t('usageCapOk');
+        if (crossed) cap.className = 'usage-crossed';
+        row.appendChild(cap);
+        body.appendChild(row);
+      }
+      table.appendChild(body);
+      tableRoot.appendChild(table);
+    }
+    if (totalsRoot) {
+      var today = data.globalToday || {};
+      var week = data.globalLast7d || {};
+      totalsRoot.appendChild(el('p', 'meta', t('usageGlobalToday') + ': ' + String(today.tokens || 0) + ' · $' + (today.costUsd || '0')));
+      totalsRoot.appendChild(el('p', 'meta', t('usageGlobalWeek') + ': ' + String(week.tokens || 0) + ' · $' + (week.costUsd || '0')));
+    }
+    fillUsageCapFields(data.budget);
+  }
+
+  function fillUsageCapFields(budget) {
+    if (!budget) return;
+    var globalTokens = document.getElementById('usage-global-tokens');
+    var globalCost = document.getElementById('usage-global-cost');
+    if (globalTokens && document.activeElement !== globalTokens) {
+      globalTokens.value = budget.globalDailyTokens == null ? '' : String(budget.globalDailyTokens);
+    }
+    if (globalCost && document.activeElement !== globalCost) {
+      globalCost.value = budget.globalDailyCostUsd == null ? '' : String(budget.globalDailyCostUsd);
+    }
+  }
+
+  function optionalNumber(id) {
+    var node = document.getElementById(id);
+    var raw = node ? String(node.value || '').trim() : '';
+    if (!raw) return null;
+    var value = Number(raw);
+    return Number.isFinite(value) ? value : raw;
+  }
+
+  function optionalText(id) {
+    var node = document.getElementById(id);
+    var raw = node ? String(node.value || '').trim() : '';
+    return raw ? raw : null;
+  }
+
+  function saveUsageCaps(event) {
+    if (event) event.preventDefault();
+    var token = usageAdminToken();
+    if (!token) {
+      setUsageResult(t('usageNeedToken'));
+      return;
+    }
+    rememberAdmin(token);
+    var payload = {
+      globalDailyTokens: optionalNumber('usage-global-tokens'),
+      globalDailyCostUsd: optionalText('usage-global-cost'),
+    };
+    var botId = optionalText('usage-bot-id');
+    if (botId) {
+      payload.bots = {};
+      payload.bots[botId] = {
+        dailyTokens: optionalNumber('usage-bot-tokens'),
+        dailyCostUsd: optionalText('usage-bot-cost'),
+      };
+    }
+    fetch('/api/admin/usage/caps', {
+      method: 'PUT',
+      headers: adminHeaders(token),
+      body: JSON.stringify(payload),
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          setUsageResult(errorText(body && body.error));
+          return;
+        }
+        setUsageResult(t('usageSaved'));
+        return loadUsage(true);
+      });
+    }).catch(function () {
+      setUsageResult(t('writeFailed'));
+    });
+  }
+
+  function exportUsageCsv() {
+    var token = usageAdminToken();
+    if (!token) {
+      setUsageResult(t('usageNeedToken'));
+      return;
+    }
+    rememberAdmin(token);
+    fetch('/api/admin/usage/export?kind=events', {
+      headers: { accept: 'text/csv', 'x-admin-token': token },
+    }).then(function (response) {
+      if (!response.ok) {
+        setUsageResult(t('usageNeedToken'));
+        return;
+      }
+      return response.blob().then(function (blob) {
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement('a');
+        link.href = url;
+        link.download = 'botswitchboard-usage.csv';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        setUsageResult(t('usageExported'));
+      });
+    }).catch(function () {
+      setUsageResult(t('writeFailed'));
+    });
+  }
+
   function getJson(url) {
     return fetch(url, { headers: { accept: 'application/json' } }).then(function (response) {
       if (!response.ok) throw new Error('status');
@@ -2696,6 +2947,7 @@
       state.online = true;
       if (state.view === 'audit') loadAudit(true);
       if (state.view === 'meetings' && state.selectedMeeting) loadMeetingDetail(state.selectedMeeting.id, true);
+      if (state.view === 'usage') loadUsage(true);
       render();
     }).catch(function () {
       state.online = false;
@@ -2706,7 +2958,7 @@
   function readView() {
     try {
       var stored = localStorage.getItem(VIEW_KEY);
-      if (stored === 'classic' || stored === 'office3d' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit' || stored === 'alerts' || stored === 'access' || stored === 'meetings' || stored === 'tasks') return stored;
+      if (stored === 'classic' || stored === 'office3d' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit' || stored === 'alerts' || stored === 'access' || stored === 'meetings' || stored === 'tasks' || stored === 'usage') return stored;
       return 'office';
     } catch (error) {
       return 'office';
@@ -2725,6 +2977,7 @@
     var accessOn = state.view === 'access';
     var meetingsOn = state.view === 'meetings';
     var tasksOn = state.view === 'tasks';
+    var usageOn = state.view === 'usage';
     var classic = document.getElementById('classic-view');
     var officeView = document.getElementById('office-view');
     var office3dView = document.getElementById('office3d-view');
@@ -2736,6 +2989,7 @@
     var accessView = document.getElementById('access-view');
     var meetingsView = document.getElementById('meetings-view');
     var tasksView = document.getElementById('tasks-view');
+    var usageView = document.getElementById('usage-view');
     if (classic) classic.hidden = !classicOn;
     if (officeView) officeView.hidden = !office;
     if (office3dView) office3dView.hidden = !office3d;
@@ -2747,6 +3001,7 @@
     if (accessView) accessView.hidden = !accessOn;
     if (meetingsView) meetingsView.hidden = !meetingsOn;
     if (tasksView) tasksView.hidden = !tasksOn;
+    if (usageView) usageView.hidden = !usageOn;
     var officeBtn = document.getElementById('view-office');
     var office3dBtn = document.getElementById('view-office3d');
     var classicBtn = document.getElementById('view-classic');
@@ -2758,6 +3013,7 @@
     var accessBtn = document.getElementById('view-access');
     var meetingsBtn = document.getElementById('view-meetings');
     var tasksBtn = document.getElementById('view-tasks');
+    var usageBtn = document.getElementById('view-usage');
     if (officeBtn) officeBtn.setAttribute('aria-pressed', office ? 'true' : 'false');
     if (office3dBtn) office3dBtn.setAttribute('aria-pressed', office3d ? 'true' : 'false');
     if (classicBtn) classicBtn.setAttribute('aria-pressed', classicOn ? 'true' : 'false');
@@ -2769,12 +3025,13 @@
     if (accessBtn) accessBtn.setAttribute('aria-pressed', accessOn ? 'true' : 'false');
     if (meetingsBtn) meetingsBtn.setAttribute('aria-pressed', meetingsOn ? 'true' : 'false');
     if (tasksBtn) tasksBtn.setAttribute('aria-pressed', tasksOn ? 'true' : 'false');
+    if (usageBtn) usageBtn.setAttribute('aria-pressed', usageOn ? 'true' : 'false');
     if (window.BotOffice) window.BotOffice.setActive(office);
     if (window.BotOffice3D) window.BotOffice3D.setActive(office3d);
   }
 
   function setView(view) {
-    state.view = view === 'classic' || view === 'office3d' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' || view === 'alerts' || view === 'access' || view === 'meetings' || view === 'tasks' ? view : 'office';
+    state.view = view === 'classic' || view === 'office3d' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' || view === 'alerts' || view === 'access' || view === 'meetings' || view === 'tasks' || view === 'usage' ? view : 'office';
     try {
       localStorage.setItem(VIEW_KEY, state.view);
     } catch (error) {
@@ -3051,7 +3308,9 @@
     var alertsAdmin = document.getElementById('alerts-admin-token');
     var meetingsAdmin = document.getElementById('meetings-admin-token');
     var tasksAdmin = document.getElementById('tasks-admin-token');
+    var usageAdmin = document.getElementById('usage-admin-token');
     var token = modalAdmin ? modalAdmin.value.trim() : '';
+    if (!token && usageAdmin) token = usageAdmin.value.trim();
     if (!token && tasksAdmin) token = tasksAdmin.value.trim();
     if (!token && meetingsAdmin) token = meetingsAdmin.value.trim();
     if (!token && alertsAdmin) token = alertsAdmin.value.trim();
@@ -3071,6 +3330,7 @@
     var alertsAdmin = document.getElementById('alerts-admin-token');
     var meetingsAdmin = document.getElementById('meetings-admin-token');
     var tasksAdmin = document.getElementById('tasks-admin-token');
+    var usageAdmin = document.getElementById('usage-admin-token');
     if (footer) footer.value = token;
     if (modalAdmin) modalAdmin.value = token;
     if (brainAdmin) brainAdmin.value = token;
@@ -3079,6 +3339,7 @@
     if (alertsAdmin) alertsAdmin.value = token;
     if (meetingsAdmin) meetingsAdmin.value = token;
     if (tasksAdmin) tasksAdmin.value = token;
+    if (usageAdmin) usageAdmin.value = token;
     try {
       if (token) sessionStorage.setItem(ADMIN_KEY, token);
       else sessionStorage.removeItem(ADMIN_KEY);
@@ -3734,6 +3995,19 @@
   if (tasksFilterChannel) tasksFilterChannel.addEventListener('change', function () { loadTaskWall(); });
   var tasksFilterTag = document.getElementById('tasks-filter-tag');
   if (tasksFilterTag) tasksFilterTag.addEventListener('change', function () { loadTaskWall(); });
+  document.getElementById('view-usage').addEventListener('click', function () { setView('usage'); loadUsage(); });
+  var usageRefresh = document.getElementById('usage-refresh');
+  if (usageRefresh) usageRefresh.addEventListener('click', function () { loadUsage(); });
+  var usageAdmin = document.getElementById('usage-admin-token');
+  if (usageAdmin) {
+    usageAdmin.addEventListener('change', function () {
+      rememberAdmin(usageAdmin.value.trim());
+    });
+  }
+  var usageExport = document.getElementById('usage-export');
+  if (usageExport) usageExport.addEventListener('click', exportUsageCsv);
+  var usageCapsForm = document.getElementById('usage-caps-form');
+  if (usageCapsForm) usageCapsForm.addEventListener('submit', saveUsageCaps);
   var meetingsRefresh = document.getElementById('meetings-refresh');
   if (meetingsRefresh) meetingsRefresh.addEventListener('click', function () { loadMeetings(); });
   var meetingsAdmin = document.getElementById('meetings-admin-token');
