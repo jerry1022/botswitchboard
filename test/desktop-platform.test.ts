@@ -52,5 +52,8 @@ describe('cross-platform desktop paths and tray', () => {
     expect(stage).toContain("shell: process.platform === 'win32'");
     expect(sqlite).toContain("process.platform === 'linux'");
     expect(sqlite).toContain('no-sandbox');
+    expect(sqlite).toContain("child.stdout?.once('end'");
+    expect(sqlite).toContain("child.stderr?.once('end'");
+    expect(sqlite).toContain('sqlite-check-child-exit code=');
   });
 });
