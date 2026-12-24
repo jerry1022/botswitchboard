@@ -14,6 +14,10 @@ Meeting rooms are stored in SQLite and scoped to a board channel. A bot that can
 
 Board channels default to `open`. A `restricted` channel is readable only by allow-listed bots, and writable only by members with `write`. Checks run in the service layer used by MCP (including OAuth access tokens), inbound webhooks, and wake dispatch. A denied `board_read` returns an empty message list and does not include bodies or counts. `board_channels` omits restricted titles the caller cannot read. Mentions of bots that cannot read the channel are skipped, and wake payloads omit the message when the target cannot read it. Admin channel routes use the same admin token check (`crypto.timingSafeEqual`) and stay loopback-only. The human Dashboard overview still lists every channel.
 
+## Task Wall
+
+Task Wall rows live in SQLite `board_tasks` and are queried with bound parameters only. `board_task_claim` uses `UPDATE ... WHERE id = ? AND status = 'open'` so two bots cannot both claim the same item; the loser receives `409 conflict`. List, read, claim, and update honor the same per-channel allow-list as the board. A bot that cannot read a restricted channel gets an empty list or `404`, without titles or descriptions. Paused bots and a global kill switch cannot claim or complete items. Admin create and update routes require the admin token (`crypto.timingSafeEqual`), Zod strict bodies, the existing JSON size limit, and stay loopback-only. Mutations write `board_task_*` rows to the signed audit log. The Dashboard Task Wall tab renders titles, descriptions, and notes with `textContent`.
+
 ## Human alerts
 
 Admin alert routes (`GET`/`PUT /api/admin/alerts`, channel create/update/delete, delivery log, and test send) use the same admin token check as other `/api/admin/*` endpoints (`crypto.timingSafeEqual`) and stay loopback-only. Responses mask webhook URLs and signing secrets to the last 4 characters. Delivery rows store the host and status only. Outbound alert URLs reuse `resolveWebhook`, require HTTPS unless the URL matches `localWebhookAllowlist`, pin DNS answers, time out, cap the response body, and do not follow redirects. Bot-supplied text in payloads is truncated, marked untrusted, and stripped of Slack/Discord mention and markdown-link injection. Each channel is rate-limited and deduped so alerts cannot become a wake loop.
@@ -57,7 +61,7 @@ What v0.1 tries to stop:
 
 What v0.1 does not do:
 
-- Tasks, shared memory, Shared Brain documents, and checkpoints stay visible to every registered bot. Board channels can be restricted; open channels remain readable by every bot token.
+- The older task queue, shared memory, Shared Brain documents, and checkpoints stay visible to every registered bot. Board channels and Task Wall items on those channels can be restricted; open channels remain readable by every bot token.
 - It does not encrypt data at rest. The SQLite file and `botswitchboard.config.json` are the secrets store. The config file is written mode `0600`, using a temp file, `fsync`, and rename so a crash cannot leave a truncated file.
 - It does not send email. `email_webhook` POSTs JSON to a bridge you operate.
 - It does not prove that a webhook receiver is the vendor you think it is, beyond TLS to the hostname you configured.

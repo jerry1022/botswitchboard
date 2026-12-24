@@ -43,6 +43,11 @@ import type { Switchboard } from './service.js';
 import type { Store } from './store.js';
 import { resolveListenHost } from './runtime-policy.js';
 import { LIMITS } from './types.js';
+import {
+  boardTaskAdminUpdateSchema,
+  boardTaskCreateSchema,
+  parseBoardTaskListQuery,
+} from './task-wall.js';
 import { normalizeBotId, parseAuditQuery } from './validate.js';
 import { meetingListQuerySchema, toMeetingPublic, toMeetingTurnPublic } from './meeting.js';
 import { VERSION } from './version.js';
@@ -245,6 +250,28 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     const status = typeof req.query.status === 'string' ? req.query.status : '';
     const tasks = status ? overview.tasks.filter((task) => task.status === status) : overview.tasks;
     res.json({ tasks });
+  });
+
+  app.get('/api/board-tasks', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      const query = parseBoardTaskListQuery(req.query as Record<string, unknown>);
+      const tasks = await switchboard.listBoardTasks(null, query);
+      res.json({ tasks });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/board-tasks/:id', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      const taskId = typeof req.params.id === 'string' ? req.params.id : '';
+      const task = await switchboard.getBoardTask(null, taskId);
+      res.json({ task });
+    } catch (error) {
+      next(error);
+    }
   });
 
   app.get('/api/memory', (req, res) => {
@@ -735,6 +762,39 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
       const id = typeof req.params.id === 'string' ? req.params.id : '';
       const meeting = await switchboard.concludeMeeting(id, req.body ?? {}, { kind: 'admin' });
       res.json({ meeting: toMeetingPublic(meeting) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/board-tasks', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const parsed = boardTaskCreateSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const task = await switchboard.createBoardTask('admin', parsed.data, { admin: true });
+      res.status(201).json({ task });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.patch('/api/admin/board-tasks/:id', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const parsed = boardTaskAdminUpdateSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const taskId = typeof req.params.id === 'string' ? req.params.id : '';
+      const task = await switchboard.adminUpdateBoardTask(taskId, parsed.data);
+      res.json({ task });
     } catch (error) {
       next(error);
     }

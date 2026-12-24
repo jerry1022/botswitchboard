@@ -344,6 +344,38 @@
       viewAlerts: 'Alerts',
       viewAccess: 'Access',
       viewMeetings: 'Meeting Room',
+      viewTasks: 'Task Wall',
+      taskWallTitle: 'Task Wall',
+      taskWallHint: 'Humans and bots post work here. Bots claim items atomically. Writes need the admin token.',
+      taskWallRefresh: 'Refresh',
+      taskWallPost: 'Post Task',
+      taskWallTitleField: 'Title',
+      taskWallDescription: 'Description',
+      taskWallPriority: 'Priority',
+      taskWallTags: 'Tags',
+      taskWallTagsHint: 'docs, review',
+      taskWallTag: 'Tag',
+      taskWallChannelHint: 'all channels',
+      taskWallOpen: 'Open',
+      taskWallProgress: 'In Progress',
+      taskWallDone: 'Done',
+      taskWallCanceled: 'Canceled',
+      taskWallEmpty: 'No tasks in this column.',
+      taskWallClaimedBy: 'Claimed by {bot}',
+      taskWallUnclaimed: 'Unclaimed',
+      taskWallPosted: 'Task posted.',
+      taskWallNeedToken: 'Admin token required',
+      taskWallCancel: 'Cancel',
+      taskWallReopen: 'Reopen',
+      taskWallRelease: 'Release',
+      taskWallAssign: 'Assign',
+      taskWallSummary: 'Note',
+      priorityLow: 'Low',
+      priorityNormal: 'Normal',
+      priorityHigh: 'High',
+      priorityUrgent: 'Urgent',
+      claimed: 'claimed',
+      canceled: 'canceled',
       meetingsTitle: 'Meeting Room',
       meetingsHint: 'Host a structured brainstorm. Bots propose ideas, ask questions, and discuss until max rounds. Writes need the admin token. Meeting speech does not wake other bots.',
       meetingsRefresh: 'Refresh',
@@ -777,6 +809,38 @@
       viewAlerts: '通知',
       viewAccess: '存取',
       viewMeetings: '會議室',
+      viewTasks: '任務牆',
+      taskWallTitle: '任務牆',
+      taskWallHint: '人類與機器人都可以在這裡張貼工作。機器人會以原子方式認領。寫入需要管理員權杖。',
+      taskWallRefresh: '重新整理',
+      taskWallPost: '新增任務',
+      taskWallTitleField: '標題',
+      taskWallDescription: '說明',
+      taskWallPriority: '優先順序',
+      taskWallTags: '標籤',
+      taskWallTagsHint: 'docs, review',
+      taskWallTag: '標籤',
+      taskWallChannelHint: '所有頻道',
+      taskWallOpen: '待接',
+      taskWallProgress: '進行中',
+      taskWallDone: '已完成',
+      taskWallCanceled: '已取消',
+      taskWallEmpty: '這一欄目前沒有任務。',
+      taskWallClaimedBy: '由 {bot} 認領',
+      taskWallUnclaimed: '尚未認領',
+      taskWallPosted: '已新增任務。',
+      taskWallNeedToken: '需要管理員權杖',
+      taskWallCancel: '取消',
+      taskWallReopen: '重開',
+      taskWallRelease: '釋回',
+      taskWallAssign: '指派',
+      taskWallSummary: '備註',
+      priorityLow: '低',
+      priorityNormal: '普通',
+      priorityHigh: '高',
+      priorityUrgent: '緊急',
+      claimed: '已認領',
+      canceled: '已取消',
       meetingsTitle: '會議室',
       meetingsHint: '主持結構化腦力激盪。機器人提出想法、提問並互相討論，直到達到回合上限。寫入需要管理員權杖。會議發言不會喚醒其他機器人。',
       meetingsRefresh: '重新整理',
@@ -976,6 +1040,8 @@
     meetings: [],
     selectedMeeting: null,
     meetingTurns: [],
+    boardTasks: [],
+    taskWallResultKey: '',
   };
 
   function knownLabel(key) {
@@ -1404,6 +1470,7 @@
     renderAlerts();
     renderAccess();
     renderMeetings();
+    renderTaskWall();
   }
 
   var AUDIT_EVENTS = [
@@ -1433,6 +1500,10 @@
     'meeting_pause',
     'meeting_resume',
     'meeting_conclude',
+    'board_task_create',
+    'board_task_claim',
+    'board_task_update',
+    'board_task_admin',
   ];
 
   function fillAuditEvents() {
@@ -2360,6 +2431,225 @@
     });
   }
 
+  function setTaskWallResult(text, key) {
+    state.taskWallResultKey = key || '';
+    var node = document.getElementById('tasks-result');
+    if (node) node.textContent = text || '';
+  }
+
+  function taskWallQuery() {
+    var params = [];
+    var channel = document.getElementById('tasks-filter-channel');
+    var tag = document.getElementById('tasks-filter-tag');
+    if (channel && channel.value.trim()) params.push('channel=' + encodeURIComponent(channel.value.trim()));
+    if (tag && tag.value.trim()) params.push('tag=' + encodeURIComponent(tag.value.trim()));
+    return params.length ? '/api/board-tasks?' + params.join('&') : '/api/board-tasks';
+  }
+
+  function loadTaskWall() {
+    return getJson(taskWallQuery()).then(function (body) {
+      state.boardTasks = (body && body.tasks) || [];
+      renderTaskWall();
+    }).catch(function () {
+      setTaskWallResult(t('writeFailed'), 'writeFailed');
+    });
+  }
+
+  function splitTags(raw) {
+    if (!raw) return [];
+    return raw.split(/[,\s]+/).map(function (item) { return item.trim().toLowerCase(); }).filter(Boolean);
+  }
+
+  function postTaskWall(event) {
+    event.preventDefault();
+    var token = readAdmin();
+    if (!token) {
+      setTaskWallResult(t('taskWallNeedToken'), 'taskWallNeedToken');
+      return;
+    }
+    var title = document.getElementById('tasks-title');
+    var description = document.getElementById('tasks-description');
+    var priority = document.getElementById('tasks-priority');
+    var tags = document.getElementById('tasks-tags');
+    var channel = document.getElementById('tasks-channel');
+    fetch('/api/admin/board-tasks', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json', 'x-admin-token': token },
+      body: JSON.stringify({
+        title: title ? title.value : '',
+        description: description ? description.value : '',
+        priority: priority ? priority.value : 'normal',
+        tags: splitTags(tags ? tags.value : ''),
+        channel: channel && channel.value.trim() ? channel.value.trim() : 'general',
+      }),
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          setTaskWallResult(errorText(body && body.error));
+          return;
+        }
+        if (title) title.value = '';
+        if (description) description.value = '';
+        if (tags) tags.value = '';
+        setTaskWallResult(t('taskWallPosted'), 'taskWallPosted');
+        return loadTaskWall();
+      });
+    }).catch(function () {
+      setTaskWallResult(t('writeFailed'), 'writeFailed');
+    });
+  }
+
+  function patchTaskWall(id, payload) {
+    var token = readAdmin();
+    if (!token) {
+      setTaskWallResult(t('taskWallNeedToken'), 'taskWallNeedToken');
+      return;
+    }
+    fetch('/api/admin/board-tasks/' + encodeURIComponent(id), {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', accept: 'application/json', 'x-admin-token': token },
+      body: JSON.stringify(payload),
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          setTaskWallResult(errorText(body && body.error));
+          return;
+        }
+        setTaskWallResult('');
+        return loadTaskWall();
+      });
+    }).catch(function () {
+      setTaskWallResult(t('writeFailed'), 'writeFailed');
+    });
+  }
+
+  function renderTaskWall() {
+    var columns = {
+      open: document.getElementById('tasks-col-open'),
+      progress: document.getElementById('tasks-col-progress'),
+      done: document.getElementById('tasks-col-done'),
+      canceled: document.getElementById('tasks-col-canceled'),
+    };
+    if (!columns.open || !columns.progress || !columns.done || !columns.canceled) return;
+    if (state.taskWallResultKey) setTaskWallResult(t(state.taskWallResultKey), state.taskWallResultKey);
+    columns.open.replaceChildren();
+    columns.progress.replaceChildren();
+    columns.done.replaceChildren();
+    columns.canceled.replaceChildren();
+    var buckets = { open: [], progress: [], done: [], canceled: [] };
+    var tasks = state.boardTasks || [];
+    for (var i = 0; i < tasks.length; i += 1) {
+      var task = tasks[i];
+      if (!task) continue;
+      if (task.status === 'done') buckets.done.push(task);
+      else if (task.status === 'canceled') buckets.canceled.push(task);
+      else if (task.status === 'claimed' || task.status === 'in_progress') buckets.progress.push(task);
+      else buckets.open.push(task);
+    }
+    fillTaskColumn(columns.open, buckets.open);
+    fillTaskColumn(columns.progress, buckets.progress);
+    fillTaskColumn(columns.done, buckets.done);
+    fillTaskColumn(columns.canceled, buckets.canceled);
+  }
+
+  function fillTaskColumn(root, tasks) {
+    if (!tasks.length) {
+      var empty = document.createElement('p');
+      empty.className = 'office-hint';
+      empty.textContent = t('taskWallEmpty');
+      root.appendChild(empty);
+      return;
+    }
+    for (var i = 0; i < tasks.length; i += 1) root.appendChild(renderTaskWallCard(tasks[i]));
+  }
+
+  function renderTaskWallCard(task) {
+    var card = document.createElement('article');
+    card.className = 'task-wall-card';
+    var title = document.createElement('h3');
+    title.textContent = task.title || '';
+    card.appendChild(title);
+    var meta = document.createElement('div');
+    meta.className = 'task-wall-meta' + (task.priority === 'urgent' || task.priority === 'high' ? ' priority-' + task.priority : '');
+    var claimed = task.claimedBy ? t('taskWallClaimedBy', { bot: task.claimedBy }) : t('taskWallUnclaimed');
+    var statusKey = task.status === 'claimed' || task.status === 'in_progress'
+      ? 'taskWallProgress'
+      : task.status === 'done'
+        ? 'taskWallDone'
+        : task.status === 'canceled'
+          ? 'taskWallCanceled'
+          : 'taskWallOpen';
+    meta.textContent = '#' + (task.channel || 'general') + ' · ' + t(task.priority || 'normal') + ' · ' + t(statusKey) + ' · ' + claimed;
+    card.appendChild(meta);
+    if (task.description) {
+      var body = document.createElement('p');
+      body.className = 'task-wall-body';
+      body.textContent = task.description;
+      card.appendChild(body);
+    }
+    if (task.tags && task.tags.length) {
+      var tags = document.createElement('div');
+      tags.className = 'task-wall-meta';
+      tags.textContent = task.tags.join(', ');
+      card.appendChild(tags);
+    }
+    if (task.resultSummary) {
+      var note = document.createElement('p');
+      note.className = 'task-wall-body';
+      note.textContent = t('taskWallSummary') + ': ' + task.resultSummary;
+      card.appendChild(note);
+    }
+    var actions = document.createElement('div');
+    actions.className = 'task-wall-actions';
+    if (task.status !== 'canceled' && task.status !== 'done') {
+      var cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.textContent = t('taskWallCancel');
+      cancel.addEventListener('click', function () { patchTaskWall(task.id, { action: 'cancel' }); });
+      actions.appendChild(cancel);
+    }
+    if (task.status === 'canceled' || task.status === 'done') {
+      var reopen = document.createElement('button');
+      reopen.type = 'button';
+      reopen.textContent = t('taskWallReopen');
+      reopen.addEventListener('click', function () { patchTaskWall(task.id, { action: 'reopen' }); });
+      actions.appendChild(reopen);
+    }
+    if (task.status === 'claimed' || task.status === 'in_progress') {
+      var release = document.createElement('button');
+      release.type = 'button';
+      release.textContent = t('taskWallRelease');
+      release.addEventListener('click', function () { patchTaskWall(task.id, { action: 'release' }); });
+      actions.appendChild(release);
+    }
+    if (task.status === 'open' || task.status === 'claimed' || task.status === 'in_progress') {
+      var select = document.createElement('select');
+      select.setAttribute('aria-label', t('taskWallAssign'));
+      var blank = document.createElement('option');
+      blank.value = '';
+      blank.textContent = t('taskWallAssign');
+      select.appendChild(blank);
+      var bots = (state.data && state.data.bots) || [];
+      for (var b = 0; b < bots.length; b += 1) {
+        var option = document.createElement('option');
+        option.value = bots[b].id;
+        option.textContent = bots[b].name || bots[b].id;
+        select.appendChild(option);
+      }
+      var assign = document.createElement('button');
+      assign.type = 'button';
+      assign.textContent = t('taskWallAssign');
+      assign.addEventListener('click', function () {
+        if (!select.value) return;
+        patchTaskWall(task.id, { action: 'assign', claimed_by: select.value });
+      });
+      actions.appendChild(select);
+      actions.appendChild(assign);
+    }
+    card.appendChild(actions);
+    return card;
+  }
+
   function refresh() {
     return Promise.all([
       getJson('/api/overview'),
@@ -2372,6 +2662,7 @@
       getJson('/api/approvals').catch(function () { return { approvals: [], pending: 0 }; }),
       getJson('/api/checkpoints').catch(function () { return { checkpoints: [] }; }),
       getJson('/api/meetings').catch(function () { return { meetings: [] }; }),
+      getJson('/api/board-tasks').catch(function () { return { tasks: [] }; }),
     ]).then(function (pack) {
       state.data = pack[0];
       state.office = pack[1];
@@ -2387,6 +2678,7 @@
         : (state.data && state.data.pendingApprovals) || 0;
       state.checkpoints = (pack[8] && pack[8].checkpoints) || [];
       state.meetings = (pack[9] && pack[9].meetings) || [];
+      state.boardTasks = (pack[10] && pack[10].tasks) || [];
       if (state.selectedMeeting) {
         var keepMeeting = null;
         for (var m = 0; m < state.meetings.length; m += 1) {
@@ -2414,7 +2706,7 @@
   function readView() {
     try {
       var stored = localStorage.getItem(VIEW_KEY);
-      if (stored === 'classic' || stored === 'office3d' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit' || stored === 'alerts' || stored === 'access' || stored === 'meetings') return stored;
+      if (stored === 'classic' || stored === 'office3d' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit' || stored === 'alerts' || stored === 'access' || stored === 'meetings' || stored === 'tasks') return stored;
       return 'office';
     } catch (error) {
       return 'office';
@@ -2432,6 +2724,7 @@
     var alertsOn = state.view === 'alerts';
     var accessOn = state.view === 'access';
     var meetingsOn = state.view === 'meetings';
+    var tasksOn = state.view === 'tasks';
     var classic = document.getElementById('classic-view');
     var officeView = document.getElementById('office-view');
     var office3dView = document.getElementById('office3d-view');
@@ -2442,6 +2735,7 @@
     var alertsView = document.getElementById('alerts-view');
     var accessView = document.getElementById('access-view');
     var meetingsView = document.getElementById('meetings-view');
+    var tasksView = document.getElementById('tasks-view');
     if (classic) classic.hidden = !classicOn;
     if (officeView) officeView.hidden = !office;
     if (office3dView) office3dView.hidden = !office3d;
@@ -2452,6 +2746,7 @@
     if (alertsView) alertsView.hidden = !alertsOn;
     if (accessView) accessView.hidden = !accessOn;
     if (meetingsView) meetingsView.hidden = !meetingsOn;
+    if (tasksView) tasksView.hidden = !tasksOn;
     var officeBtn = document.getElementById('view-office');
     var office3dBtn = document.getElementById('view-office3d');
     var classicBtn = document.getElementById('view-classic');
@@ -2462,6 +2757,7 @@
     var alertsBtn = document.getElementById('view-alerts');
     var accessBtn = document.getElementById('view-access');
     var meetingsBtn = document.getElementById('view-meetings');
+    var tasksBtn = document.getElementById('view-tasks');
     if (officeBtn) officeBtn.setAttribute('aria-pressed', office ? 'true' : 'false');
     if (office3dBtn) office3dBtn.setAttribute('aria-pressed', office3d ? 'true' : 'false');
     if (classicBtn) classicBtn.setAttribute('aria-pressed', classicOn ? 'true' : 'false');
@@ -2472,12 +2768,13 @@
     if (alertsBtn) alertsBtn.setAttribute('aria-pressed', alertsOn ? 'true' : 'false');
     if (accessBtn) accessBtn.setAttribute('aria-pressed', accessOn ? 'true' : 'false');
     if (meetingsBtn) meetingsBtn.setAttribute('aria-pressed', meetingsOn ? 'true' : 'false');
+    if (tasksBtn) tasksBtn.setAttribute('aria-pressed', tasksOn ? 'true' : 'false');
     if (window.BotOffice) window.BotOffice.setActive(office);
     if (window.BotOffice3D) window.BotOffice3D.setActive(office3d);
   }
 
   function setView(view) {
-    state.view = view === 'classic' || view === 'office3d' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' || view === 'alerts' || view === 'access' || view === 'meetings' ? view : 'office';
+    state.view = view === 'classic' || view === 'office3d' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' || view === 'alerts' || view === 'access' || view === 'meetings' || view === 'tasks' ? view : 'office';
     try {
       localStorage.setItem(VIEW_KEY, state.view);
     } catch (error) {
@@ -2753,7 +3050,9 @@
     var auditAdmin = document.getElementById('audit-admin-token');
     var alertsAdmin = document.getElementById('alerts-admin-token');
     var meetingsAdmin = document.getElementById('meetings-admin-token');
+    var tasksAdmin = document.getElementById('tasks-admin-token');
     var token = modalAdmin ? modalAdmin.value.trim() : '';
+    if (!token && tasksAdmin) token = tasksAdmin.value.trim();
     if (!token && meetingsAdmin) token = meetingsAdmin.value.trim();
     if (!token && alertsAdmin) token = alertsAdmin.value.trim();
     if (!token && auditAdmin) token = auditAdmin.value.trim();
@@ -2771,6 +3070,7 @@
     var auditAdmin = document.getElementById('audit-admin-token');
     var alertsAdmin = document.getElementById('alerts-admin-token');
     var meetingsAdmin = document.getElementById('meetings-admin-token');
+    var tasksAdmin = document.getElementById('tasks-admin-token');
     if (footer) footer.value = token;
     if (modalAdmin) modalAdmin.value = token;
     if (brainAdmin) brainAdmin.value = token;
@@ -2778,6 +3078,7 @@
     if (auditAdmin) auditAdmin.value = token;
     if (alertsAdmin) alertsAdmin.value = token;
     if (meetingsAdmin) meetingsAdmin.value = token;
+    if (tasksAdmin) tasksAdmin.value = token;
     try {
       if (token) sessionStorage.setItem(ADMIN_KEY, token);
       else sessionStorage.removeItem(ADMIN_KEY);
@@ -3418,6 +3719,21 @@
   document.getElementById('view-alerts').addEventListener('click', function () { setView('alerts'); loadAlerts(); });
   document.getElementById('view-access').addEventListener('click', function () { setView('access'); loadAccess(); });
   document.getElementById('view-meetings').addEventListener('click', function () { setView('meetings'); loadMeetings(); });
+  document.getElementById('view-tasks').addEventListener('click', function () { setView('tasks'); loadTaskWall(); });
+  var tasksRefresh = document.getElementById('tasks-refresh');
+  if (tasksRefresh) tasksRefresh.addEventListener('click', function () { loadTaskWall(); });
+  var tasksAdmin = document.getElementById('tasks-admin-token');
+  if (tasksAdmin) {
+    tasksAdmin.addEventListener('change', function () {
+      rememberAdmin(tasksAdmin.value.trim());
+    });
+  }
+  var tasksCreate = document.getElementById('tasks-create');
+  if (tasksCreate) tasksCreate.addEventListener('submit', postTaskWall);
+  var tasksFilterChannel = document.getElementById('tasks-filter-channel');
+  if (tasksFilterChannel) tasksFilterChannel.addEventListener('change', function () { loadTaskWall(); });
+  var tasksFilterTag = document.getElementById('tasks-filter-tag');
+  if (tasksFilterTag) tasksFilterTag.addEventListener('change', function () { loadTaskWall(); });
   var meetingsRefresh = document.getElementById('meetings-refresh');
   if (meetingsRefresh) meetingsRefresh.addEventListener('click', function () { loadMeetings(); });
   var meetingsAdmin = document.getElementById('meetings-admin-token');

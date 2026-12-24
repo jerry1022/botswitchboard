@@ -9,6 +9,7 @@ import {
   TRUST_NOTICE,
   type Switchboard,
 } from './service.js';
+import type { BoardTaskStatus } from './task-wall.js';
 import type { ApprovalStatus, CheckpointReason, CheckpointStatus, TaskPriority, TaskStatus } from './types.js';
 import { toMeetingPublic, toMeetingTurnPublic } from './meeting.js';
 import { VERSION } from './version.js';
@@ -18,6 +19,7 @@ const INSTRUCTIONS = [
   'Call bot_roster before mentioning or assigning work so you use real bot ids.',
   'Call context_get for SOUL.md and AGENTS.md, and read pinned memory first. context_set fails when a human has locked the document.',
   'board_post wakes every mentioned bot except you. task_create wakes the assignee when it is someone else.',
+  'Use board_tasks_list to browse the Task Wall, board_task_claim to take an open item, and board_task_update to mark progress, complete, or release it. Restricted channels hide tasks this bot cannot read. Paused bots cannot claim or complete Task Wall items.',
   'A wake can come back blocked_hop_limit, blocked_cooldown, blocked_budget, or skipped_paused. Do not retry a blocked or paused wake.',
   'Before git_push, release, deploy, external_post, delete_data, checkpoint_handoff, or another high-impact action, call approval_request and wait until approval_get shows approved. A rejected request must not proceed.',
   'When you approach a usage limit or a full context window, call checkpoint_save with what was done, tried, failed, suspected, and next. BotSwitchboard cannot read provider quota meters; you decide when to save.',
@@ -196,6 +198,116 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
           summary: `${TRUST_NOTICE} ${result.messages.length} message(s) on #${result.channel}.`,
           data: { ...result, trust_notice: TRUST_NOTICE },
         };
+      }),
+  );
+
+  server.registerTool(
+    'board_tasks_list',
+    {
+      title: 'List Task Wall items',
+      description:
+        'List Task Wall items this bot can read, newest activity first within priority. Filter by status, channel, tag, or claimed_by (a bot id or "me"). Restricted channels the bot cannot read are omitted and do not leak titles. This tool does not claim, update, or wake anyone. Use board_task_claim or board_task_update after you pick an item. Task Wall items are separate from the older task_list queue.',
+      annotations: READ_ONLY,
+      inputSchema: {
+        status: z
+          .enum(['open', 'claimed', 'in_progress', 'done', 'canceled'])
+          .describe('When set, return only items in this status.')
+          .optional(),
+        channel: channelField.optional(),
+        tag: z.string().describe('When set, return only items that include this tag.').optional(),
+        claimed_by: z
+          .string()
+          .describe('Bot id, or "me" for the authenticated bot. Omit to list every claimer.')
+          .optional(),
+        limit: z.number().int().describe('Maximum items to return, integer 1 to 100. Default 50.').optional(),
+      },
+    },
+    async (args) =>
+      run(switchboard, botId, 'board_tasks_list', async () => {
+        const tasks = await switchboard.listBoardTasks(botId, {
+          ...(args.status !== undefined ? { status: args.status as BoardTaskStatus } : {}),
+          ...(args.channel !== undefined ? { channel: args.channel } : {}),
+          ...(args.tag !== undefined ? { tag: args.tag } : {}),
+          ...(args.claimed_by !== undefined ? { claimedBy: args.claimed_by } : {}),
+          ...(args.limit !== undefined ? { limit: args.limit } : {}),
+        });
+        return { summary: `${tasks.length} Task Wall item(s).`, data: { tasks } };
+      }),
+  );
+
+  server.registerTool(
+    'board_task_create',
+    {
+      title: 'Post a Task Wall item',
+      description:
+        'Create a new Task Wall item with status open on a channel (general by default). Humans and bots use this to put work on the shared wall. Restricted channels require write access. Title is 1 to 200 characters; description up to 8000; at most 8 tags. Each call creates a new item and does not claim it. This tool does not send a wake.',
+      annotations: WRITE_APPEND,
+      inputSchema: {
+        title: z.string().describe('Short task title, 1 to 200 characters after trim.'),
+        description: z.string().describe('What done looks like, up to 8000 characters. Optional.').optional(),
+        channel: channelField.optional(),
+        priority: z.enum(['low', 'normal', 'high', 'urgent']).describe('Task priority. Defaults to normal.').optional(),
+        tags: tagsField.optional(),
+      },
+    },
+    async (args) =>
+      run(switchboard, botId, 'board_task_create', async () => {
+        const task = await switchboard.createBoardTask(botId, {
+          title: args.title,
+          ...(args.description !== undefined ? { description: args.description } : {}),
+          ...(args.channel !== undefined ? { channel: args.channel } : {}),
+          ...(args.priority !== undefined ? { priority: args.priority } : {}),
+          ...(args.tags !== undefined ? { tags: args.tags } : {}),
+        });
+        return { summary: `Posted ${task.id} on the Task Wall (#${task.channel}).`, data: { task } };
+      }),
+  );
+
+  server.registerTool(
+    'board_task_claim',
+    {
+      title: 'Claim a Task Wall item',
+      description:
+        'Atomically claim an open Task Wall item. You become claimed_by and the status becomes claimed. Two bots racing for the same item cannot both succeed; the loser receives a conflict. Restricted channels require write access. Paused bots and a global kill switch cannot claim. A second claim of the same item fails. This tool does not send a wake.',
+      annotations: WRITE_APPEND,
+      inputSchema: {
+        task_id: z.string().describe('Id of an open Task Wall item, as returned by board_tasks_list or board_task_create.'),
+      },
+    },
+    async (args) =>
+      run(switchboard, botId, 'board_task_claim', async () => {
+        const task = await switchboard.claimBoardTask(botId, args.task_id);
+        return { summary: `Claimed ${task.id}. Status is claimed.`, data: { task } };
+      }),
+  );
+
+  server.registerTool(
+    'board_task_update',
+    {
+      title: 'Update a claimed Task Wall item',
+      description:
+        'Update a Task Wall item you claimed. Set status to in_progress, done, or open (release back to the wall) and optionally attach a progress or completion summary. Only the claiming bot can update or release a claimed item. Paused bots cannot complete items. Restricted channels require write access. This tool does not send a wake.',
+      annotations: WRITE_REPLACE,
+      inputSchema: {
+        task_id: z.string().describe('Id of a Task Wall item you claimed.'),
+        status: z
+          .enum(['in_progress', 'done', 'open'])
+          .describe('New status. open releases the item back to the wall. Omit to leave the current status unchanged.')
+          .optional(),
+        result_summary: z
+          .string()
+          .describe('Progress or completion note, up to 4000 characters after trim.')
+          .optional(),
+      },
+    },
+    async (args) =>
+      run(switchboard, botId, 'board_task_update', async () => {
+        const task = await switchboard.updateBoardTask(botId, {
+          taskId: args.task_id,
+          ...(args.status !== undefined ? { status: args.status } : {}),
+          ...(args.result_summary !== undefined ? { resultSummary: args.result_summary } : {}),
+        });
+        return { summary: `Updated ${task.id} to ${task.status}.`, data: { task } };
       }),
   );
 
