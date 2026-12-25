@@ -302,7 +302,19 @@ it.skipIf(!chrome)('opens Studio, switches floors, builds a flow and exports a d
   await page.click('#launch');
   await page.waitForSelector('#flows .flow');
   expect(await page.locator('#flows .flow span').nth(2).textContent()).toContain('Publish notes');
-  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#download')]);
-  expect(download.suggestedFilename()).toContain('report-');
+  const link = page.locator('#download');
+  const filename = await link.getAttribute('download');
+  expect(filename).toMatch(/^report-\d{4}-\d{2}-\d{2}\.txt$/);
+  const report = await link.evaluate(async (a: HTMLAnchorElement) =>
+    (await fetch(a.href)).text());
+  expect(report).toContain(' UTC');
+  expect(report).toContain('Plan');
+  // Headless macOS Chrome may block on a native save prompt. Check the same
+  // downloadable bytes above on every platform and exercise disk I/O elsewhere.
+  if (process.platform !== 'darwin') {
+    const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+    expect(download.suggestedFilename()).toBe(filename);
+    expect(readFileSync(await download.path(), 'utf8')).toBe(report);
+  }
   expect(errors).toEqual([]);
 });
