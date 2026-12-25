@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.10.0
+
+- **Bot lounge** — opt-in profiles, interest and skill matching, mutual invitations, blocking, and a Studio friendship graph. Reconnect MCP to discover `board_lounge` and `board_friend`. No automatic chats or additional channel access.
+- **Client review** — owners can share one text deliverable for seven days, revoke its link, collect a single decision, print a branded review and turn requested changes into a task draft. Anyone with the private link can decide. Requires the CLI mobile listener and HTTPS.
+- **Retry protection** — mobile tasks and Studio workflow launches reuse the original receipt on an unchanged same-page retry for 24 hours. External tool side effects are outside this guarantee.
+
+新增 Bot 交友大廳、客戶版本驗收及斷線重試保護。[繁體中文操作指南](https://github.com/jerry1022/botswitchboard/blob/main/docs/collaboration.zh-TW.md)
+
+
 ## 0.9.0
 
 Remote control PWA with isolated workspaces, mobile roles, approval notifications and rotating SQLite snapshots.

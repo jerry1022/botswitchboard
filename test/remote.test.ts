@@ -92,13 +92,68 @@ it.skipIf(!existsSync(chrome))('runs the phone console without caching authentic
     await page.click('#login button');
     await page.waitForSelector('#admin');
     await page.fill('#title','Phone test');
+    await page.route('**/api/tasks',async route=>{
+      await route.fetch();
+      await route.abort();
+    },{times:1});
+    await page.click('#create button');
+    await page.waitForSelector('#create button:enabled');
     await page.click('#create button');
     await page.waitForSelector('#tasks .row');
+    expect(await page.locator('#tasks .row').count()).toBe(1);
     expect(await page.textContent('#tasks')).toContain('Phone test');
     expect(await page.evaluate(()=>document.body.scrollWidth)).toBeLessThanOrEqual(390);
     await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
     expect(await page.evaluate(async()=>!!(await caches.match('/api/home')))).toBe(false);
+    await page.click('#admin details summary');
+    await page.fill('#subject','Release');
+    await page.fill('#version','v1');
+    await page.fill('#content','Changes');
+    await page.click('#deliver button');
+    await page.waitForSelector('#share:not(:empty)');
+    const guest=await browser.newPage({viewport:{width:375,height:820}});
+    guest.on('dialog',d=>d.accept());
+    await guest.goto((await page.textContent('#share'))!);
+    await guest.waitForSelector('#respond');
+    expect(guest.url()).not.toContain('#');
+    await guest.fill('#note','Adjust layout');
+    await guest.click('[value=changes]');
+    await guest.waitForSelector('#status:text("Adjust layout")');
+    await page.click('#refresh');
+    await page.click('#reviews summary:text("退回修改"),#reviews summary:text("Changes")');
+    page.once('dialog',d=>d.accept());
+    await page.click('#reviews button:last-child');
+    expect(await page.inputValue('#title')).toContain('Adjust layout');
     await page.click('#logout');
     expect(await page.isVisible('#login')).toBe(true);
   } finally {await browser.close();}
+});
+
+it('scopes delivery links to one immutable review and records a single decision',async()=>{
+  const a=await fixture();
+  const item={title:'Preview',version:'v1',content:'Example'};
+  const op=await (await a.api('users',a.owner,{name:'worker',role:'operator'})).json();
+  expect((await a.api('deliveries',op.token,item)).status).toBe(403);
+  expect((await a.api('deliveries',op.token)).status).toBe(403);
+  const link=await (await a.api('deliveries',a.owner,item)).json();
+  const review=(body?:unknown)=>fetch(a.base+'/review',{method:body?'POST':'GET',
+    headers:{Authorization:'Bearer '+link.token,'content-type':'application/json'},body:JSON.stringify(body)});
+  expect((await a.api('home',link.token)).status).toBe(401);
+  expect(await (await review()).json()).toMatchObject(item);
+  expect((await review({decision:'changes'})).status).toBe(400);
+  const results=await Promise.all([review({decision:'approved'}),review({decision:'changes',note:'update'})]);
+  expect(results.map(r=>r.status).sort()).toEqual([200,409]);
+  const log=await (await a.api('deliveries')).text();
+  expect(log).not.toContain(link.token);
+  expect((await a.api('deliveries/'+link.id,a.owner,undefined,'DELETE')).ok).toBe(true);
+  expect((await review()).status).toBe(404);
+});
+
+it('deduplicates a lost phone response and rejects mismatched payloads',async()=>{
+  const a=await fixture();
+  const send=(title:string)=>fetch(a.base+'/api/tasks',{method:'POST',headers:{Authorization:'Bearer '+a.owner,
+    'content-type':'application/json','Idempotency-Key':'same-request-123456789'},body:JSON.stringify({title})});
+  expect(await (await send('demo')).json()).toEqual(await (await send('demo')).json());
+  expect((await send('different')).status).toBe(409);
+  expect((await (await a.api('home')).json()).tasks).toHaveLength(1);
 });

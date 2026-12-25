@@ -20,3 +20,6 @@ output{display:block;user-select:all}
 details{margin-top:20px}
 summary{cursor:pointer}
 [hidden]{display:none}
+textarea{font:inherit;display:block;background:#17253a;color:inherit;border:1px solid #54708a;padding:10px;width:100%;border-radius:10px}
+#delivery,#reviews,#share{overflow-wrap:anywhere}#content,#status,#reviews p{white-space:pre-wrap}
+@media print{body,section{background:white;color:black}button,form,#message{display:none!important}#status{color:black}}

@@ -195,6 +195,26 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 function draw(report, office) {
   if (report.day !== data?.day || report.channel !== data?.channel) exitReplay();
   data = report;
+  const {profiles,friends}=report.lounge;
+  const select=$('friend-list');
+  select.hidden=!profiles.length;
+  fill(select,profiles.map(p=>new Option(p.id,p.id)));
+  function showCircle(){
+    const profile=profiles.find(p=>p.id===select.value) || profiles[0];
+    $('circle').replaceChildren();
+    $('profile').replaceChildren();
+    if(!profile)return;
+    const peers=friends.filter(f=>f.sender===profile.id||f.receiver===profile.id)
+      .map(f=>f.sender===profile.id?f.receiver:f.sender);
+    for(const [label,values] of [[t('Skills','專長'),profile.skills],[t('Interests','興趣'),profile.interests],
+      [t('Looking for','尋找'),profile.seeking],[t('Friends','好友'),peers]]){
+      $('profile').append(node('p',label+' · '+(values.join(' · ')||'—')));
+    }
+    if(peers.length)drawGraph($('circle'),[profile.id,...peers.slice(0,10)].map(id=>({id,label:id})),
+      peers.slice(0,10).map(to=>({from:profile.id,to,kind:'friends'})),id=>{select.value=id;showCircle();});
+  }
+  select.onchange=showCircle;
+  showCircle();
   fill($('project'), [new Option(t('All projects','所有專案'),''), ...data.projects.map(p => new Option('#'+p.channel,p.channel))]);
   const people = new Map(data.people.map(p => [p.bot,p]));
   bots = office.bots.filter(b => !data.channel || people.has(b.id) || b.channels.includes(data.channel) || data.events.some(e => e.owner === b.id || e.previous === b.id)).map(bot => {
@@ -423,6 +443,7 @@ step(t('Plan','規劃'),'plan');
 step(t('Implement','實作'),'code');
 step(t('Review','審查'),'review');
 $('add').onclick = () => step();
+let pendingFlow;
 $('builder').onsubmit = async e => {
   e.preventDefault();
   $('launch').disabled = true;
@@ -433,15 +454,18 @@ $('builder').onsubmit = async e => {
     return { title:name.value, tags:skill.value.split(/[,\s]+/).filter(Boolean),after };
   });
   try {
+    const body=JSON.stringify({channel:$('channel').value, steps,auto:$('auto-route').checked,budget:$('budget').value ? Number($('budget').value):undefined});
+    if (pendingFlow?.body!==body) pendingFlow={body,key:Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')};
     const res = await fetch('/api/admin/workflows', {
-      method:'POST',headers:{'content-type':'application/json','x-admin-token':$('token').value},
-      body:JSON.stringify({channel:$('channel').value, steps,auto:$('auto-route').checked,budget:$('budget').value ? Number($('budget').value):undefined}),
+      method:'POST',headers:{'content-type':'application/json','x-admin-token':$('token').value,'Idempotency-Key':pendingFlow.key},
+      body,signal:AbortSignal.timeout(15000),
     });
     if (!res.ok) throw Error();
+    pendingFlow=null;
     $('result').textContent = t('Started · see Task Wall','已啟動，請查看任務牆');
     $('token').value = '';
     load();
-  } catch { $('result').textContent = t('Check token, titles and tags','請確認權杖、標題與標籤'); }
+  } catch { $('result').textContent = t('Check token and input. If disconnected, retry unchanged on this page.','請檢查權杖與輸入。若斷線，可在本頁重試相同內容。'); }
   finally { $('launch').disabled = false; }
 };
 const feed = window.EventSource && new EventSource('/api/events');

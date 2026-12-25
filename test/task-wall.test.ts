@@ -523,3 +523,46 @@ it('joins parallel work exactly once, rejects forward edges and stops assignment
   await board.sweepTaskRoutes();
   expect(store.getBoardTask(join.id)?.claimedBy).toBeTruthy();
 });
+
+it('keeps friendship opt-in, mutual and independent of channel access',async()=>{
+  const {base,board,store}=await boot();
+  await restrictSecrets(board);
+  const writer=await connect(base,'token-writer-wall');
+  const outsider=await connect(base,'token-outsider-wall');
+  const change=async(c:Client,action:string,args={})=>c.callTool({name:'board_friend',arguments:{action,...args}});
+  expect((await change(writer,'invite',{peer:'outsider'})).isError).toBe(true);
+  await change(writer,'join',{skills:['Web'],interests:['UI']});
+  await change(outsider,'join',{seeking:['web'],interests:['ui']});
+  const result=await outsider.callTool({name:'board_lounge',arguments:{}});
+  expect(result.structuredContent).toMatchObject({matches:[{id:'writer',score:3,offers:['web']}]});
+  await change(writer,'invite',{peer:'outsider'});
+  expect((await change(writer,'accept',{peer:'outsider'})).isError).toBe(true);
+  expect(store.lounge.directory().friends).toHaveLength(0);
+  await change(outsider,'decline',{peer:'writer'});
+  await change(outsider,'invite',{peer:'writer'});
+  await change(writer,'accept',{peer:'outsider'});
+  expect(store.lounge.directory().friends).toHaveLength(1);
+  await expect(board.createBoardTask('outsider',{title:'test',channel:'secrets'})).rejects.toMatchObject({code:'forbidden'});
+  await change(writer,'remove',{peer:'outsider'});
+  await change(outsider,'block',{peer:'writer'});
+  expect((await change(writer,'invite',{peer:'outsider'})).isError).toBe(true);
+  await change(writer,'leave');
+  await change(writer,'join');
+  expect((await change(writer,'invite',{peer:'outsider'})).isError).toBe(true);
+  await change(outsider,'unblock',{peer:'writer'});
+  await change(outsider,'leave');
+  expect(store.lounge.directory().profiles).toHaveLength(1);
+  board.setKillSwitch({paused:true,reason:'test'});
+  await expect(board.lounge('reader',{action:'join'})).rejects.toMatchObject({code:'paused'});
+});
+
+it('replays workflow receipts without routing or creating duplicate roots',async()=>{
+  const {board}=await boot();
+  const input={channel:'general',steps:['a','b'].map(title=>({title,tags:[],after:[]}))};
+  const key='duplicate-test-12345';
+  const [a,b]=await Promise.all([board.launchWorkflow(input,key),board.launchWorkflow(input,key)]);
+  expect(a).toEqual(b);
+  await expect(board.launchWorkflow({...input,budget:1},key)).rejects.toMatchObject({httpStatus:409});
+  expect(await board.listBoardTasks('writer',{})).toHaveLength(2);
+  expect((await board.launchWorkflow(input)).flow).not.toBe(a.flow);
+});

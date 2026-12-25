@@ -21,6 +21,13 @@
 <input id="channel" maxlength="40" required aria-label="Channel" value="general"><button class="primary" data-en="Post">建立任務</button></form><div id="tasks"></div></section>
 <section><h2 data-en="Agents">團隊成員</h2><div id="agents"></div></section>
 <section id="admin" hidden><h2 data-en="Accounts & backup">帳號與備份</h2>
+<details><summary data-en="Client reviews">客戶驗收</summary>
+<p data-en="Anyone with the private link may review this version once within seven days. Share only client-ready material.">持有連結者可在七天內決定一次。只填可交付的內容，勿加入內部資訊。</p>
+<form id="deliver"><input id="brand" maxlength="80" aria-label="Brand" placeholder="品牌 / Brand">
+<input id="subject" required maxlength="120" aria-label="Delivery" placeholder="成果 / Delivery">
+<input id="version" required maxlength="60" aria-label="Version" placeholder="版本 / Version">
+<textarea id="content" required maxlength="3000" rows="4" aria-label="Content" placeholder="交付內容 / Content"></textarea>
+<button data-en="Create private link">建立專用連結</button></form><output id="share"></output><div id="reviews"></div></details>
 <form id="invite"><input id="name" aria-label="Name" placeholder="User ID" pattern="[a-z][a-z0-9_\-]{0,39}" required>
 <select id="role"><option value="viewer" data-en="Viewer">唯讀</option><option value="operator" data-en="Operator">操作員</option></select><button data-en="Create account">建立帳號</button></form>
 <output id="issued"></output><div id="users"></div><p id="last"></p>

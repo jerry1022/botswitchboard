@@ -18,7 +18,7 @@ export function drawGraph(host, nodes, links, activate) {
     const color = ({handoff:'#ffbd70',wake:'#bda6ff',message:'#69e7bf',alert:'#ff8391'})[kind] || '#76acff';
     const line=add('line',{x1:x,y1:y,x2:u,y2:v,stroke:color,'stroke-width':2,opacity:.72,class:'pulse'});
     add('title',{},line).textContent=from+' → '+to+' · '+kind;
-    add('path',{d:'M-6 -5 L6 0 L-6 5Z',fill:color,transform:'translate('+(x*.34+u*.66)+' '+(y*.34+v*.66)+') rotate('+Math.atan2(v-y,u-x)*180/Math.PI+')'});
+    if(kind!=='friends') add('path',{d:'M-6 -5 L6 0 L-6 5Z',fill:color,transform:'translate('+(x*.34+u*.66)+' '+(y*.34+v*.66)+') rotate('+Math.atan2(v-y,u-x)*180/Math.PI+')'});
   }
   for (const {id,label} of nodes) {
     const [x,y]=points.get(id);

@@ -18,11 +18,13 @@ function signOut(){
   $('login').hidden=false;
   $('home').hidden=true;
   for(const id of ['issued','tasks','users','activity','summary','last','workspace','agents','approvals','notice']) $(id).replaceChildren();
+  pendingTask=null;
   $('create').reset();
+  $('deliver').reset();$('share').textContent='';$('reviews').replaceChildren();
   $('invite').reset();
 }
-async function api(path,body,method=body?'POST':'GET'){
-  const res=await fetch('/api/'+path,{method,headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+async function api(path,body,method=body?'POST':'GET',key){
+  const res=await fetch('/api/'+path,{method,headers:{'Authorization':'Bearer '+token,...(key?{'Idempotency-Key':key}:{}),'Content-Type':'application/json'},
     body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(12000)});
   if(res.status===401) signOut();
   if(!res.ok) throw Error();
@@ -75,8 +77,28 @@ async function refresh(){
   if(!approvals.length)$('approvals').textContent=t('目前沒有待審項目','All caught up');
   $('admin').hidden=user.role!=='owner';
   if(user.role==='owner'){
-    const accounts=await api('users');
+    const [accounts,items]=await Promise.all([api('users'),api('deliveries')]);
     if(id!==generation)return;
+    const expanded=new Set(Array.from($('reviews').querySelectorAll('details[open]'),e=>e.dataset.id));
+    $('reviews').replaceChildren(...items.map(item=>{
+      const expired=item.revoked||item.expires<=Date.now();
+      const status=item.decision==='changes'?t('退回修改','Changes'):item.decision==='approved'?t('已核准','Approved'):t('待審','Pending');
+      const buttons=[];
+      if(!expired)buttons.push(action(t('撤銷連結','Revoke'),async()=>{
+        await api('deliveries/'+item.id,undefined,'DELETE');$('share').textContent='';
+      }));
+      if(item.decision==='changes')buttons.push(action(t('帶入任務','Draft task'),()=>{
+        $('title').value=(item.title+' · '+item.version+' · '+item.note).slice(0,200);
+        $('title').focus();
+      }));
+      const card=document.createElement('details'),label=document.createElement('summary'),body=document.createElement('p');
+      label.textContent=item.title+' · '+item.version+' · '+status+(expired?t(' · 已失效',' · Inactive'):'');
+      body.textContent=[item.brand,item.content,item.decided?new Date(item.decided).toLocaleString():'',item.note].filter(Boolean).join('\n');
+      card.dataset.id=String(item.id);
+      card.open=expanded.has(card.dataset.id);
+      card.append(label,body,...buttons);
+      return card;
+    }));
     $('users').replaceChildren(...accounts.users.map(u=>row(u.name+' · '+u.role,
       ...u.role==='owner'?[]:[action(t('撤銷','Revoke'),()=>api('users/'+u.name,undefined,'DELETE'))])));
     $('activity').replaceChildren(...accounts.recent.map(a=>row(a.at+' '+a.username+' '+a.action)));
@@ -98,9 +120,33 @@ $('logout').onclick=async()=>{
   signOut();
 };
 $('refresh').onclick=()=>refresh().catch(fail);
+let pendingTask;
 $('create').onsubmit=async e=>{
   e.preventDefault();
-  try{await api('tasks',{title:$('title').value,channel:$('channel').value});$('title').value='';await refresh();}catch{fail();}
+  const button=$('create').querySelector('button'), session=token;
+  if(button.disabled)return;
+  button.disabled=true;
+  const body={title:$('title').value,channel:$('channel').value};
+  try{
+    if(pendingTask?.body!==JSON.stringify(body)) pendingTask={body:JSON.stringify(body),key:Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')};
+    await api('tasks',body,'POST',pendingTask.key);
+    if(session!==token)return;
+    pendingTask=null;
+    if($('title').value===body.title)$('title').value='';
+    await refresh();
+  }catch{if(session===token)$('notice').textContent=t('未確認結果。請檢查任務牆，未確認時可在本頁重試原內容。','Check Task Wall. Retry unchanged input on this page if unconfirmed.');}finally{button.disabled=false;}
+};
+$('deliver').onsubmit=async e=>{
+  e.preventDefault();
+  const session=token,button=$('deliver').querySelector('button');
+  button.disabled=true;
+  try{
+    const item=await api('deliveries',{brand:$('brand').value,title:$('subject').value,version:$('version').value,content:$('content').value});
+    if(session!==token)return;
+    $('share').textContent=location.origin+'/review.html#'+item.token;
+    $('deliver').reset();
+    await refresh();
+  }catch{fail();}finally{button.disabled=false;}
 };
 $('invite').onsubmit=async e=>{
   e.preventDefault();
