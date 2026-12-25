@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.6.1
+
+- Render idle desks on demand and allow slower macOS runners more time to complete Studio interactions.
+- 辦公室靜止時僅在資料或視角變動後重繪，並改善 macOS 自動化測試的等待方式。
+
 ## 0.6.0
 
 - Added opt-in Task Wall routing, timeout recovery, timeline, desk tour and filtered history queries.

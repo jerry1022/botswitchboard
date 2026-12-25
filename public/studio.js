@@ -107,6 +107,7 @@ function draw(report, office) {
     bar.insertBefore(item,bar.firstChild.nextSibling);
   }
   $('flows').replaceChildren(...flows.values());
+  prepareDownload();
 }
 async function load() {
   if (running) { again = true; return; }
@@ -130,16 +131,14 @@ async function load() {
 }
 $('project').onchange = () => { $('channel').value = $('project').value || 'general'; load(); };
 $('day').onchange = load;
-$('download').onclick = () => {
-  if (!data) return;
+function prepareDownload() {
+  const a = $('download');
   const text = [data.day+' UTC · '+(data.channel || '*'), $('stats').innerText,
     $('usage').closest('table').innerText, $('events').innerText].join('\n\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+  a.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(text);
   a.download = 'report-'+data.day+'.txt';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href),5000);
-};
+  a.hidden = false;
+}
 function step(title='',tags='') {
   const list = $('steps');
   if (list.children.length >= 12) return;
