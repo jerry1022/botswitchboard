@@ -113,13 +113,14 @@ export function createLoft(canvas, select) {
     scene.add(group);
   }
   const colors = {working:0x69e7bf,waiting:0xffb349,paused:0xff8484,online:0x8ac3ff,idle:0xb69bff,offline:0x748197};
-  let group = [], yaw, pitch, zoom, start, frame, last = 0;
-  function reset() { yaw = .46; pitch = .61; zoom = 1; }
+  let group = [], yaw, pitch, zoom, start, frame, last = 0, dirty = true;
+  function reset() { dirty = true; yaw = .46; pitch = .61; zoom = 1; }
   reset();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   function draw(now) {
     frame = requestAnimationFrame(draw);
-    if (document.hidden || now-last < 33) return;
+    const active = !reduced.matches && group.some(bot => bot.status === 'working');
+    if (document.hidden || (!dirty && (!active || now-last < 66))) return;
     last = now;
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if (!w || !h) return;
@@ -134,12 +135,17 @@ export function createLoft(canvas, select) {
       pad.arms.forEach((arm,j) => arm.position.y = 1.18 + (group[i]?.status === 'working' ? .06*Math.sin(now*.018+j*Math.PI+i) : 0));
     });
     renderer.render(scene,camera);
+    dirty = false;
   }
-  const resize = new ResizeObserver(() => renderer.setSize(canvas.clientWidth,canvas.clientHeight,false));
+  const resize = new ResizeObserver(() => {
+    dirty = true;
+    renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);
+  });
   resize.observe(canvas);
   canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); start={x:e.clientX,y:e.clientY,yaw,pitch}; };
   canvas.onpointermove = e => {
     if (!start) return;
+    dirty = true;
     yaw=start.yaw-(e.clientX-start.x)*.008;
     pitch=T.MathUtils.clamp(start.pitch+(e.clientY-start.y)*.006,.18,1.48);
   };
@@ -157,6 +163,7 @@ export function createLoft(canvas, select) {
   };
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
+    dirty = true;
     zoom=T.MathUtils.clamp(zoom*Math.exp(-e.deltaY*.001),.65,3);
   },{passive:false});
   frame=requestAnimationFrame(draw);
@@ -164,6 +171,7 @@ export function createLoft(canvas, select) {
   return {
     reset,
     update(bots) {
+      dirty = true;
       group=bots;
       pads.forEach((pad,i) => {
         pad.person.visible=!!bots[i];
@@ -174,6 +182,7 @@ export function createLoft(canvas, select) {
       });
     },
     highlight(id) {
+      dirty = true;
       pads.forEach((pad,i) => pad.rug.material=mats.get(String(group[i] && group[i].id===id ? 0x199f8c : 0x273955)+'false'));
     },
   };

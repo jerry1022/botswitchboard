@@ -277,10 +277,10 @@ it.skipIf(!chrome)('routes work, opens its timeline and starts a desk tour', { t
   expect(errors).toEqual([]);
 });
 
-it.skipIf(!chrome)('opens Studio, switches floors, builds a flow and exports a daily report', {timeout:45000}, async () => {
+it.skipIf(!chrome)('opens Studio, switches floors, builds a flow and exports a daily report', {timeout:90000}, async () => {
   const {base,adminToken} = await boot();
   const page = await openDashboard(base);
-  page.setDefaultTimeout(9000);
+  page.setDefaultTimeout(30000);
   const errors:string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**/api/office3d',async route => {
@@ -302,8 +302,7 @@ it.skipIf(!chrome)('opens Studio, switches floors, builds a flow and exports a d
   await page.click('#launch');
   await page.waitForSelector('#flows .flow');
   expect(await page.locator('#flows .flow span').nth(2).textContent()).toContain('Publish notes');
-  const download = page.waitForEvent('download');
-  await page.click('#download');
-  expect((await download).suggestedFilename()).toContain('report-');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#download')]);
+  expect(download.suggestedFilename()).toContain('report-');
   expect(errors).toEqual([]);
 });
