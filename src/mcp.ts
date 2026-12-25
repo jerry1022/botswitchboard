@@ -19,7 +19,7 @@ const INSTRUCTIONS = [
   'Call bot_roster before mentioning or assigning work so you use real bot ids.',
   'Call context_get for SOUL.md and AGENTS.md, and read pinned memory first. context_set fails when a human has locked the document.',
   'board_post wakes every mentioned bot except you. task_create wakes the assignee when it is someone else.',
-  'Use board_tasks_list to browse the Task Wall, board_task_claim to take an open item, and board_task_update to mark progress, complete, or release it. Restricted channels hide tasks this bot cannot read. Paused bots cannot claim or complete Task Wall items.',
+  'Poll board_tasks_list with claimed_by="me" for routed work. Renew route.minutes with board_task_update progress before expiry and stop if ownership changes. Use board_tasks_list to browse the Task Wall, board_task_claim to take an open item, and board_task_update to mark progress, complete, or release it. Restricted channels hide tasks this bot cannot read. Paused bots cannot claim or complete Task Wall items.',
   'A wake can come back blocked_hop_limit, blocked_cooldown, blocked_budget, or skipped_paused. Do not retry a blocked or paused wake.',
   'Before git_push, release, deploy, external_post, delete_data, checkpoint_handoff, or another high-impact action, call approval_request and wait until approval_get shows approved. A rejected request must not proceed.',
   'When you approach a usage limit or a full context window, call checkpoint_save with what was done, tried, failed, suspected, and next. BotSwitchboard cannot read provider quota meters; you decide when to save.',

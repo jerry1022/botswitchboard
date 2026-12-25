@@ -100,6 +100,7 @@ describe('private data directories', () => {
     writeFileSync(file, '{"token":"bsb_secret"}\n', { mode: 0o644 });
     const outside = join(root, 'outside.txt');
     writeFileSync(outside, 'leave me\n', { mode: 0o644 });
+    chmodSync(outside, 0o644);
     symlinkSync(outside, join(nested, 'linked'));
     protectDataDirectory(nested);
     expectPosixMode(nested, 0o700);
@@ -146,6 +147,7 @@ describe('private data directories', () => {
     const root = tempDir();
     const target = join(root, 'target.txt');
     writeFileSync(target, 'original\n', { mode: 0o644 });
+    chmodSync(target, 0o644);
     const link = join(root, 'settings.json');
     symlinkSync(target, link);
     expect(() => writePrivateJson(link, { language: 'zh-TW' })).toThrow(/symlink/);
@@ -171,10 +173,13 @@ describe('private data directories', () => {
     writeFileSync(`${databasePath}-shm`, 'shm', { mode: 0o644 });
     const neighbor = join(external, 'neighbor.txt');
     writeFileSync(neighbor, 'leave me\n', { mode: 0o644 });
+    chmodSync(neighbor, 0o644);
     const leaf = join(external, 'nested', 'leaf.txt');
     writeFileSync(leaf, 'leave me too\n', { mode: 0o644 });
+    chmodSync(leaf, 0o644);
     const outside = join(root, 'outside.txt');
     writeFileSync(outside, 'outside\n', { mode: 0o644 });
+    chmodSync(outside, 0o644);
     symlinkSync(neighbor, join(external, 'linked'));
 
     protectDesktopScope(configPath, databasePath);

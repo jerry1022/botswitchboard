@@ -75,6 +75,7 @@ import {
   normalizeBoardTaskCreate,
   normalizeBoardTaskId,
   normalizeResultSummary,
+  type TaskRoute,
   type BoardTask,
   type BoardTaskBotUpdateStatus,
 } from './task-wall.js';
@@ -867,7 +868,14 @@ export class Switchboard {
   ): Promise<BoardTask[]> {
     return this.enqueue(async () => {
       if (actorId) this.requireBot(actorId);
-      return this.queryBoardTasks(actorId, input);
+      const tasks = this.queryBoardTasks(actorId, input);
+      const states = this.options.store.routeStates(tasks.map(task => task.id));
+      const routes = new Map(states.map(row => [row.id, row]));
+      return tasks.map(task => {
+        const route = routes.get(task.id);
+        if (!route) return task;
+        return route.minutes === null ? { ...task, needsReview: true } : { ...task, route: { ...route, minutes: route.minutes } };
+      });
     });
   }
 
@@ -1006,6 +1014,52 @@ export class Switchboard {
       });
       return saved;
     });
+  }
+
+  routeBoardTask(id: string, route: TaskRoute): Promise<BoardTask> {
+    return this.enqueue(async () => {
+      const task = this.requireBoardTask(normalizeBoardTaskId(id));
+      if (task.status !== 'open') throw new ServiceError('conflict', 'Task is no longer open', 409);
+      if (this.options.store.getKillSwitch().wakesPaused) throw new ServiceError('paused', 'Paused', 403);
+      return this.dispatchRoute(task, route, false);
+    });
+  }
+
+  sweepTaskRoutes(): Promise<void> {
+    return this.enqueue(async () => {
+      const store = this.options.store;
+      if (store.getKillSwitch().wakesPaused) return;
+      for (const row of store.expiredRoutes(this.now().toISOString())) {
+        this.dispatchRoute(this.requireBoardTask(row.id), {
+          minutes: row.minutes, pool: JSON.parse(row.pool),
+        }, true);
+      }
+    });
+  }
+
+  private dispatchRoute(task: BoardTask, route: TaskRoute, retry: boolean) {
+    const store = this.options.store;
+    const loads = store.taskLoads();
+    const candidates = route.pool.filter(({ id }) => {
+      const bot = store.getBot(id);
+      return bot?.enabled && !bot.paused && id !== task.claimedBy &&
+        botCanReadChannel(store, id, task.channel) && botCanWriteChannel(store, id, task.channel);
+    }).map(({ id, skills }) => ({
+      id, load: loads.get(id) ?? 0,
+      score: task.tags.filter(tag => skills.some(s => s.toLowerCase() === tag.toLowerCase())).length,
+    })).sort((a, b) => b.score - a.score || a.load - b.load);
+    const owner = candidates[0]?.id ?? null;
+    if (!owner && !retry) throw new ServiceError('conflict', 'No eligible bot', 409);
+    const reason = !retry ? 'routed' : owner ? 'failover' : 'manual_review';
+    const remaining = route.pool.filter(b => b.id !== owner);
+    const saved = store.routeTask(task.id, owner, this.now().toISOString(), route.minutes,
+      JSON.stringify(remaining), reason);
+    this.recordAudit({
+      eventType: 'board_task_admin', actorKind: retry ? 'system' : 'admin',
+      actorId: retry ? 'scheduler' : 'admin', botId: owner, outcome: 'ok',
+      detail: { taskId: task.id, action: reason, channel: task.channel, previous: task.claimedBy },
+    });
+    return saved;
   }
 
   adminUpdateBoardTask(taskId: string, raw: unknown): Promise<BoardTask> {

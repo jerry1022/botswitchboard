@@ -44,6 +44,7 @@ import type { Store } from './store.js';
 import { resolveListenHost } from './runtime-policy.js';
 import { LIMITS } from './types.js';
 import {
+  routeSchema,
   boardTaskAdminUpdateSchema,
   boardTaskCreateSchema,
   parseBoardTaskListQuery,
@@ -151,6 +152,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   sweep.unref?.();
 
   const alertSweep = setInterval(() => {
+    void switchboard.sweepTaskRoutes().catch(() => console.error('Task routing sweep failed'));
     void switchboard.sweepHumanAlerts().catch(() => undefined);
   }, 60_000);
   alertSweep.unref?.();
@@ -239,16 +241,17 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   });
 
   app.get('/api/messages', (req, res) => {
-    const overview = switchboard.overview();
     const channel = typeof req.query.channel === 'string' ? req.query.channel : '';
-    const messages = channel ? overview.messages.filter((message) => message.channel === channel) : overview.messages;
+    const messages = store.listRecentMessages(80, channel);
     res.json({ messages });
   });
 
   app.get('/api/tasks', (req, res) => {
-    const overview = switchboard.overview();
     const status = typeof req.query.status === 'string' ? req.query.status : '';
-    const tasks = status ? overview.tasks.filter((task) => task.status === status) : overview.tasks;
+    const tasks = store.listTasks({
+      status: (status || null) as import('./types.js').TaskStatus | null,
+      assigneeId: null, unassigned: false, limit: 50,
+    });
     res.json({ tasks });
   });
 
@@ -268,7 +271,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
       res.setHeader('cache-control', 'no-store');
       const taskId = typeof req.params.id === 'string' ? req.params.id : '';
       const task = await switchboard.getBoardTask(null, taskId);
-      res.json({ task });
+      res.json({ task, history: store.taskHistory(task.id) });
     } catch (error) {
       next(error);
     }
@@ -778,6 +781,21 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
       }
       const task = await switchboard.createBoardTask('admin', parsed.data, { admin: true });
       res.status(201).json({ task });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/board-tasks/:id/route', async (req, res, next) => {
+    try {
+      if (!requireAdmin(req, res)) return;
+      const route = routeSchema.safeParse(req.body);
+      if (!route.success) {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const task = await switchboard.routeBoardTask(req.params.id, route.data);
+      res.json({ task });
     } catch (error) {
       next(error);
     }

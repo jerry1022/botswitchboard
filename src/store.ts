@@ -1150,7 +1150,26 @@ export class Store {
         claimed_at TEXT,
         completed_at TEXT,
         FOREIGN KEY (claimed_by) REFERENCES bots(id)
-      )
+      );
+      CREATE TABLE IF NOT EXISTS task_routes (
+        task_id TEXT PRIMARY KEY REFERENCES board_tasks(id) ON DELETE CASCADE,
+        minutes INTEGER NOT NULL, pool TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS task_history (
+        seq INTEGER PRIMARY KEY, task_id TEXT NOT NULL REFERENCES board_tasks(id) ON DELETE CASCADE,
+        at TEXT NOT NULL, status TEXT NOT NULL, owner TEXT, reason TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_task_history ON task_history(task_id,seq);
+      CREATE TRIGGER IF NOT EXISTS task_created AFTER INSERT ON board_tasks BEGIN
+        INSERT INTO task_history(task_id,at,status,owner,reason)
+        VALUES(new.id,new.created_at,new.status,new.created_by,'created');
+      END;
+      CREATE TRIGGER IF NOT EXISTS task_changed AFTER UPDATE ON board_tasks BEGIN
+        INSERT INTO task_history(task_id,at,status,owner,reason)
+        VALUES(new.id,new.updated_at,new.status,new.claimed_by,'updated');
+        DELETE FROM task_routes WHERE task_id=new.id AND
+          (new.status NOT IN ('claimed','in_progress') OR new.claimed_by IS NOT old.claimed_by);
+      END;
     `);
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_board_tasks_status_updated ON board_tasks(status, updated_at)`);
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_board_tasks_channel_status ON board_tasks(channel, status)`);
@@ -2156,10 +2175,10 @@ export class Store {
     return rows.map(mapMessage);
   }
 
-  listRecentMessages(limit: number): Message[] {
+  listRecentMessages(limit: number, channel?: string): Message[] {
     const rows = this.db
-      .prepare(`SELECT * FROM messages ORDER BY seq DESC LIMIT ?`)
-      .all(limit) as unknown as MessageRow[];
+      .prepare(`SELECT * FROM messages ${channel ? 'WHERE channel = ?' : ''} ORDER BY seq DESC LIMIT ?`)
+      .all(...(channel ? [channel, limit] : [limit])) as unknown as MessageRow[];
     return rows.reverse().map(mapMessage);
   }
 
@@ -2335,6 +2354,51 @@ export class Store {
     this.db
       .prepare(`INSERT INTO task_notes (id, task_id, author_id, note, created_at) VALUES (?, ?, ?, ?, ?)`)
       .run(note.id, note.taskId, note.authorId, note.note, note.createdAt);
+  }
+
+  taskHistory(id: string) {
+    return this.db.prepare(`SELECT at,status,owner,reason FROM task_history
+      WHERE task_id=? ORDER BY seq DESC LIMIT 100`).all(id).reverse();
+  }
+
+  routeStates(ids: string[]) {
+    return this.db.prepare(`SELECT t.id, r.minutes, json_array_length(r.pool) AS remaining
+      FROM board_tasks t LEFT JOIN task_routes r ON t.id=r.task_id
+      WHERE t.id IN (SELECT value FROM json_each(?))
+      AND (r.task_id IS NOT NULL OR (SELECT reason FROM task_history WHERE task_id=t.id
+        ORDER BY seq DESC LIMIT 1)='manual_review')`).all(JSON.stringify(ids)) as unknown as
+      { id: string; minutes: number | null; remaining: number | null }[];
+  }
+
+  expiredRoutes(now: string) {
+    return this.db.prepare(`SELECT r.task_id AS id,r.minutes,r.pool FROM task_routes r
+      JOIN board_tasks t ON r.task_id=t.id
+      WHERE unixepoch(t.updated_at, 'subsec')+60*r.minutes <= unixepoch(?, 'subsec')`).all(now) as unknown as
+      { id: string; minutes: number; pool: string }[];
+  }
+
+  taskLoads() {
+    const rows = this.db.prepare(`SELECT claimed_by AS id,count(*) AS n FROM board_tasks
+      WHERE status IN ('claimed','in_progress') GROUP BY claimed_by`).all();
+    return new Map(rows.map(row => [String(row.id), Number(row.n)]));
+  }
+
+  routeTask(id: string, owner: string | null, now: string, minutes: number, pool: string, reason: string) {
+    return this.transaction(() => {
+      const task = owner ? this.updateBoardTask(id, {
+        status: 'claimed', claimedBy: owner, claimedAt: now, updatedAt: now,
+      }) : this.getBoardTask(id)!;
+      if (owner) {
+        this.db.prepare('INSERT INTO task_routes(task_id,minutes,pool) VALUES(?,?,?)').run(id, minutes, pool);
+        this.db.prepare('UPDATE task_history SET reason=? WHERE seq=(SELECT max(seq) FROM task_history WHERE task_id=?)')
+          .run(reason, id);
+      } else {
+        this.db.prepare('DELETE FROM task_routes WHERE task_id=?').run(id);
+        this.db.prepare('INSERT INTO task_history(task_id,at,status,owner,reason) VALUES(?,?,?,?,?)')
+          .run(id, now, task.status, task.claimedBy, reason);
+      }
+      return task;
+    });
   }
 
   insertBoardTask(input: NewBoardTaskInput): BoardTask {

@@ -247,3 +247,32 @@ describe('dashboard Add Bot modal', () => {
     expect(await page.isHidden('#bot-form')).toBe(false);
   });
 });
+
+it.skipIf(!chrome)('routes work, opens its timeline and starts a desk tour', { timeout: 45000 }, async () => {
+  const { base, adminToken } = await boot();
+  const created = await fetch(base + '/api/admin/board-tasks', {
+    method: 'POST', headers: { 'x-admin-token': adminToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Review changes', tags: ['api'] }),
+  });
+  expect(created.ok).toBe(true);
+  const page = await openDashboard(base);
+  page.setDefaultTimeout(6000);
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.click('#view-tasks');
+  await page.fill('#tasks-admin-token', adminToken);
+  await page.getByRole('button', { name: 'Smart route' }).click();
+  await page.locator('.route-dialog input[type=checkbox]').first().check();
+  await page.locator('.route-dialog input[type=checkbox]').nth(1).check();
+  await page.getByRole('button', { name: 'Start routing' }).click();
+  await page.waitForSelector('.route-clock');
+  await page.getByRole('button', { name: 'Timeline' }).click();
+  await page.waitForSelector('.route-dialog li:nth-child(2)');
+  await page.keyboard.press('Escape');
+  await page.click('#view-office3d');
+  await page.click('#office3d-tour');
+  await page.waitForSelector('#office3d-tour[aria-pressed=true]');
+  await page.click('#office3d-topdown');
+  await page.waitForSelector('#office3d-tour[aria-pressed=false]');
+  expect(errors).toEqual([]);
+});

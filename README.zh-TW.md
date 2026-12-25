@@ -507,6 +507,14 @@ SSRF 規則與權杖比對寫在 [SECURITY.md](SECURITY.md)。v0.2.1 會以模�
 | `bots[].wakeSecret` | 傳入 webhook 驗證，以及對外 `X-Switchboard-Signature` / `X-BotSwitchboard-Signature` 的 HMAC-SHA256 金鑰。 |
 | `bots[].wakeAuthorization` | 原樣送出為 `Authorization`。沒有空格時會自動加上 `Bearer `。 |
 
+## 智慧分派與巡覽
+
+在「任務牆」輸入管理員權杖，於待認領卡片點「智慧分派」。勾選 1–12 個會輪詢的 Bot，輸入以逗號分隔的技能和 1–1440 分鐘無進度時限。系統檢查頻道讀寫權限、啟用與暫停狀態，依符合標籤數、手上任務較少、候選順序決定人選。
+
+Bot 用 `board_tasks_list` 加上 `claimed_by: "me"` 輪詢，並在 `updatedAt + route.minutes` 前用 `board_task_update` 回報進度續租。伺服器每分鐘檢查一次，不主動喚醒。改派保留最後摘要，每個候選只分派一次。無人可用時保留原負責人並標示需人工確認。釋放、換人、完成或取消會結束自動分派。全域暫停期間略過檢查，計時仍繼續。改派無法中止外部程序，執行外部動作前務必確認任務仍屬於自己。
+
+「時間軸」顯示升級後最近 100 筆狀態事件。「3D 辦公室 → 巡覽座位」每六秒切換座位，選擇視角即可停止。[Three.js 評估](docs/office-rendering.zh-TW.md)
+
 ## 之後
 
 - 多行程時可選 Postgres。

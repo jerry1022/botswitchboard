@@ -507,6 +507,14 @@ Details, SSRF rules, and the token comparison are in [SECURITY.md](SECURITY.md).
 | `bots[].wakeSecret` | HMAC-SHA256 key for inbound webhook auth and for outbound `X-Switchboard-Signature` / `X-BotSwitchboard-Signature`. |
 | `bots[].wakeAuthorization` | Sent as `Authorization`. A value without a space is prefixed with `Bearer `. |
 
+## Smart routing and desk tour
+
+Open **Task Wall**, enter the admin token and choose **Smart route** on an open card. Pick 1–12 polling bots, enter comma-separated skills and set the idle timeout (1–1440 minutes). The scheduler checks channel read/write access, enabled and pause state. More matching tags win, then fewer active Task Wall items, then pool order.
+
+Clients poll `board_tasks_list` with `claimed_by: "me"` and renew with `board_task_update` before `updatedAt + route.minutes`. The server checks every minute. No wake is sent. The last summary stays on the card. Each candidate gets one turn. Exhaustion flags manual review and leaves the last owner in place. Releasing, changing owner, completing or canceling ends routing. The global pause skips sweeps while time continues to elapse. Clients must check ownership before external actions. Reassignment cannot cancel an external process.
+
+**Timeline** shows the latest 100 state events since installation. **3D Office → Desk tour** visits desks every six seconds. Use a camera preset to stop.
+
 ## Roadmap
 
 - Optional Postgres for more than one process.

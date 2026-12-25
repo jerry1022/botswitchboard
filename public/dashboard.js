@@ -135,6 +135,7 @@
       office3dReset: 'Reset View',
       office3dOverview: 'Overview',
       office3dIsometric: 'Isometric',
+      office3dTour: 'Desk tour',
       office3dTopdown: 'Top-Down',
       office3dPresets: 'Camera presets',
       office3dLabels: 'Labels',
@@ -600,6 +601,7 @@
       office3dReset: '重設視角',
       office3dOverview: '總覽',
       office3dIsometric: '等角',
+      office3dTour: '巡覽座位',
       office3dTopdown: '俯視',
       office3dPresets: '鏡頭預設',
       office3dLabels: '名稱',
@@ -2425,7 +2427,7 @@
   }
 
   function getJson(url) {
-    return fetch(url, { headers: { accept: 'application/json' } }).then(function (response) {
+    return fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15000) }).then(function (response) {
       if (!response.ok) throw new Error('status');
       return response.json();
     });
@@ -2563,6 +2565,99 @@
     for (var i = 0; i < tasks.length; i += 1) root.appendChild(renderTaskWallCard(tasks[i]));
   }
 
+  function taskDialog(task) {
+    var dialog = document.createElement('dialog');
+    dialog.className = 'route-dialog';
+    var close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = state.lang === 'zh-TW' ? '關閉' : 'Close';
+    close.onclick = function () { dialog.close(); };
+    var heading = document.createElement('h2');
+    heading.textContent = task.title;
+    dialog.append(close, heading);
+    document.body.appendChild(dialog);
+    dialog.addEventListener('close', function () { dialog.remove(); });
+    dialog.showModal();
+    return dialog;
+  }
+
+  function showHistory(task) {
+    var dialog = taskDialog(task);
+    var list = document.createElement('ol');
+    dialog.appendChild(list);
+    var zh = state.lang === 'zh-TW';
+    var labels = { created: '建立', updated: '更新', routed: '智慧分派', failover: '逾時接手',
+      manual_review: '候選用盡，需人工處理', claimed: '已認領', open: '待認領',
+      in_progress: '進行中', done: '完成', canceled: '取消' };
+    getJson('/api/board-tasks/' + encodeURIComponent(task.id)).then(function (body) {
+      if (!body.history.length) list.textContent = zh ? '尚無歷史紀錄' : 'No history yet';
+      body.history.forEach(function (row) {
+        var item = document.createElement('li');
+        var time = document.createElement('time');
+        time.textContent = new Date(row.at).toLocaleString(state.lang);
+        item.append(time, (zh ? labels[row.reason] : row.reason.replace(/_/g, ' ')) + ' · ' +
+          (zh ? labels[row.status] : row.status) + (row.owner ? ' · ' + row.owner : ''));
+        list.appendChild(item);
+      });
+    }).catch(function () { list.textContent = t('writeFailed'); });
+  }
+
+  function showRouter(task) {
+    if (!readAdmin()) return setTaskWallResult(t('taskWallNeedToken'), 'taskWallNeedToken');
+    var dialog = taskDialog(task);
+    var zh = state.lang === 'zh-TW';
+    var form = document.createElement('form');
+    var hint = document.createElement('p');
+    hint.textContent = zh ? '勾選 1–12 個會輪詢任務的 Bot。優先比對技能與標籤，再選負載較低者。逾時改派，每個 Bot 限一次。' :
+      'Choose 1–12 polling bots. Tag matches win, then lighter workloads. Each bot gets one turn before manual review.';
+    form.appendChild(hint);
+    var options = (state.data.bots || []).map(function (bot) {
+      var label = document.createElement('label');
+      var check = document.createElement('input');
+      check.type = 'checkbox';
+      check.disabled = bot.paused || bot.enabled === false;
+      var skills = document.createElement('input');
+      skills.placeholder = zh ? '技能，例如 api, docs' : 'Skills, e.g. api, docs';
+      skills.setAttribute('aria-label', bot.id + ' ' + skills.placeholder);
+      label.append(check, bot.id);
+      form.append(label, skills);
+      return { id: bot.id, check: check, skills: skills };
+    });
+    var minutes = document.createElement('input');
+    minutes.type = 'number';
+    minutes.min = '1';
+    minutes.max = '1440';
+    minutes.value = '30';
+    minutes.required = true;
+    var duration = document.createElement('label');
+    duration.append(zh ? '無進度時限（分鐘）' : 'Idle minutes', minutes);
+    var submit = document.createElement('button');
+    submit.textContent = zh ? '開始智慧分派' : 'Start routing';
+    var error = document.createElement('p');
+    error.setAttribute('role', 'alert');
+    form.append(duration, submit, error);
+    dialog.appendChild(form);
+    form.onsubmit = function (event) {
+      event.preventDefault();
+      var pool = options.filter(function (o) { return o.check.checked; }).map(function (o) {
+        return { id: o.id, skills: splitTags(o.skills.value) };
+      });
+      if (!pool.length || pool.length > 12) {
+        error.textContent = zh ? '請選擇 1–12 個 Bot' : 'Choose 1–12 bots';
+        return;
+      }
+      submit.disabled = true;
+      fetch('/api/admin/board-tasks/' + encodeURIComponent(task.id) + '/route', {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-admin-token': readAdmin() },
+        body: JSON.stringify({ minutes: Number(minutes.value), pool: pool }),
+      }).then(function (response) {
+        if (!response.ok) throw new Error();
+        dialog.close();
+        return loadTaskWall();
+      }).catch(function () { error.textContent = t('writeFailed'); submit.disabled = false; });
+    };
+  }
+
   function renderTaskWallCard(task) {
     var card = document.createElement('article');
     card.className = 'task-wall-card';
@@ -2601,6 +2696,32 @@
     }
     var actions = document.createElement('div');
     actions.className = 'task-wall-actions';
+    var zh = state.lang === 'zh-TW';
+    var history = document.createElement('button');
+    history.type = 'button';
+    history.textContent = zh ? '時間軸' : 'Timeline';
+    history.onclick = function () { showHistory(task); };
+    actions.appendChild(history);
+    if (task.status === 'open') {
+      var route = document.createElement('button');
+      route.type = 'button';
+      route.textContent = zh ? '智慧分派' : 'Smart route';
+      route.onclick = function () { showRouter(task); };
+      actions.appendChild(route);
+    }
+    if (task.needsReview) {
+      var warning = document.createElement('strong');
+      warning.textContent = zh ? '無可用備援，請人工確認' : 'No available backup · review needed';
+      card.appendChild(warning);
+    }
+    if (task.route) {
+      var lease = document.createElement('p');
+      lease.className = 'route-clock';
+      var left = Math.ceil((Date.parse(task.updatedAt) - Date.now()) / 60000 + task.route.minutes);
+      lease.textContent = (zh ? '剩餘時間 ' : 'Lease ') + Math.max(0, left) + ' min · ' +
+        task.route.remaining + (zh ? ' 個備援' : ' backups');
+      card.appendChild(lease);
+    }
     if (task.status !== 'canceled' && task.status !== 'done') {
       var cancel = document.createElement('button');
       cancel.type = 'button';
@@ -2650,48 +2771,55 @@
     return card;
   }
 
+  var refreshing = null;
+  var pendingRefresh = false;
   function refresh() {
-    return Promise.all([
-      getJson('/api/overview'),
-      getJson('/api/office').catch(function () { return null; }),
-      getJson('/api/office3d').catch(function () { return null; }),
-      getJson('/api/context').catch(function () { return { docs: [] }; }),
-      getJson('/api/context/SOUL.md').catch(function () { return null; }),
-      getJson('/api/context/AGENTS.md').catch(function () { return null; }),
-      getJson('/api/memory').catch(function () { return { entries: [] }; }),
-      getJson('/api/approvals').catch(function () { return { approvals: [], pending: 0 }; }),
-      getJson('/api/checkpoints').catch(function () { return { checkpoints: [] }; }),
-      getJson('/api/meetings').catch(function () { return { meetings: [] }; }),
-      getJson('/api/board-tasks').catch(function () { return { tasks: [] }; }),
-    ]).then(function (pack) {
-      state.data = pack[0];
-      state.office = pack[1];
-      state.office3d = pack[2];
-      var docs = {};
-      if (pack[4] && pack[4].doc) docs['SOUL.md'] = pack[4].doc;
-      if (pack[5] && pack[5].doc) docs['AGENTS.md'] = pack[5].doc;
-      state.brainDocs = docs;
-      state.brainMemory = (pack[6] && pack[6].entries) || [];
-      state.approvals = (pack[7] && pack[7].approvals) || (state.data && state.data.approvals) || [];
-      state.pendingApprovals = (pack[7] && typeof pack[7].pending === 'number')
-        ? pack[7].pending
-        : (state.data && state.data.pendingApprovals) || 0;
-      state.checkpoints = (pack[8] && pack[8].checkpoints) || [];
-      state.meetings = (pack[9] && pack[9].meetings) || [];
-      state.boardTasks = (pack[10] && pack[10].tasks) || [];
-      if (state.selectedMeeting) {
-        var keepMeeting = null;
-        for (var m = 0; m < state.meetings.length; m += 1) {
-          if (state.meetings[m] && state.meetings[m].id === state.selectedMeeting.id) keepMeeting = state.meetings[m];
-        }
-        state.selectedMeeting = keepMeeting;
+    if (refreshing) {
+      pendingRefresh = true;
+      return refreshing;
+    }
+    var view = state.view;
+    var query = taskWallQuery();
+    var requests = { data: getJson('/api/overview') };
+    if (view === 'office') requests.office = getJson('/api/office');
+    if (view === 'office3d') requests.office3d = getJson('/api/office3d');
+    if (view === 'brain') {
+      requests.soul = getJson('/api/context/SOUL.md');
+      requests.agents = getJson('/api/context/AGENTS.md');
+      requests.memory = getJson('/api/memory');
+    }
+    if (view === 'approvals') requests.approvals = getJson('/api/approvals');
+    if (view === 'handoffs') requests.checkpoints = getJson('/api/checkpoints');
+    if (view === 'meetings') requests.meetings = getJson('/api/meetings');
+    if (view === 'tasks') requests.tasks = getJson(query);
+    var keys = Object.keys(requests);
+    refreshing = Promise.allSettled(Object.values(requests)).then(function (results) {
+      if (state.view !== view) return;
+      var pack = {};
+      results.forEach(function (result, i) {
+        if (result.status === 'fulfilled') pack[keys[i]] = result.value;
+      });
+      if (!pack.data) throw new Error('overview');
+      state.data = pack.data;
+      if (pack.office) state.office = pack.office;
+      if (pack.office3d) state.office3d = pack.office3d;
+      if (pack.soul) state.brainDocs['SOUL.md'] = pack.soul.doc;
+      if (pack.agents) state.brainDocs['AGENTS.md'] = pack.agents.doc;
+      if (pack.memory) state.brainMemory = pack.memory.entries || [];
+      state.approvals = (pack.approvals || pack.data).approvals || [];
+      state.pendingApprovals = pack.approvals ? pack.approvals.pending : pack.data.pendingApprovals;
+      if (pack.tasks && query === taskWallQuery()) state.boardTasks = pack.tasks.tasks;
+      if (pack.meetings) {
+        state.meetings = pack.meetings.meetings;
+        if (state.selectedMeeting) state.selectedMeeting = state.meetings.find(function (m) {
+          return m.id === state.selectedMeeting.id;
+        }) || null;
       }
-      if (state.selectedCheckpoint) {
-        var keep = null;
-        for (var c = 0; c < state.checkpoints.length; c += 1) {
-          if (state.checkpoints[c] && state.checkpoints[c].id === state.selectedCheckpoint.id) keep = state.checkpoints[c];
-        }
-        state.selectedCheckpoint = keep;
+      if (pack.checkpoints) {
+        state.checkpoints = pack.checkpoints.checkpoints;
+        if (state.selectedCheckpoint) state.selectedCheckpoint = state.checkpoints.find(function (c) {
+          return c.id === state.selectedCheckpoint.id;
+        }) || null;
       }
       state.online = true;
       if (state.view === 'audit') loadAudit(true);
@@ -2700,7 +2828,14 @@
     }).catch(function () {
       state.online = false;
       renderStatus();
+    }).finally(function () {
+      refreshing = null;
+      if (pendingRefresh) {
+        pendingRefresh = false;
+        return refresh();
+      }
     });
+    return refreshing;
   }
 
   function readView() {
@@ -2782,6 +2917,7 @@
     }
     applyView();
     render();
+    refresh();
   }
 
   function setLang(lang, source) {
@@ -3719,7 +3855,7 @@
   document.getElementById('view-alerts').addEventListener('click', function () { setView('alerts'); loadAlerts(); });
   document.getElementById('view-access').addEventListener('click', function () { setView('access'); loadAccess(); });
   document.getElementById('view-meetings').addEventListener('click', function () { setView('meetings'); loadMeetings(); });
-  document.getElementById('view-tasks').addEventListener('click', function () { setView('tasks'); loadTaskWall(); });
+  document.getElementById('view-tasks').addEventListener('click', function () { setView('tasks'); });
   var tasksRefresh = document.getElementById('tasks-refresh');
   if (tasksRefresh) tasksRefresh.addEventListener('click', function () { loadTaskWall(); });
   var tasksAdmin = document.getElementById('tasks-admin-token');
@@ -3885,5 +4021,6 @@
   var loadingTargets = ['roster', 'feed', 'tasks', 'memory', 'wakes', 'approvals-pending', 'approvals-history'];
   for (var i = 0; i < loadingTargets.length; i += 1) empty(document.getElementById(loadingTargets[i]), 'loading');
   refresh();
-  setInterval(refresh, 3000);
+  setInterval(function () { if (!document.hidden && !refreshing) refresh(); }, 3000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
 })();
