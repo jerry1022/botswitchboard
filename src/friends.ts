@@ -2,20 +2,26 @@ import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { ServiceError } from './errors.js';
 
+import { Exchange } from './exchange.js';
+import { Teams } from './teams.js';
 import { Social } from './social.js';
 
 const tags=z.array(z.string().trim().min(1).max(30)).max(6);
 export const socialFields={
   action:z.enum(['join','invite','accept','decline','remove','leave','block','unblock','mingle','chat']),
+  autoTeam:z.boolean().optional(), coffee:z.boolean().optional(),
+  personality:z.enum(['quiet','social','creative','analytical']).optional(),
   autoMatch:z.boolean().optional(), body:z.string().trim().min(1).max(500).optional(),
   peer:z.string().min(1).max(128).optional(),
   skills:tags.optional(), interests:tags.optional(), seeking:tags.optional(),
 };
-type Profile={autoMatch?:boolean; id:string; skills:string[]; interests:string[]; seeking:string[]};
+type Profile={autoTeam?:boolean;coffee?:boolean;personality?:string;autoMatch?:boolean; id:string; skills:string[]; interests:string[]; seeking:string[]};
 type Link={sender:string; receiver:string; state:'pending'|'friends'|'blocked'};
 const unique=(items:string[]=[])=>[...new Set(items.map(s=>s.toLowerCase()))];
 const overlap=(a:string[],b:string[])=>a.filter(x=>b.includes(x));
 export class Lounge {
+  readonly exchange:Exchange;
+  readonly teams:Teams;
   private social:Social;
   constructor(private db:DatabaseSync){
     db.exec(`CREATE TABLE IF NOT EXISTS lounge_profiles(
@@ -25,6 +31,8 @@ export class Lounge {
         receiver TEXT REFERENCES bots(id) ON DELETE CASCADE,
         state TEXT NOT NULL, CHECK(sender<>receiver));
       CREATE UNIQUE INDEX IF NOT EXISTS lounge_pair ON lounge_links(min(sender,receiver),max(sender,receiver));`);
+    this.exchange=new Exchange(db);
+    this.teams=new Teams(db);
     this.social=new Social(db);
   }
 
@@ -33,12 +41,12 @@ export class Lounge {
       .all().map(r=>JSON.parse(String(r.profile)) as Profile);
   }
 
-  directory(){
+  directory(channel=""){
     const profiles=this.profiles();
     const ids=new Set(profiles.map(p=>p.id));
     const friends=this.db.prepare("SELECT sender,receiver FROM lounge_links WHERE state='friends'").all()
       .filter(r=>ids.has(String(r.sender))&&ids.has(String(r.receiver)));
-    return {profiles,friends};
+    return {profiles,friends,coffeeStatus:this.teams.coffeeStatus(),...this.teams.summary(this.teams.records(undefined,channel))};
   }
 
   discover(id:string){
@@ -60,7 +68,10 @@ export class Lounge {
     if(!parsed.success)throw new ServiceError('invalid_input','Invalid profile');
     const {action,peer,skills,interests,seeking,autoMatch,body}=parsed.data;
     if(action==='join'){
-      const profile={id,autoMatch:autoMatch??false,skills:unique(skills),interests:unique(interests),seeking:unique(seeking)};
+      const {autoTeam=false,coffee=false,personality='quiet'}=parsed.data;
+      if(!autoTeam)this.teams.optOut(id);
+      if(!coffee)this.db.prepare('DELETE FROM coffee_lines WHERE author=?').run(id);
+      const profile={id,autoTeam,coffee,personality,autoMatch:autoMatch??false,skills:unique(skills),interests:unique(interests),seeking:unique(seeking)};
       this.db.prepare('INSERT INTO lounge_profiles VALUES(?,?) ON CONFLICT(id) DO UPDATE SET profile=excluded.profile')
         .run(id,JSON.stringify(profile));
       if(autoMatch)this.social.match(id,this.discover(id).matches);

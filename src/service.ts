@@ -1,3 +1,4 @@
+import { teamSchema } from './teams.js';
 import { workflowSchema, type Progress } from './studio.js';
 import {
   AlertDispatcher,
@@ -1025,11 +1026,73 @@ export class Switchboard {
     });
   }
 
+  private teamView(id:string){
+    const store=this.options.store,teams=store.lounge.teams;
+    const view=store.lounge.discover(id);
+    const rows=teams.records(id).filter(r=>botCanReadChannel(store,id,r.channel));
+    const summary=teams.summary(rows);
+    return {...view,...summary,active:summary.active.map(r=>({...r,lines:teams.lines(r.task)})),
+      coffee:view.self?.coffee?teams.coffee():[]};
+  }
+
+  exchange(id:string,raw:unknown){
+    return this.enqueue(async()=>{
+      const store=this.options.store;
+      if(this.requireBot(id).paused||store.getKillSwitch().wakesPaused)throw new ServiceError('paused','Exchange paused',403);
+      return store.transaction(()=>store.lounge.exchange.run(id,raw));
+    });
+  }
+
+  team(id:string,raw:unknown){
+    return this.enqueue(async()=>{
+      const store=this.options.store;
+      const input=teamSchema.parse(raw);
+      const bot=this.requireBot(id);
+      if(bot.paused||store.getKillSwitch().wakesPaused)throw new ServiceError('paused','Team activity paused',403);
+      return store.transaction(()=>{
+        const view=this.teamView(id);
+        if(input.action==='coffee'){
+          if(!view.self?.coffee)throw new ServiceError('forbidden','Enable coffee first',403);
+          store.lounge.teams.run(id,input);
+        }else{
+          const task=store.getBoardTask(input.task||'');
+          const eligible=(peer:string,channel:string)=>{
+            const member=store.getBot(peer);
+            return member?.enabled&&!member.paused&&botCanReadChannel(store,peer,channel)&&botCanWriteChannel(store,peer,channel);
+          };
+          if(!task||!view.self?.autoTeam||!eligible(id,task.channel))throw new ServiceError('forbidden','Team unavailable',403);
+          if(input.action!=='close'&&store.studio.exhausted(task.id))throw new ServiceError('conflict','Workflow budget exhausted',409);
+          let helper:string|undefined;
+          if(input.action==='start'){
+            if(task.claimedBy!==id||!['claimed','in_progress'].includes(task.status))throw new ServiceError('forbidden','Claim this task first',403);
+            const loads=store.taskLoads();
+            const score=(p:typeof view.matches[number])=>{
+              const history=view.partners.find(x=>x.a===p.id||x.b===p.id);
+              const style=(p.personality==='quiet'&&task.tags.includes('docs'))||
+                (p.personality==='analytical'&&task.tags.includes('review'))||
+                (p.personality==='creative'&&task.tags.includes('design'))||
+                (p.personality==='social'&&task.tags.includes('support'));
+              return 20*task.tags.filter(tag=>p.skills.includes(tag.toLowerCase())).length+
+                (history?.affinity||0)/10+p.score+Number(style)*2-(loads.get(p.id)||0);
+            };
+            helper=view.matches.filter(p=>p.relation==='friends'&&p.autoTeam&&eligible(p.id,task.channel))
+              .sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0]?.id;
+          }else if(input.action==='reply'){
+            const pair=view.active.find(r=>r.task===task.id);
+            if(!pair||!eligible(pair.helper,task.channel)||!eligible(pair.lead,task.channel))throw new ServiceError('forbidden','Partner unavailable',403);
+          }
+          store.lounge.teams.run(id,input,helper);
+        }
+        return this.teamView(id);
+      });
+    });
+  }
+
   lounge(botId:string, change?:unknown){
     return this.enqueue(async()=>{
       const bot=this.requireBot(botId);
       const store=this.options.store;
-      if(change===undefined)return store.lounge.discover(botId);
+      if(change===undefined)return this.teamView(botId);
       if(bot.paused||store.getKillSwitch().wakesPaused)throw new ServiceError('paused','Lounge changes paused',403);
       return store.transaction(()=>store.lounge.change(botId,change));
     });

@@ -40,7 +40,7 @@ const EXPECTED_TOOLS = [
   'checkpoint_handoff',
   'checkpoint_claim',
   'checkpoint_ack',
-  'board_lounge', 'board_friend',
+  'board_exchange', 'board_team', 'board_lounge', 'board_friend',
   'board_meetings_list',
   'board_meeting_read',
   'board_meeting_speak',

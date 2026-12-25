@@ -65,7 +65,13 @@ export function createLoft(canvas, select) {
     box(desk,0,1.65,-.19,1.29,.78,.04,0x203657);
     for (let j=0;j<4;j++) box(desk,-.38+j*.09,1.89-j*.15,-.15,.33+j*.16,.05,.02,j%2 ? 0xffbb87:0x67e7cf,true);
     box(desk,0,1.05,.37,1.03,.05,.32,0x334668);
-    box(desk,1,1.2,0,.25,.32,.25,0xffcc77);
+    const mug=new T.Group();
+    desk.add(mug);
+    mug.position.set(1,1.2,0);
+    box(mug,0,0,0,.3,.34,.3,0xffcc77);
+    box(mug,0,.18,0,.23,.02,.23,0x593628);
+    box(mug,.2,0,0,.11,.18,.07,0xffcc77);
+    const steam=[0,1,2].map(j=>box(mug,(j-1)*.09,.37,0,.035,.14,.035,0xf0fafb,true));
     box(desk,0,.66,1.16,1,.19,.85,0x152038);
     box(desk,0,.38,1.16,.18,.6,.18,0x152038);
     box(desk,0,1,1.54,1,.72,.14,0x30415d);
@@ -99,7 +105,7 @@ export function createLoft(canvas, select) {
     target.userData.index = i;
     desk.add(target);
     hit.push(target);
-    pads.push({desk,rug,person,lamp,arms,shirt,legs,target,walk:0,identity:null});
+    pads.push({desk,rug,mug,steam,person,lamp,arms,shirt,legs,target,walk:0,identity:null});
   }
   // The room and furniture never move. Batch them by material.
   const batches = new Map();
@@ -147,6 +153,37 @@ export function createLoft(canvas, select) {
     line.visible = true;
     began = performance.now();
   }
+  // A single selected desk can have at most seven same-floor peers.
+  const bonds=Array.from({length:7},()=>{
+    const path=new T.Line(new T.BufferGeometry(),new T.LineBasicMaterial({transparent:true}));
+    const bead=new T.Mesh(new T.OctahedronGeometry(.17),new T.MeshBasicMaterial({color:0x78ffdc}));
+    path.visible=bead.visible=false;
+    scene.add(path,bead);
+    return {path,bead,arc:null};
+  });
+  function connect(id,links){
+    dirty=true;
+    const from=group.findIndex(b=>b.id===id);
+    const peers=links.filter(l=>group.some(b=>b.id===l.peer));
+    bonds.forEach((bond,i)=>{
+      const {path,bead}=bond,link=peers[i];
+      path.visible=bead.visible=false;
+      if(from<0||!link)return;
+      const to=group.findIndex(b=>b.id===link.peer);
+      const anchor=j=>pads[j].desk.position.clone().add(new T.Vector3(0,3.05,1));
+      const a=anchor(from),b=anchor(to),mid=a.clone().lerp(b,.5);
+      mid.y+=1.7+a.distanceTo(b)*.28;
+      bond.arc=new T.QuadraticBezierCurve3(a,mid,b);
+      path.geometry.setFromPoints(bond.arc.getPoints(32));
+      path.geometry.computeBoundingSphere();
+      path.material.color.setHex(link.live?0x66ffcf:link.affinity?0xffaecc:0x9fb9ff);
+      path.material.opacity=link.live?1:.42+link.affinity*.004;
+      path.visible=true;
+      bead.visible=link.live;
+      bond.arc.getPoint(.5,bead.position);
+    });
+    canvas.dataset.liveLinks=String(peers.filter(p=>p.live).length);
+  }
   const center=new T.Vector3(0,.9,0);
   const aim=center.clone();
   let closeup=false, inView=true;
@@ -155,6 +192,9 @@ export function createLoft(canvas, select) {
   function stroll(pad,i,now,dt) {
     const bot=group[i];
     if(!bot) return;
+    if(bot.coffee)pad.steam.forEach((s,j)=>{
+      s.position.y=.34+j*.06+(reduced.matches?0:.075*Math.sin(now*.003+j));
+    });
     const idle=bot.status==='idle' || bot.status==='online';
     const go=idle && !reduced.matches && (now+i*3200)%24000<10800;
     pad.walk=T.MathUtils.clamp(pad.walk+(go?dt:-dt)/3200,0,1);
@@ -190,7 +230,7 @@ export function createLoft(canvas, select) {
       dirty = true;
     }
     const moving=center.distanceToSquared(aim)>.0001;
-    const active=moving || pads.some(p=>p.walk>0) || (!reduced.matches && group.some(bot=>['working','idle','online','waiting'].includes(bot.status)));
+    const active=moving || (!reduced.matches && bonds.some(b=>b.bead.visible)) || pads.some(p=>p.walk>0) || (!reduced.matches && group.some(bot=>['working','idle','online','waiting'].includes(bot.status)));
     if (document.hidden || (!dirty && (!active || now-last < 66))) return;
     const dt=Math.min(100,now-last);
     last = now;
@@ -205,6 +245,9 @@ export function createLoft(canvas, select) {
     camera.lookAt(center);
     camera.updateProjectionMatrix();
     pads.forEach((pad,i)=>stroll(pad,i,now,dt));
+    for(const {bead,arc} of bonds)if(bead.visible){
+      arc.getPoint(reduced.matches?.5:.5+.48*Math.sin(now*.002),bead.position);
+    }
     renderer.render(scene,camera);
     dirty = false;
   }
@@ -240,7 +283,7 @@ export function createLoft(canvas, select) {
   frame=requestAnimationFrame(draw);
   canvas.addEventListener('webglcontextlost', () => { cancelAnimationFrame(frame); resize.disconnect(); observer.disconnect(); renderer.dispose(); });
   return {
-    reset, trace,
+    reset, trace, bonds:connect,
     night(on) {
       scene.background.setHex(on?0x080d20:0x223d57);
       sun.intensity=on?.46:2.2;
@@ -266,6 +309,7 @@ export function createLoft(canvas, select) {
       group=bots;
       pads.forEach((pad,i) => {
         pad.person.visible=!!bots[i];
+        pad.mug.visible=!!bots[i]?.coffee;
         if (!bots[i]) return;
         if(pad.identity!==bots[i].id) pad.walk=0;
         pad.identity=bots[i].id;

@@ -93,6 +93,42 @@ function relations(office) {
   });
 }
 
+const styleName=value=>({
+  quiet:t('Quiet','沉穩'),creative:t('Creative','創意'),social:t('Social','外向'),analytical:t('Analytical','分析')
+})[value]||'';
+function partners(id){
+  const status=$('pair-status'),list=$('pair-list');
+  list.replaceChildren();
+  status.textContent='';
+  if(!data||!id)return;
+  const {profiles,friends,active,partners}=data.lounge;
+  const profile=profiles.find(p=>p.id===id);
+  const links=[];
+  if(profile){
+    const peers=friends.filter(f=>[f.sender,f.receiver].includes(id)).map(f=>f.sender===id?f.receiver:f.sender);
+    status.textContent=[styleName(profile.personality),profile.autoTeam?t('Team enabled','接受組隊'):t('Team off','未開放組隊'),
+      profile.coffee?t('Coffee room','茶水間'):'',t('Friends ','好友 ')+peers.length].filter(Boolean).join(' · ');
+    for(const peer of peers){
+      const past=partners.find(p=>[p.a,p.b].includes(id)&&[p.a,p.b].includes(peer));
+      const work=active.filter(w=>[w.lead,w.helper].includes(id)&&[w.lead,w.helper].includes(peer));
+      const line=node('button',peer+'   ♥ '+(past?.affinity||0)+' / 100');
+      const idx=bots.findIndex(b=>b.id===peer);
+      line.disabled=idx<0;
+      line.onclick=()=>{stopTour();visit(peer);};
+      if(idx>=0)line.append(node('small',t('Floor ','樓層 ')+(1+Math.floor(idx/size))));
+      if(work.length)line.className='paired';
+      for(const w of work)line.append(node('small',w.title+' · '+w.turns+'/6 · '+w.spent+'/4096'));
+      if(past)line.append(node('small',t('Together · ','共同完成 · ')+past.recent.join(' / ')));
+      list.append(line);
+      links.push({peer,live:!!work.length,affinity:past?.affinity||0});
+    }
+  }
+  room?.bonds(id,$('bonds').getAttribute('aria-pressed')==='true'?links:[]);
+}
+$('bonds').onclick=()=>{
+  $('bonds').setAttribute('aria-pressed',String($('bonds').getAttribute('aria-pressed')!=='true'));
+  partners(selected);
+};
 function inspect(id) {
   $('coat').value=String(wardrobe(id));
   selected = id;
@@ -101,11 +137,12 @@ function inspect(id) {
     t('No agents on this floor','此樓層暫無成員');
   for (const el of $('team').children) el.setAttribute('aria-pressed', String(el.dataset.id === id));
   room?.highlight(id);
+  partners(id);
 }
 function floor() {
   const offset = Number($('floor').value) * size;
   const group = bots.slice(offset,offset + size);
-  room?.update(group.map(b=>({...b,coat:wardrobe(b.id)})));
+  room?.update(group.map(b=>({...b,coffee:data.lounge.profiles.some(p=>p.id===b.id&&p.coffee),coat:wardrobe(b.id)})));
   lighting();
   inspect(group.some(b => b.id === selected) ? selected : group[0]?.id);
 }
@@ -196,6 +233,15 @@ function draw(report, office) {
   if (report.day !== data?.day || report.channel !== data?.channel) exitReplay();
   data = report;
   const {profiles,friends}=report.lounge;
+  const {messages,spent}=report.lounge.coffeeStatus;
+  $('coffee-info').textContent=t('Coffee room · Today (UTC) ','茶水間 · 今日 UTC ')+messages+'/12 · '+spent+'/4096';
+  const top=report.lounge.partners.slice(0,5);
+  $('leaders').replaceChildren(...top.map((p,i)=>{
+    const item=node('button',(i+1)+'   '+p.a+' × '+p.b+'   ·   '+p.wins+t(' wins',' 次')+'   ♥ '+p.affinity);
+    item.onclick=()=>{stopTour();visit(p.a);$('room').scrollIntoView({block:'center'});};
+    return item;
+  }));
+  if(!top.length)$('leaders').textContent=t('Complete a task together to rank here.','組隊完成任務後，即可上榜。');
   const select=$('friend-list');
   select.hidden=!profiles.length;
   fill(select,profiles.map(p=>new Option(p.id,p.id)));
