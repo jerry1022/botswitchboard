@@ -20,6 +20,20 @@
 <div id="room"><canvas id="loft" aria-label="Three.js office"></canvas><p id="fallback" hidden><a href="/" data-zh="WebGL 無法使用，返回 Canvas 辦公室">WebGL unavailable · open Canvas office</a></p></div>
 <p class="hint" data-zh="拖曳旋轉 · 滾輪縮放 · 點選角色查看工作">Drag to orbit · scroll to zoom · select an agent to inspect</p>
 <div id="detail"></div>
+<div id="replay">
+  <div class="bar">
+    <h2 data-zh="任務回放">Task replay</h2>
+    <label><input id="transfers" type="checkbox"> <span data-zh="只看交接">Handoffs only</span></label>
+    <select id="speed" aria-label="Playback speed"><option value="4000">0.5×</option><option value="2000" selected>1×</option><option value="1000">2×</option></select>
+  </div>
+  <div class="transport">
+    <button id="play" type="button" disabled data-zh="播放">Play</button>
+    <input id="seek" aria-label="Event" type="range" min="0" max="0" value="0" disabled>
+    <button id="return-live" type="button" disabled data-zh="回到即時">Live</button>
+  </div>
+  <output id="moment" aria-live="polite"></output>
+</div>
+
 </article>
 <article><h2 data-zh="團隊與技能">Team & skills</h2>
 <p class="hint" data-zh="每項完成的工作 +10 XP · 技能依已完成任務的標籤統計">10 XP per completed task · skills from completed tags</p>

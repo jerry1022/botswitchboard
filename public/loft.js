@@ -117,8 +117,40 @@ export function createLoft(canvas, select) {
   function reset() { dirty = true; yaw = .46; pitch = .61; zoom = 1; }
   reset();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const line = new T.Line(new T.BufferGeometry(),new T.LineBasicMaterial({color:0xffcd78}));
+  const packet = box(scene,0,0,0,.28,.28,.28,0xffcd78,true);
+  line.visible = packet.visible = false;
+  scene.add(line);
+  let curve, began = 0;
+  function trace(from,to) {
+    const a = group.findIndex(b => b.id === from);
+    const b = group.findIndex(bot => bot.id === to);
+    dirty = true;
+    curve = null;
+    line.visible = packet.visible = false;
+    if (b < 0) return;
+    const end = pads[b].desk.position.clone().add(new T.Vector3(0,3.23,1));
+    packet.position.copy(end);
+    packet.visible = true;
+    if (a < 0 || a === b) return;
+    const origin = pads[a].desk.position.clone().add(new T.Vector3(0,3.23,1));
+    const mid = origin.clone().lerp(end,.5);
+    mid.y += 3;
+    curve = new T.QuadraticBezierCurve3(origin,mid,end);
+    line.geometry.setFromPoints(curve.getPoints(32));
+    line.geometry.computeBoundingSphere();
+    line.visible = true;
+    began = performance.now();
+  }
   function draw(now) {
     frame = requestAnimationFrame(draw);
+    if (curve) {
+      const f = reduced.matches ? 1 : T.MathUtils.clamp((now-began)/850,0,1);
+      curve.getPoint(f,packet.position);
+      packet.rotation.y = f * Math.PI;
+      if (f === 1) curve = null;
+      dirty = true;
+    }
     const active = !reduced.matches && group.some(bot => bot.status === 'working');
     if (document.hidden || (!dirty && (!active || now-last < 66))) return;
     last = now;
@@ -169,8 +201,9 @@ export function createLoft(canvas, select) {
   frame=requestAnimationFrame(draw);
   canvas.addEventListener('webglcontextlost', () => { cancelAnimationFrame(frame); resize.disconnect(); renderer.dispose(); });
   return {
-    reset,
+    reset, trace,
     update(bots) {
+      if (group.length !== bots.length || bots.some((b,i) => group[i]?.id !== b.id)) trace();
       dirty = true;
       group=bots;
       pads.forEach((pad,i) => {

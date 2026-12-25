@@ -473,6 +473,7 @@ describe('Studio', () => {
     expect(tasks).toHaveLength(2);
     expect(tasks.find(t=>t.title==='Review')?.description).toContain('plan v2');
     const report = store.studio.report(day,'demo');
+    expect(report.events.filter(e => e.previous)).toMatchObject([{previous:'writer',owner:'reader'}]);
     expect(report.usage[0]).toMatchObject({bot:'writer',input:120,output:65,reported:0.002});
     expect(report.people[0]).toMatchObject({bot:'reader',xp:10});
     expect(report.skills[0]).toMatchObject({skill:'plan',wins:1});

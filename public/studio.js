@@ -50,11 +50,82 @@ import('./loft.js').then(module => {
   floor();
 }).catch(fallback);
 
+// Snapshot the selected day's recent events while replaying. SSE updates
+// still refresh the roster and report without moving the playhead.
+let tape = null, timer = null;
+const seek = $('seek');
+function events() {
+  return (data?.events || []).filter(e => !$('transfers').checked || e.previous).reverse();
+}
+function pause() {
+  clearInterval(timer);
+  timer = null;
+  $('play').textContent = t('Play','播放');
+}
+function standby() {
+  if (tape) return;
+  const count = events().length;
+  seek.max = Math.max(0,count-1);
+  seek.value = 0;
+  seek.disabled = $('play').disabled = !count;
+  $('return-live').disabled = true;
+  $('moment').textContent = count ? t('Recent events · ','近期事件 · ') + count + ' · UTC' :
+    t('No matching events','沒有符合的事件');
+}
+function exitReplay() {
+  pause();
+  tape = null;
+  $('replay').classList.remove('playing');
+  room?.trace();
+  standby();
+}
+function showMoment() {
+  if (!tape) tape = events();
+  const i = Number(seek.value);
+  const e = tape[i];
+  if (!e) return exitReplay();
+  $('replay').classList.add('playing');
+  $('return-live').disabled = false;
+  const owner = e.previous ? e.previous+' → '+e.owner : e.owner;
+  const idx = bots.findIndex(b => b.id === e.owner);
+  $('moment').textContent = [String(i+1)+'/'+tape.length,e.at.slice(11,19)+' UTC',
+    '#'+e.channel,e.title,owner,status(e.reason),status(e.status)].filter(Boolean).join(' · ');
+  if (idx >= 0) {
+    $('floor').value = String(Math.floor(idx / size));
+    selected = e.owner;
+    floor();
+  }
+  room?.trace(e.previous,e.owner);
+  if (i === tape.length - 1) pause();
+}
+function start() {
+  if (timer) return pause();
+  if (Number(seek.value) === Number(seek.max)) seek.value = 0;
+  showMoment();
+  if (!tape || tape.length < 2) return;
+  $('play').textContent = t('Pause','暫停');
+  timer = setInterval(() => {
+    seek.value = Number(seek.value)+1;
+    showMoment();
+  },Number($('speed').value));
+}
+$('play').onclick = start;
+$('return-live').onclick = exitReplay;
+$('transfers').onchange = exitReplay;
+$('speed').onchange = () => { if (timer) { pause(); start(); } };
+seek.oninput = () => { pause(); showMoment(); };
+seek.onkeydown = event => {
+  if (event.key === ' ') { event.preventDefault(); start(); }
+  if (event.key === 'Escape') exitReplay();
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
 function draw(report, office) {
+  if (report.day !== data?.day || report.channel !== data?.channel) exitReplay();
   data = report;
   fill($('project'), [new Option(t('All projects','所有專案'),''), ...data.projects.map(p => new Option('#'+p.channel,p.channel))]);
   const people = new Map(data.people.map(p => [p.bot,p]));
-  bots = office.bots.filter(b => !data.channel || people.has(b.id) || b.channels.includes(data.channel)).map(bot => {
+  bots = office.bots.filter(b => !data.channel || people.has(b.id) || b.channels.includes(data.channel) || data.events.some(e => e.owner === b.id || e.previous === b.id)).map(bot => {
     const taskTitle = people.get(bot.id)?.currentTitle || (data.channel ? null : bot.taskTitle);
     const working = taskTitle && !bot.paused && !bot.waitingApproval && bot.status !== 'offline';
     return { ...bot, taskTitle, status: working ? 'working' : bot.status };
@@ -107,6 +178,7 @@ function draw(report, office) {
     bar.insertBefore(item,bar.firstChild.nextSibling);
   }
   $('flows').replaceChildren(...flows.values());
+  standby();
   prepareDownload();
 }
 async function load() {

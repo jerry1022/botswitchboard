@@ -104,10 +104,17 @@ export class Studio {
       count(*)-count(micros) AS unpriced
       FROM usage_events u JOIN board_tasks t ON t.id=u.task
       WHERE at>=? AND at<? AND (?='' OR t.channel=?) GROUP BY bot`).all(start,end,channel,channel);
-    const events = this.db.prepare(`SELECT h.at,h.owner,h.status,h.reason,t.title,t.channel
+    const events = this.db.prepare(`SELECT h.seq,h.at,h.owner,h.status,h.reason,t.title,t.channel,
+      CASE WHEN h.status IN ('claimed','in_progress') AND h.owner IS NOT NULL THEN
+        (SELECT CASE WHEN prior.status IN ('claimed','in_progress') THEN prior.owner END FROM task_history prior
+          WHERE prior.task_id=h.task_id AND prior.seq<h.seq
+          ORDER BY prior.seq DESC LIMIT 1)
+      END AS priorOwner
       FROM task_history h JOIN board_tasks t ON t.id=h.task_id
       WHERE h.at>=? AND h.at<? AND (?='' OR t.channel=?) ORDER BY h.seq DESC LIMIT 100`)
-      .all(start,end,channel,channel);
+      .all(start,end,channel,channel).map(({priorOwner,...event}) => ({
+        ...event, previous: priorOwner !== event.owner ? priorOwner : null,
+      }));
     const totals = this.db.prepare(`SELECT count(DISTINCT CASE WHEN h.status='done' THEN t.id END) AS done,
       count(*) FILTER (WHERE h.reason='failover') AS transfers,
       count(*) FILTER (WHERE h.reason='created') AS created

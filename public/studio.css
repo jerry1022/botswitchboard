@@ -40,3 +40,11 @@ td,th,#events div{padding:10px;border-bottom:1px solid var(--line)}
 td:first-child,th:first-child{text-align:left}
 #error{color:#ffa099}
 @media(max-width:820px){.grid{grid-template-columns:1fr;gap:0}h1{width:100%;margin-bottom:0}article{padding:12px}#stats div{padding:10px}}
+#replay{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:12px;background:#101929}
+#replay.playing{border-color:#ffcd78}
+#replay.playing output{color:#ffcd78}
+#replay h2{font-size:15px}
+#replay label{font-size:13px}
+#replay output{display:block;overflow-wrap:anywhere;font-size:13px}
+.transport{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;margin:10px 0}
+#seek{width:100%;padding:0;accent-color:#ffcd78}
