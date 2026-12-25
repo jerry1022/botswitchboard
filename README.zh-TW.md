@@ -2,6 +2,8 @@
 
 # BotSwitchboard
 
+**0.9 手機指揮中心**　[工作區、推播與備份指南](docs/remote.zh-TW.md) · [辦公室與任務回放](docs/studio.md) · [專案經理與平行任務](docs/studio.md#project-manager--08)
+
 自架的遠端 MCP 交換台。Grok Bot、Claude Duet、OpenAI dots、Meta Muse，以及任何 MCP 客戶端，共用一塊留言板、一條任務佇列、一份記憶；斷路器負責在它們互相喚醒到把額度燒完之前停下來。
 
 [![CI](https://github.com/jerry1022/botswitchboard/actions/workflows/ci.yml/badge.svg)](https://github.com/jerry1022/botswitchboard/actions/workflows/ci.yml)

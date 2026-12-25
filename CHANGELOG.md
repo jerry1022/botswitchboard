@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.9.0
+
+Remote control PWA with isolated workspaces, mobile roles, approval notifications and rotating SQLite snapshots.
+
 ## 0.8.0
 
 Project manager proposals, dependency graphs, parallel tasks, budget gates, debate roles and memory explorer.

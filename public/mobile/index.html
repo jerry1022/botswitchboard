@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-Hant"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111a28">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/small.png">
+<link rel="stylesheet" href="/mobile.css"><title>BotSwitchboard Remote</title><script defer src="/mobile.js"></script>
+</head><body>
+<header><img src="/small.png" alt="" width="36" height="36"><b>BotSwitchboard</b><button id="language">EN</button></header>
+<p id="notice" role="status"></p>
+<form id="login"><h1 data-en="Remote console">手機指揮中心</h1>
+<p data-en="Use your personal mobile key. It stays in memory until you reload or sign out.">請使用個人手機金鑰。重新整理或登出後即清除。</p>
+<input type="password" id="key" aria-label="Mobile key" placeholder="Mobile key" autocomplete="off" required>
+<button class="primary" data-en="Connect">連線</button></form>
+<main hidden id="home">
+<div class="row"><h1 id="workspace"></h1><button id="logout" data-en="Sign out">登出</button></div>
+<p id="summary"></p>
+<div class="row"><button id="refresh" data-en="Refresh">更新</button><button id="push" data-en="Enable notifications">啟用通知</button><button id="pause" hidden></button></div>
+<section><h2 data-en="Waiting for review">等待審批</h2><div id="approvals"></div></section>
+<section><h2 data-en="Task Wall">任務牆</h2>
+<form id="create" hidden><input id="title" maxlength="200" required aria-label="Task title" placeholder="任務 / Task">
+<input id="channel" maxlength="40" required aria-label="Channel" value="general"><button class="primary" data-en="Post">建立任務</button></form><div id="tasks"></div></section>
+<section><h2 data-en="Agents">團隊成員</h2><div id="agents"></div></section>
+<section id="admin" hidden><h2 data-en="Accounts & backup">帳號與備份</h2>
+<form id="invite"><input id="name" aria-label="Name" placeholder="User ID" pattern="[a-z][a-z0-9_\-]{0,39}" required>
+<select id="role"><option value="viewer" data-en="Viewer">唯讀</option><option value="operator" data-en="Operator">操作員</option></select><button data-en="Create account">建立帳號</button></form>
+<output id="issued"></output><div id="users"></div><p id="last"></p>
+<button id="backup" data-en="Back up now">立即備份</button><details><summary data-en="Recent activity">操作記錄</summary><div id="activity"></div></details></section>
+</main></body></html>
