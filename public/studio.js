@@ -236,6 +236,10 @@ function draw(report, office) {
   if (!data.usage.length) $('usage').append(node('tr',t('No usage submitted','尚未回報用量')));
   $('events').replaceChildren(...data.events.map(e => node('div',
     [e.at.slice(11,19), '#'+e.channel, e.owner, e.title,status(e.reason),status(e.status)].filter(Boolean).join(' · '))));
+  for(const [i,id] of ['planner','pro','con','judge'].entries()){
+    const choices=[t('Manager','經理'),t('For','正方'),t('Against','反方'),t('Moderator','主持')];
+    fill($(id),[new Option(choices[i],''),...office.bots.filter(b=>!b.paused).map(b=>new Option(choices[i]+' · '+b.id,b.id))]);
+  }
   const flows = new Map();
   for (const s of data.flows) {
     if (!flows.has(s.flow)) {
@@ -243,11 +247,23 @@ function draw(report, office) {
       bar.className = 'flow';
       flows.set(s.flow,bar);
     }
-    const item = node('span',s.title+' · '+status(s.status || 'queued')+(s.owner ? ' · '+s.owner : ''));
+    const item = node('span',(s.position+1)+'. '+s.title+(s.prerequisites?' ← '+s.prerequisites:'')+' · '+status(s.status || 'queued')+(s.owner ? ' · '+s.owner : ''));
     item.className = s.status || 'queued';
     const bar = flows.get(s.flow);
-    if (bar.children.length) bar.insertBefore(document.createTextNode(' → '),bar.firstChild.nextSibling);
+
     bar.insertBefore(item,bar.firstChild.nextSibling);
+  }
+  for(const [id,bar] of flows) {
+    const s=data.flows.find(f=>f.flow===id);
+    const cap=node('button','$'+s.spent.toFixed(4)+' / '+(s.budget ?? '∞')+' ✎');
+    if(s.budget && s.spent>=s.budget) cap.className='limit';
+    cap.onclick=async()=>{
+      const budget=prompt(t('New USD limit','新美元上限'),s.budget||'');
+      if(!budget) return;
+      try { await admin('workflows/'+id+'/budget',{budget:Number(budget)},'PUT'); load(); }
+      catch { $('result').textContent=t('Check admin token and budget','請檢查管理員權杖和上限'); }
+    };
+    bar.append(cap);
   }
   $('flows').replaceChildren(...flows.values());
   standby();
@@ -284,7 +300,84 @@ function prepareDownload() {
   a.download = 'report-'+data.day+'.txt';
   a.hidden = false;
 }
-function step(title='',tags='') {
+function showPlan(steps) {
+  if(!Array.isArray(steps)||steps.length<2||steps.length>12||steps.some((s,i)=>
+    typeof s?.title!=='string'||!s.title.trim()||s.title.length>200||
+    !Array.isArray(s.tags)||!s.tags.every(tag=>typeof tag==='string')||
+    (s.after!==undefined && (!Array.isArray(s.after)||!s.after.every(n=>Number.isInteger(n)&&n>=1&&n<=i))))) throw Error();
+  $('steps').replaceChildren();
+  for(const s of steps) step(s.title,s.tags.join(','),s.after);
+  $('plan-status').textContent=t('Review the draft before launch','請先檢查提案，再啟動流程');
+}
+$('draft').onclick = () => {
+  const goal=$('goal').value.trim();
+  if(!goal) return $('goal').focus();
+  const research=/分析|研究|research|report/i.test(goal);
+  const work=research ? [['sources',t('Gather sources','蒐集來源')],['data',t('Analyze evidence','整理證據')]] :
+    [['code',t('Implement','實作')],['test',t('Design tests','設計測試')]];
+  showPlan([{title:t('Scope','需求範圍')+' · '+goal,tags:['plan'],after:[]},
+    ...work.map(([tag,label])=>({title:label+' · '+goal,tags:[tag],after:[1]})),
+    {title:t('Review','整合審查')+' · '+goal,tags:['review'],after:[2,3]}]);
+};
+async function admin(path,body,method='POST') {
+  if(!$('token').value) { $('token').focus(); throw Error(); }
+  const res=await fetch('/api/admin/'+path,{method,headers:{'content-type':'application/json','x-admin-token':$('token').value},body:JSON.stringify(body)});
+  if(!res.ok) throw Error();
+  return res.json();
+}
+for(const id of ['delegate','import-plan','debate']) $(id).onclick=async()=>{
+  $(id).disabled=true;
+  const goal=$('goal').value.trim(), channel=$('channel').value.trim();
+  try {
+    if(id==='import-plan') {
+      const task=sessionStorage.getItem('studio-proposal');
+      if(!task) throw Error();
+      const result=await (await fetch('/api/board-tasks/'+encodeURIComponent(task))).json();
+      if(result.task.status!=='done'||result.task.channel!==channel) throw Error();
+      showPlan(JSON.parse(result.task.resultSummary).steps);
+      return;
+    }
+    if(!goal) { $('goal').focus(); return; }
+    if(id==='delegate') {
+      const owner=$('planner').value;
+      if(!owner) throw Error();
+      const {task}=await admin('board-tasks',{title:'Plan · '+goal,channel,tags:['plan'],
+        description:'Propose a DAG for this goal. Return only JSON in board_task_update result_summary with status done. Schema: {"steps":[{"title":"...","tags":["plan"],"after":[]},{"title":"...","tags":["code"],"after":[1]}]}. 2-12 steps, earlier 1-based dependency numbers only. Do not execute steps.'});
+      sessionStorage.setItem('studio-proposal',task.id);
+      await admin('board-tasks/'+encodeURIComponent(task.id)+'/route',{minutes:30,pool:[{id:owner,skills:[]}]});
+      $('plan-status').textContent=t('Planning task · ','規劃任務 · ')+task.id;
+    } else {
+      const participants=['pro','con','judge'].map(k=>$(k).value);
+      if(new Set(participants).size!==3||participants.includes('')) throw Error();
+      const [pro,con,judge]=participants;
+      await admin('meetings',{title:('Debate · '+goal).slice(0,90),channel,participants,max_rounds:3,
+        agenda:goal+'\n'+pro+' argues for. '+con+' challenges. '+judge+' moderates. Round 1: claims with sources. Round 2: rebuttals and evidence. Round 3: compare alternatives. Moderator summarizes agreement, risks and a decision for human review.'});
+      $('plan-status').textContent=t('Open Meeting Room to follow the debate','請至會議室查看三方辯論');
+    }
+  } catch { $('plan-status').textContent=t('Check token, channel, bot selection or proposal readiness','請檢查權杖、頻道、Bot 選擇與提案狀態'); }
+  finally { $(id).disabled=false; }
+};
+async function memories() {
+  try {
+    const res=await fetch('/api/memory?q='+encodeURIComponent($('memory-filter').value.trim()));
+    if(!res.ok) throw Error();
+    const entries=(await res.json()).entries;
+    const labels=new Map(),edges=[],detail=new Map();
+    for(const e of entries.slice(0,5)) {
+      const id='m'+detail.size, author='a:'+e.authorId, space='n:'+e.namespace;
+      labels.set(author,e.authorId);labels.set(id,e.key);labels.set(space,'#'+e.namespace);
+      edges.push({from:author,to:id,kind:'message'},{from:id,to:space,kind:'wake'});
+      detail.set(id,JSON.stringify(e.value,null,2));
+    }
+    drawGraph($('knowledge'),[...labels].map(([id,label])=>({id,label})),edges,id=>{
+      $('knowledge-text').textContent=detail.get(id) || edges.filter(e=>e.from===id||e.to===id).map(e=>labels.get(e.from)+' → '+labels.get(e.to)).join('\n');
+    });
+    $('knowledge-text').textContent=entries.length?t('Select a node','點選節點查看內容'):t('No entries','沒有記憶');
+  } catch { $('knowledge-text').textContent=t('Unable to load memory','無法載入記憶'); }
+}
+$('memory-search').onclick=memories;
+memories();
+function step(title='',tags='',after) {
   const list = $('steps');
   if (list.children.length >= 12) return;
   const card = document.createElement('div');
@@ -320,7 +413,10 @@ function step(title='',tags='') {
   const skill = document.createElement('input');
   skill.placeholder = t('Tags, comma separated','標籤，以逗號分隔');
   skill.value = tags;
-  card.append(name,skill);
+  const deps = document.createElement('input');
+  deps.placeholder=t('Depends on','前置編號');
+  deps.value=after ? (after.join(',')||'0') : '';
+  card.append(name,skill,deps);
   list.append(card);
 }
 step(t('Plan','規劃'),'plan');
@@ -331,13 +427,15 @@ $('builder').onsubmit = async e => {
   e.preventDefault();
   $('launch').disabled = true;
   const steps = Array.from($('steps').children, card => {
-    const [name,skill] = card.querySelectorAll('input');
-    return { title:name.value, tags:skill.value.split(/[,\s]+/).filter(Boolean) };
+    const [name,skill,deps] = card.querySelectorAll('input');
+    const raw=deps.value.trim();
+    const after=raw==='0'?[]:raw?raw.split(/[,\s]+/).map(Number):undefined;
+    return { title:name.value, tags:skill.value.split(/[,\s]+/).filter(Boolean),after };
   });
   try {
     const res = await fetch('/api/admin/workflows', {
       method:'POST',headers:{'content-type':'application/json','x-admin-token':$('token').value},
-      body:JSON.stringify({channel:$('channel').value, steps}),
+      body:JSON.stringify({channel:$('channel').value, steps,auto:$('auto-route').checked,budget:$('budget').value ? Number($('budget').value):undefined}),
     });
     if (!res.ok) throw Error();
     $('result').textContent = t('Started · see Task Wall','已啟動，請查看任務牆');

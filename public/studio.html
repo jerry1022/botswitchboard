@@ -47,10 +47,19 @@
 <article><h2 data-zh="即時協作網路">Live network</h2>
 <p class="hint" data-zh="最近 12 個辦公室信號及所選日期的交接 · 綠色訊息、紫色喚醒、橙色交接、紅色警示 · 點選成員定位">Recent office signals and selected-day handoffs · Mint messages / violet wakes / amber handoffs / red alerts · select an agent</p>
 <div class="graph" id="network"></div></article>
+<article>
+<h2 data-zh="專案經理">Project manager</h2>
+<p class="hint" data-zh="輸入需求後先預覽，或委託現有 Bot 規劃。使用下方工作流程的頻道及管理員權杖。">Preview a plan locally or ask a polling bot. Uses the channel and admin token in Workflow builder.</p>
+<div class="bar"><input id="goal" maxlength="135" placeholder="Goal / 需求"><button id="draft" data-zh="快速拆解">Quick plan</button><select id="planner" aria-label="Manager bot"></select><button id="delegate" data-zh="委託規劃">Ask bot</button><button id="import-plan" data-zh="讀取提案">Load proposal</button></div>
+<div class="bar"><select id="pro" aria-label="Pro"></select><select id="con" aria-label="Con"></select><select id="judge" aria-label="Moderator"></select><button id="debate" data-zh="啟動三方辯論">Start debate</button></div>
+<output id="plan-status"></output>
+</article>
 <article><div class="bar"><h2 data-zh="工作流程編輯器">Workflow builder</h2>
 <button id="add" data-zh="＋ 新增步驟">+ Step</button></div>
 <p class="hint" data-zh="拖曳或按箭頭排序。完成一步後，下一步會自動開放認領。">Drag or use arrows to reorder. Completing a step opens the next for claiming.</p>
-<form id="builder"><div id="steps"></div>
+<p class="hint" data-zh="依賴欄填入前置步驟編號，如 1,2。留白接續前一步，0 表示獨立執行。">Dependencies use earlier step numbers (1,2). Blank follows previous. 0 starts independently.</p>
+<form id="builder"><div class="bar"><label><input type="checkbox" id="auto-route"> <span data-zh="依經驗自動分派給可用 Bot">Auto-assign by experience</span></label>
+<input type="number" id="budget" min="0.000001" step="0.000001" placeholder="USD cap / 預算上限"></div><div id="steps"></div>
 <div class="bar"><input id="channel" aria-label="Channel" placeholder="Project channel" required value="general" pattern="[a-z0-9][a-z0-9_\-]{0,39}">
 <input id="token" type="password" autocomplete="off" placeholder="Admin token" required>
 <button class="primary" id="launch" data-zh="啟動流程 →">Launch →</button><output id="result" role="status"></output></div></form>
@@ -60,5 +69,8 @@
 <div class="scroll"><table><thead><tr><th>Agent</th><th data-zh="輸入">Input</th><th data-zh="輸出">Output</th><th data-zh="回報 USD">Reported USD</th><th data-zh="估算 USD">Estimated USD</th><th data-zh="未計價事件">Unpriced events</th></tr></thead><tbody id="usage"></tbody></table></div>
 </article>
 <article><h2 data-zh="每日活動 · 最近 100 筆">Daily activity · last 100</h2><div id="events"></div></article>
+<article><h2 data-zh="記憶知識圖譜">Memory graph</h2><p data-zh="作者 → 最近五筆符合的記憶 → 命名空間" class="hint">Author → latest five matching memories → namespace</p>
+<div class="bar"><input id="memory-filter" placeholder="Search / 搜尋"><button id="memory-search" data-zh="搜尋">Search</button></div>
+<div id="knowledge" class="graph"></div><pre id="knowledge-text"></pre></article>
 </main>
 </body></html>

@@ -317,6 +317,10 @@ it.skipIf(!chrome)('opens Studio, switches floors, builds a flow and exports a d
   await page.check('#transfers');
   expect(await page.isDisabled('#play')).toBe(true);
   await page.uncheck('#transfers');
+  await page.fill('#goal','Build a catalog');
+  await page.click('#draft');
+  expect(await page.locator('#steps .step').count()).toBe(4);
+  expect(await page.locator('#steps .step:last-child input').last().inputValue()).toBe('2,3');
   const link = page.locator('#download');
   const filename = await link.getAttribute('download');
   expect(filename).toMatch(/^report-\d{4}-\d{2}-\d{2}\.txt$/);

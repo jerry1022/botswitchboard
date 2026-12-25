@@ -942,6 +942,7 @@ export class Switchboard {
         throw new ServiceError('forbidden', 'This bot cannot claim tasks on that channel', 403);
       }
       const now = this.now().toISOString();
+      if (this.options.store.studio.exhausted(id)) throw new ServiceError('conflict','Workflow budget exhausted',409);
       const claimed = this.options.store.claimBoardTask(id, claimerId, now);
       if (!claimed) {
         this.recordAudit({
@@ -1017,6 +1018,7 @@ export class Switchboard {
         outcome: 'ok',
         detail: { taskId: saved.id, status: saved.status, channel: saved.channel },
       });
+      if (nextStatus === 'done') this.routeReady();
       return saved;
     });
   }
@@ -1027,14 +1029,29 @@ export class Switchboard {
       if (!parsed.success) throw new ServiceError('invalid_input', 'Invalid workflow', 400);
       const store = this.options.store;
       const result = store.transaction(() => {
-        const { flow, first } = store.studio.plan(parsed.data);
-        const task = store.insertBoardTask({ ...first, createdBy: 'admin', createdAt: this.now().toISOString() });
-        return { flow, task };
+        const { flow, roots } = store.studio.plan(parsed.data);
+        const tasks = roots.map(root=>store.insertBoardTask({ ...root, createdBy: 'admin', createdAt: this.now().toISOString() }));
+        return { flow, task:tasks[0], tasks };
       });
       this.recordAudit({ eventType: 'board_task_create', actorKind: 'admin', actorId: 'admin',
         botId: null, outcome: 'ok', detail: { taskId: result.task.id, flow: result.flow, channel: result.task.channel } });
-      return result;
+      this.routeReady();
+      return { ...result,task:this.requireBoardTask(result.task.id),tasks:result.tasks.map(t=>this.requireBoardTask(t.id)) };
     });
+  }
+
+  private routeReady() {
+    const store=this.options.store;
+    if (store.getKillSwitch().wakesPaused) return;
+    for (const id of store.studio.ready()) {
+      if (store.studio.exhausted(id)) continue;
+      const task=this.requireBoardTask(id);
+      const skills=store.studio.expertise(task.channel);
+      const pool=store.listBots().filter(bot=>bot.enabled && !bot.paused &&
+        botCanReadChannel(store,bot.id,task.channel) && botCanWriteChannel(store,bot.id,task.channel))
+        .map(bot=>({id:bot.id,skills:skills.filter(s=>s.bot===bot.id).map(s=>String(s.tag))}));
+      if (pool.length) this.dispatchRoute(task,{minutes:30,pool},false,true);
+    }
   }
 
   routeBoardTask(id: string, route: TaskRoute): Promise<BoardTask> {
@@ -1050,7 +1067,9 @@ export class Switchboard {
     return this.enqueue(async () => {
       const store = this.options.store;
       if (store.getKillSwitch().wakesPaused) return;
+      this.routeReady();
       for (const row of store.expiredRoutes(this.now().toISOString())) {
+        if (store.studio.exhausted(row.id)) continue;
         this.dispatchRoute(this.requireBoardTask(row.id), {
           minutes: row.minutes, pool: JSON.parse(row.pool),
         }, true);
@@ -1058,7 +1077,8 @@ export class Switchboard {
     });
   }
 
-  private dispatchRoute(task: BoardTask, route: TaskRoute, retry: boolean) {
+  private dispatchRoute(task: BoardTask, route: TaskRoute, retry: boolean, automatic = false) {
+    if (this.options.store.studio.exhausted(task.id)) throw new ServiceError('conflict','Workflow budget exhausted',409);
     const store = this.options.store;
     const loads = store.taskLoads();
     const candidates = route.pool.filter(({ id }) => {
@@ -1076,8 +1096,8 @@ export class Switchboard {
     const saved = store.routeTask(task.id, owner, this.now().toISOString(), route.minutes,
       JSON.stringify(remaining), reason);
     this.recordAudit({
-      eventType: 'board_task_admin', actorKind: retry ? 'system' : 'admin',
-      actorId: retry ? 'scheduler' : 'admin', botId: owner, outcome: 'ok',
+      eventType: 'board_task_admin', actorKind: retry || automatic ? 'system' : 'admin',
+      actorId: retry || automatic ? 'scheduler' : 'admin', botId: owner, outcome: 'ok',
       detail: { taskId: task.id, action: reason, channel: task.channel, previous: task.claimedBy },
     });
     return saved;
@@ -1110,6 +1130,7 @@ export class Switchboard {
           updatedAt: now,
         });
       } else if (action === 'assign' || claimedByRaw) {
+        if (this.options.store.studio.exhausted(id)) throw new ServiceError('conflict','Workflow budget exhausted',409);
         const botId = typeof claimedByRaw === 'string' ? claimedByRaw.trim() : '';
         if (!botId) throw new ServiceError('invalid_input', 'assign requires claimed_by');
         this.requireBot(botId);

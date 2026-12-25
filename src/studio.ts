@@ -23,9 +23,12 @@ export type Progress = {
 };
 export const workflowSchema = z.object({
   channel: z.string().max(40),
+  budget: z.number().positive().max(100000).optional(),
+  auto: z.boolean().optional(),
   steps: z.array(z.object({
     title: z.string().trim().min(1).max(200),
     tags: z.array(z.string()).max(8),
+    after: z.array(z.number().int().positive()).max(11).optional(),
   }).strict()).min(2).max(12),
 }).strict();
 
@@ -43,13 +46,25 @@ export class Studio {
         flow TEXT, position INTEGER, id TEXT UNIQUE, channel TEXT, title TEXT, tags TEXT,
         PRIMARY KEY(flow,position));
       CREATE INDEX IF NOT EXISTS history_at ON task_history(at);
-      CREATE TRIGGER IF NOT EXISTS advance_flow AFTER UPDATE OF status ON board_tasks
+      CREATE TABLE IF NOT EXISTS flow_policy(flow TEXT PRIMARY KEY, budget INTEGER, auto INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS flow_edges(child TEXT, parent TEXT, PRIMARY KEY(child,parent));
+      CREATE INDEX IF NOT EXISTS parent_steps ON flow_edges(parent);
+      INSERT OR IGNORE INTO flow_edges SELECT n.id,s.id FROM workflow_steps s JOIN workflow_steps n
+        ON n.flow=s.flow AND n.position=s.position+1 WHERE NOT EXISTS
+        (SELECT 1 FROM flow_policy p WHERE p.flow=s.flow);
+      INSERT OR IGNORE INTO flow_policy SELECT DISTINCT flow,NULL,0 FROM workflow_steps;
+      CREATE INDEX IF NOT EXISTS usage_task ON usage_events(task);
+      DROP TRIGGER IF EXISTS advance_flow;
+      CREATE TRIGGER IF NOT EXISTS advance_graph AFTER UPDATE OF status ON board_tasks
       WHEN new.status='done' AND old.status!='done' BEGIN
         INSERT INTO board_tasks(id,title,description,channel,priority,tags,status,created_by,created_at,updated_at)
-        SELECT n.id,n.title,'Previous task: '||new.id||char(10)||coalesce(new.result_summary,''),
+        SELECT n.id,n.title,substr((SELECT group_concat('Previous task: '||t.id||char(10)||coalesce(t.result_summary,''),char(10))
+          FROM flow_edges f JOIN board_tasks t ON f.parent=t.id WHERE f.child=n.id),1,8000),
           n.channel,'normal',n.tags,'open','admin',new.updated_at,new.updated_at
-        FROM workflow_steps s JOIN workflow_steps n ON n.flow=s.flow AND n.position=s.position+1
-        WHERE s.id=new.id AND NOT EXISTS(SELECT 1 FROM board_tasks WHERE id=n.id);
+        FROM flow_edges e JOIN workflow_steps n ON n.id=e.child
+        WHERE e.parent=new.id AND NOT EXISTS(SELECT 1 FROM board_tasks WHERE id=n.id)
+          AND NOT EXISTS(SELECT 1 FROM flow_edges f LEFT JOIN board_tasks t ON t.id=f.parent
+            WHERE f.child=n.id AND t.status IS NOT 'done');
       END;
     `);
   }
@@ -61,11 +76,49 @@ export class Studio {
   plan(input: z.infer<typeof workflowSchema>) {
     const flow = createId('flow');
     const steps = input.steps.map(step => ({
-      ...normalizeBoardTaskCreate({ ...step, channel: input.channel }), id: createId('btask'),
+      ...normalizeBoardTaskCreate({ title:step.title, tags:step.tags, channel: input.channel }), id: createId('btask'),
     }));
     const insert = this.db.prepare('INSERT INTO workflow_steps VALUES(?,?,?,?,?,?)');
     steps.forEach((s, i) => insert.run(flow, i, s.id, s.channel, s.title, JSON.stringify(s.tags)));
-    return { flow, first: steps[0] };
+    this.db.prepare('INSERT INTO flow_policy VALUES(?,?,?)')
+      .run(flow,input.budget === undefined ? null : Math.max(1,Math.round(input.budget*1e6)),Number(!!input.auto));
+    const edge = this.db.prepare('INSERT INTO flow_edges VALUES(?,?)');
+    const roots = steps.filter((step,i) => {
+      const deps = input.steps[i].after ?? (i ? [i] : []);
+      for (const parent of new Set(deps)) {
+        if (parent>i) throw new ServiceError('invalid_input','Only earlier steps can be prerequisites',400);
+        edge.run(step.id, steps[parent-1].id);
+      }
+      return !deps.length;
+    });
+    return { flow, roots };
+  }
+
+  exhausted(id: string) {
+    return !!this.db.prepare(`SELECT 1 FROM workflow_steps s JOIN flow_policy p ON p.flow=s.flow
+      WHERE s.id=? AND p.budget IS NOT NULL AND p.budget <= (SELECT coalesce(sum(u.micros),0)
+        FROM workflow_steps n JOIN usage_events u ON n.id=u.task WHERE n.flow=p.flow)`).get(id);
+  }
+
+  budget(flow: string, amount: number) {
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) throw new ServiceError('invalid_input','Invalid budget');
+    const changed=this.db.prepare('UPDATE flow_policy SET budget=? WHERE flow=?')
+      .run(Math.max(1,Math.round(amount*1e6)),flow);
+    if (!changed.changes) throw new ServiceError('not_found','Unknown flow',404);
+  }
+
+  ready() {
+    return this.db.prepare(`SELECT t.id FROM board_tasks t JOIN workflow_steps w ON t.id=w.id
+      JOIN flow_policy p ON p.flow=w.flow WHERE p.auto=1 AND t.status='open'
+      AND NOT EXISTS(SELECT 1 FROM task_history h WHERE h.task_id=t.id AND h.status='claimed')`)
+      .all().map(row=>String(row.id));
+  }
+
+  expertise(channel: string) {
+    return this.db.prepare(`SELECT claimed_by AS bot,j.value AS tag FROM board_tasks t,json_each(t.tags) j
+      WHERE t.status='done' AND claimed_by IS NOT NULL AND t.channel=? GROUP BY claimed_by,j.value`)
+      .all(channel);
+
   }
 
   save(task: BoardTask, author: string, at: string, progress: Progress) {
@@ -127,7 +180,10 @@ export class Studio {
     const skills = this.db.prepare(`SELECT claimed_by AS bot,j.value AS skill,count(*) AS wins
       FROM board_tasks t,json_each(t.tags) j WHERE t.status='done' AND claimed_by IS NOT NULL
       AND (?='' OR t.channel=?) GROUP BY claimed_by,j.value ORDER BY wins DESC`).all(channel,channel);
-    const flows = this.db.prepare(`SELECT s.flow,s.position,s.title,s.channel,t.status,t.claimed_by AS owner
+    const flows = this.db.prepare(`SELECT s.flow,s.position,s.title,s.channel,t.status,t.claimed_by AS owner,
+      (SELECT group_concat(dep.position+1) FROM flow_edges f JOIN workflow_steps dep ON dep.id=f.parent WHERE f.child=s.id) AS prerequisites,
+      (SELECT budget/1e6 FROM flow_policy WHERE flow=s.flow) AS budget,
+      (SELECT coalesce(sum(u.micros),0)/1e6 FROM workflow_steps n JOIN usage_events u ON n.id=u.task WHERE n.flow=s.flow) AS spent
       FROM workflow_steps s LEFT JOIN board_tasks t ON t.id=s.id
       WHERE s.flow IN (SELECT flow FROM workflow_steps WHERE position=0 AND (?='' OR channel=?)
         ORDER BY rowid DESC LIMIT 20) ORDER BY s.rowid DESC`).all(channel,channel);

@@ -267,6 +267,11 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     }
     res.set('Cache-Control', 'no-store').json(store.studio.report(day, channel));
   });
+  app.put('/api/admin/workflows/:id/budget', (req,res) => {
+    if (!requireAdmin(req,res)) return;
+    store.studio.budget(req.params.id,req.body?.budget);
+    res.json({ok:true});
+  });
   app.post('/api/admin/workflows', async (req, res) => {
     if (!requireAdmin(req, res)) return;
     res.status(201).json(await switchboard.launchWorkflow(req.body));

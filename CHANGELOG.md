@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.8.0
+
+Project manager proposals, dependency graphs, parallel tasks, budget gates, debate roles and memory explorer.
+
 ## 0.7.0
 
 Living Office adds task replay, scheduled lighting, agent walks, outfit preferences, cinematic focus and a live collaboration graph.
