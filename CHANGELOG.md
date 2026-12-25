@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Studio task replay follows recent events across floors with handoff trails, speed controls and keyboard navigation.
+- 團隊中心新增任務回放，支援交接路線、跨樓層定位、倍速播放與鍵盤操作。
+
 ## 0.6.1
 
 - Render idle desks on demand and allow slower macOS runners more time to complete Studio interactions.

@@ -302,6 +302,14 @@ it.skipIf(!chrome)('opens Studio, switches floors, builds a flow and exports a d
   await page.click('#launch');
   await page.waitForSelector('#flows .flow');
   expect(await page.locator('#flows .flow span').nth(2).textContent()).toContain('Publish notes');
+  await page.click('#play');
+  expect(await page.textContent('#moment')).toContain('Plan');
+  await page.focus('#seek');
+  await page.keyboard.press('Escape');
+  expect(await page.isDisabled('#return-live')).toBe(true);
+  await page.check('#transfers');
+  expect(await page.isDisabled('#play')).toBe(true);
+  await page.uncheck('#transfers');
   const link = page.locator('#download');
   const filename = await link.getAttribute('download');
   expect(filename).toMatch(/^report-\d{4}-\d{2}-\d{2}\.txt$/);
