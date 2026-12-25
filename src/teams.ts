@@ -60,6 +60,8 @@ export class Teams {
       active:rows.filter(r=>r.state==='active')};
   }
 
+  started(task:string){return !!this.db.prepare('SELECT 1 FROM partner_started WHERE task=?').get(task);}
+
   lines(task:string){
     return this.db.prepare('SELECT author,body FROM partner_lines WHERE task=? ORDER BY n').all(task);
   }

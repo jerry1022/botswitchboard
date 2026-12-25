@@ -1,3 +1,4 @@
+import { rescueSchema } from './rescue.js';
 import { teamSchema } from './teams.js';
 import { workflowSchema, type Progress } from './studio.js';
 import {
@@ -985,6 +986,7 @@ export class Switchboard {
       if (!botCanWriteChannel(this.options.store, actorId, existing.channel)) {
         throw new ServiceError('forbidden', 'This bot cannot update tasks on that channel', 403);
       }
+      if (this.options.store.rescue.held(id)) throw new ServiceError('paused','Task paused by operator',409);
       if (existing.claimedBy !== actorId) {
         throw new ServiceError('forbidden', 'Only the claiming bot can update this task', 403);
       }
@@ -1003,6 +1005,7 @@ export class Switchboard {
       const nextStatus = (status as BoardTaskBotUpdateStatus | null) ?? existing.status;
       const saved = this.options.store.transaction(() => {
         this.options.store.studio.save(existing, actorId, now, input);
+        if(nextStatus==='done'||input.checkpoint||summary)this.options.store.rescue.progress(id,now);
         return this.options.store.updateBoardTask(id, {
           ...(status ? { status: nextStatus } : {}),
           ...(nextStatus === 'open'
@@ -1023,6 +1026,54 @@ export class Switchboard {
       });
       if (nextStatus === 'done') this.routeReady();
       return saved;
+    });
+  }
+
+  rescueStats(){return this.options.store.rescue.stats();}
+
+  rescueCards(){
+    const store=this.options.store;
+    const loads=store.taskLoads(),bots=store.listBots();
+    const blocked=store.getKillSwitch().wakesPaused;
+    return store.rescue.stale(this.now().toISOString()).map(row=>{
+      if(row.held)return {...row,helper:undefined,replacement:undefined};
+      const task=this.requireBoardTask(row.id);
+      const tags=task.tags.map(tag=>tag.toLowerCase());
+      const frozen=blocked||store.studio.exhausted(row.id);
+      const eligible=bots.filter(b=>b.enabled&&!b.paused&&botCanReadChannel(store,b.id,row.channel)&&botCanWriteChannel(store,b.id,row.channel));
+      const peers=store.lounge.discover(row.owner);
+      const friends=new Map(peers.matches.filter(p=>p.autoTeam&&p.relation==='friends').map(p=>[p.id,p]));
+      const expertise=store.studio.expertise(row.channel);
+      const score=(id:string)=>tags.filter(tag=>friends.get(id)?.skills.includes(tag)||
+        expertise.some(x=>x.bot===id&&String(x.tag).toLowerCase()===tag)).length*10-(loads.get(id)||0);
+      const options=eligible.map(b=>b.id).filter(id=>id!==row.owner).sort((a,b)=>score(b)-score(a)||a.localeCompare(b));
+      const helper=!frozen&&peers.self?.autoTeam&&eligible.some(b=>b.id===row.owner)&&!store.lounge.teams.started(row.id)
+        ?options.find(id=>friends.has(id)):undefined;
+      return {...row,helper,replacement:frozen?undefined:options[0]};
+    });
+  }
+
+  rescueTask(id:string,raw:unknown,operator:string){
+    return this.enqueue(async()=>{
+      const {action,revision,target}=rescueSchema.parse(raw);
+      const store=this.options.store,now=this.now().toISOString();
+      const row=store.transaction(()=>{
+        const card=this.rescueCards().find(r=>r.id===id);
+        if(!card||card.revision!==revision||!!card.held!==(action==='resume'))
+          throw new ServiceError('conflict','Refresh the rescue card',409);
+        if(action==='assist'||action==='transfer'){
+          if(!target||target!==(action==='assist'?card.helper:card.replacement))
+            throw new ServiceError('conflict','Assignment changed',409);
+          if(action==='assist')store.lounge.teams.run(card.owner,{action:'start',task:id,
+            body:'Operator requested help. Review this task and propose a next step.'},target);
+        }
+        store.rescue.record(id,action,card.updated,now);
+        store.updateBoardTask(id,{updatedAt:now,...(action==='transfer'?{claimedBy:target,claimedAt:now}:{})});
+        return card;
+      });
+      this.recordAudit({eventType:'board_task_admin',actorKind:'admin',actorId:operator,botId:target??row.owner,
+        outcome:'ok',detail:{taskId:id,channel:row.channel,action:'rescue_'+action,previous:row.owner}});
+      return {ok:true};
     });
   }
 
@@ -1061,6 +1112,7 @@ export class Switchboard {
             return member?.enabled&&!member.paused&&botCanReadChannel(store,peer,channel)&&botCanWriteChannel(store,peer,channel);
           };
           if(!task||!view.self?.autoTeam||!eligible(id,task.channel))throw new ServiceError('forbidden','Team unavailable',403);
+          if(input.action!=='close'&&store.rescue.held(task.id))throw new ServiceError('paused','Task paused by operator',409);
           if(input.action!=='close'&&store.studio.exhausted(task.id))throw new ServiceError('conflict','Workflow budget exhausted',409);
           let helper:string|undefined;
           if(input.action==='start'){

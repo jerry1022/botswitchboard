@@ -17,7 +17,7 @@ function signOut(){
   $('key').value='';
   $('login').hidden=false;
   $('home').hidden=true;
-  for(const id of ['issued','tasks','users','activity','summary','last','workspace','agents','approvals','notice']) $(id).replaceChildren();
+  for(const id of ['rescues','recovery','issued','tasks','users','activity','summary','last','workspace','agents','approvals','notice']) $(id).replaceChildren();
   pendingTask=null;
   $('create').reset();
   $('deliver').reset();$('share').textContent='';$('reviews').replaceChildren();
@@ -27,7 +27,7 @@ async function api(path,body,method=body?'POST':'GET',key){
   const res=await fetch('/api/'+path,{method,headers:{'Authorization':'Bearer '+token,...(key?{'Idempotency-Key':key}:{}),'Content-Type':'application/json'},
     body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(12000)});
   if(res.status===401) signOut();
-  if(!res.ok) throw Error();
+  if(!res.ok)throw Object.assign(Error(),{status:res.status});
   return res.json();
 }
 function row(text,...buttons){
@@ -47,7 +47,12 @@ function run(button,fn){
   button.onclick=async()=>{
     button.disabled=true;
     try{await fn(); await refresh();}
-    catch{fail();}
+    catch(error){
+      if(error.status===409){
+        await refresh().catch(fail);
+        $('notice').textContent=t('狀態已變更，請檢查最新資料。','Status changed. Review the latest data.');
+      }else fail();
+    }
     finally{button.disabled=false;}
   };
 }
@@ -70,6 +75,34 @@ async function refresh(){
   run($('pause'),()=>confirm($('pause').textContent+'?')?api('pause',{paused:!paused}):null);
   $('agents').replaceChildren(...bots.map(b=>row(b.name+' · '+(b.paused?t('已暫停','Paused'):b.lastSeenAt?new Date(b.lastSeenAt).toLocaleString():t('尚未連線','Not seen')),
     ...edit?[action(b.paused?t('恢復','Resume'):t('暫停','Pause'),()=>api('pause',{bot:b.id,paused:!b.paused}))]:[])));
+  $('rescue').hidden=!data.rescue;
+  if(data.rescue){
+    const {cards,stats}=data.rescue;
+    $('recovery').textContent=stats.recovered?t('已恢復 ','Recovered ')+stats.recovered+t(' 件 · 平均 ',' · avg ')+stats.minutes+t(' 分鐘',' min'):'';
+    $('rescues').replaceChildren(...cards.map(c=>{
+      const card=document.createElement('article');
+      const title=document.createElement('b');
+      title.textContent=c.title+' · '+c.owner;
+      const info=document.createElement('p');
+      const price=c.usd==null?t('未回報費用','Cost unknown'):(c.uncertain?t('估算或部分 ','Est. or partial '):'')+'$'+c.usd.toFixed(4);
+      info.textContent=[c.held?t('已暫停','On hold'):c.minutes+t(' 分鐘未更新',' min idle'),price,c.progress,
+        c.next?t('下一步 ','Next ')+c.next:''].filter(Boolean).join(' · ');
+      card.append(title,info);
+      const add=(label,actionName,target)=>{
+        const button=document.createElement('button');
+        button.textContent=label;
+        run(button,()=>confirm(label+'?\n'+c.title+' · '+c.owner)?api('rescue/'+encodeURIComponent(c.id),
+          {action:actionName,target,revision:c.revision}):null);
+        card.append(button);
+      };
+      if(c.helper)add(t('請好友協助 ','Ask ')+c.helper,'assist',c.helper);
+      if(c.replacement)add(t('轉交 ','Transfer to ')+c.replacement,'transfer',c.replacement);
+      if(c.held)add(t('恢復回報','Resume'),'resume');
+      else add(t('暫停這件任務','Hold task'),'hold');
+      return card;
+    }));
+    if(!cards.length)$('rescues').textContent=t('目前沒有卡關任務','No stalled tasks');
+  }
   $('tasks').replaceChildren(...tasks.map(x=>row('#'+x.channel+' · '+x.title+' · '+x.status+' '+(x.owner||''))));
   $('approvals').replaceChildren(...approvals.map(a=>row(a.botId+' · '+a.action+' · '+a.summary,
     ...edit?['approved','rejected'].map(d=>action(d==='approved'?t('批准','Approve'):t('拒絕','Reject'),

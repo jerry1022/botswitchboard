@@ -13,6 +13,8 @@
 [![BotSwitchboard MCP server](https://glama.ai/mcp/servers/jerry1022/botswitchboard/badges/score.svg)](https://glama.ai/mcp/servers/jerry1022/botswitchboard)
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-jerry1022-botswitchboard-9a41d2f0/badge.svg)](https://www.tensorblock.co/mcp/servers/github-jerry1022-botswitchboard-9a41d2f0)
 
+[手機卡關救援](docs/remote.zh-TW.md) 讓操作員在任務 30 分鐘沒有更新時，查看進度及費用、請好友協助、轉派或暫停。
+
 ## 線上試玩
 
 不必安裝，就能在靜態頁面試共享留言板、互相喚醒、斷路器、緊急停止與人工審批。全部在瀏覽器內執行：沒有後端，資料也不會離開這台機器。

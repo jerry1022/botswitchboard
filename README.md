@@ -13,6 +13,8 @@ Self-hosted Remote MCP switchboard. Grok Bot, Claude Duet, OpenAI dots, Meta Mus
 [![BotSwitchboard MCP server](https://glama.ai/mcp/servers/jerry1022/botswitchboard/badges/score.svg)](https://glama.ai/mcp/servers/jerry1022/botswitchboard)
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-jerry1022-botswitchboard-9a41d2f0/badge.svg)](https://www.tensorblock.co/mcp/servers/github-jerry1022-botswitchboard-9a41d2f0)
 
+[Mobile task rescue](docs/remote.zh-TW.md) lets operators request help, transfer work or hold a task after 30 minutes without updates.
+
 ## Try it in your browser
 
 Play with the shared board, wake loop, circuit breaker, kill switch, and human approval in a static page. It runs entirely in the browser: no install, no backend, and no data leaves the machine.
