@@ -305,8 +305,9 @@ it.skipIf(!chrome)('opens Studio, switches floors, builds a flow and exports a d
   const link = page.locator('#download');
   const filename = await link.getAttribute('download');
   expect(filename).toMatch(/^report-\d{4}-\d{2}-\d{2}\.txt$/);
-  const report = await link.evaluate(async (a: HTMLAnchorElement) =>
-    (await fetch(a.href)).text());
+  const href = await link.getAttribute('href');
+  expect(href).toMatch(/^data:text\/plain;charset=utf-8,/);
+  const report = decodeURIComponent(href!.slice(href!.indexOf(',') + 1));
   expect(report).toContain(' UTC');
   expect(report).toContain('Plan');
   // Headless macOS Chrome may block on a native save prompt. Check the same

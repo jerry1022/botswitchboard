@@ -135,8 +135,7 @@ function prepareDownload() {
   const a = $('download');
   const text = [data.day+' UTC · '+(data.channel || '*'), $('stats').innerText,
     $('usage').closest('table').innerText, $('events').innerText].join('\n\n');
-  if (a.href) URL.revokeObjectURL(a.href);
-  a.href = URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+  a.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(text);
   a.download = 'report-'+data.day+'.txt';
   a.hidden = false;
 }
