@@ -507,6 +507,14 @@ SSRF 規則與權杖比對寫在 [SECURITY.md](SECURITY.md)。v0.2.1 會以模�
 | `bots[].wakeSecret` | 傳入 webhook 驗證，以及對外 `X-Switchboard-Signature` / `X-BotSwitchboard-Signature` 的 HMAC-SHA256 金鑰。 |
 | `bots[].wakeAuthorization` | 原樣送出為 `Authorization`。沒有空格時會自動加上 `Bearer `。 |
 
+## 團隊中心 ✦
+
+啟動自架伺服器後，點「團隊中心」開啟 `/studio?lang=zh-TW`。Three.js 辦公室每層八席，支援旋轉、縮放、座位點選及按任務頻道切換專案。沒有 WebGL2 時可返回原版 Canvas 辦公室。專案篩選不提供租戶隔離。
+
+拖曳排列 2–12 個步驟，使用管理員權杖啟動。第一步會出現在任務牆，完成後自動開放下一步，帶入前一步的結果摘要。每個完成任務計 10 XP，依標籤累積技能紀錄。日報依 UTC 統計，支援下載。用量和費用來自 Bot 主動回報，估算與未計價事件分開顯示。
+
+在 `board_task_update` 傳入 `checkpoint` 與 `usage`。接手者用 `board_tasks_list` 取得 `resume`，包含進度、下一步和檔案清單。資料不包含外部程序狀態，請勿寫入密鑰。詳見 [MCP 範例、工作流程與 SSE](docs/studio.md)。
+
 ## 智慧分派與巡覽
 
 在「任務牆」輸入管理員權杖，於待認領卡片點「智慧分派」。勾選 1–12 個會輪詢的 Bot，輸入以逗號分隔的技能和 1–1440 分鐘無進度時限。系統檢查頻道讀寫權限、啟用與暫停狀態，依符合標籤數、手上任務較少、候選順序決定人選。

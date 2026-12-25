@@ -135,6 +135,7 @@
       office3dReset: 'Reset View',
       office3dOverview: 'Overview',
       office3dIsometric: 'Isometric',
+      studio: 'Studio ✦',
       office3dTour: 'Desk tour',
       office3dTopdown: 'Top-Down',
       office3dPresets: 'Camera presets',
@@ -601,6 +602,7 @@
       office3dReset: '重設視角',
       office3dOverview: '總覽',
       office3dIsometric: '等角',
+      studio: '團隊中心 ✦',
       office3dTour: '巡覽座位',
       office3dTopdown: '俯視',
       office3dPresets: '鏡頭預設',
@@ -4021,6 +4023,17 @@
   var loadingTargets = ['roster', 'feed', 'tasks', 'memory', 'wakes', 'approvals-pending', 'approvals-history'];
   for (var i = 0; i < loadingTargets.length; i += 1) empty(document.getElementById(loadingTargets[i]), 'loading');
   refresh();
-  setInterval(function () { if (!document.hidden && !refreshing) refresh(); }, 3000);
+  document.getElementById('view-studio').onclick = function () {
+    location.assign('/studio?lang=' + encodeURIComponent(state.lang));
+  };
+  var feed = window.EventSource && new EventSource('/api/events');
+  if (feed) feed.onmessage = function () { if (!document.hidden) refresh(); };
+  var lastPoll = Date.now();
+  setInterval(function () {
+    if (document.hidden || refreshing) return;
+    if (feed && feed.readyState === 1 && Date.now() - lastPoll < 15000) return;
+    lastPoll = Date.now();
+    refresh();
+  }, 3000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
 })();

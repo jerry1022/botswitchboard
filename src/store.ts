@@ -1,3 +1,4 @@
+import { Studio } from './studio.js';
 import './quiet.js';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
@@ -945,6 +946,7 @@ interface AuditRow {
 }
 
 export class Store {
+  readonly studio: Studio;
   private readonly db: DatabaseSync;
   private readonly oauthHmacKey: string;
   private readonly auditHmacKey: string;
@@ -957,6 +959,7 @@ export class Store {
     this.db = new DatabaseSync(path);
     this.db.exec(SCHEMA);
     this.migrate();
+    this.studio = new Studio(this.db);
     this.ensureDefaultContextDocs();
     this.oauthHmacKey = this.loadOrCreateOauthHmacKey();
     this.auditHmacKey = options.auditHmacKey && options.auditHmacKey.length >= 16 ? options.auditHmacKey : createAuditHmacKey();

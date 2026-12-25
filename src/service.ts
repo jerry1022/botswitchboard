@@ -1,3 +1,4 @@
+import { workflowSchema, type Progress } from './studio.js';
 import {
   AlertDispatcher,
   alertChannelPatchSchema,
@@ -868,7 +869,8 @@ export class Switchboard {
   ): Promise<BoardTask[]> {
     return this.enqueue(async () => {
       if (actorId) this.requireBot(actorId);
-      const tasks = this.queryBoardTasks(actorId, input);
+      const visible = this.queryBoardTasks(actorId, input);
+      const tasks = actorId ? this.options.store.studio.restore(visible, actorId) : visible;
       const states = this.options.store.routeStates(tasks.map(task => task.id));
       const routes = new Map(states.map(row => [row.id, row]));
       return tasks.map(task => {
@@ -966,7 +968,7 @@ export class Switchboard {
 
   updateBoardTask(
     actorId: string,
-    input: { taskId: string; status?: string; resultSummary?: string },
+    input: Progress & { taskId: string; status?: string },
   ): Promise<BoardTask> {
     return this.enqueue(async () => {
       const bot = this.requireBot(actorId);
@@ -990,19 +992,22 @@ export class Switchboard {
         throw new ServiceError('invalid_status', 'Status must be in_progress, done, or open');
       }
       const summary = input.resultSummary !== undefined ? normalizeResultSummary(input.resultSummary) : undefined;
-      if (!status && summary === undefined) {
+      if (!status && summary === undefined && !input.usage && !input.checkpoint) {
         throw new ServiceError('invalid_input', 'Provide a status or a result summary');
       }
       const now = this.now().toISOString();
       const nextStatus = (status as BoardTaskBotUpdateStatus | null) ?? existing.status;
-      const saved = this.options.store.updateBoardTask(id, {
-        ...(status ? { status: nextStatus } : {}),
-        ...(nextStatus === 'open'
-          ? { claimedBy: null, claimedAt: null, completedAt: null }
-          : {}),
-        ...(nextStatus === 'done' ? { completedAt: now } : {}),
-        ...(summary !== undefined ? { resultSummary: summary } : {}),
-        updatedAt: now,
+      const saved = this.options.store.transaction(() => {
+        this.options.store.studio.save(existing, actorId, now, input);
+        return this.options.store.updateBoardTask(id, {
+          ...(status ? { status: nextStatus } : {}),
+          ...(nextStatus === 'open'
+            ? { claimedBy: null, claimedAt: null, completedAt: null }
+            : {}),
+          ...(nextStatus === 'done' ? { completedAt: now } : {}),
+          ...(summary !== undefined ? { resultSummary: summary } : {}),
+          updatedAt: now,
+        });
       });
       this.recordAudit({
         eventType: 'board_task_update',
@@ -1013,6 +1018,22 @@ export class Switchboard {
         detail: { taskId: saved.id, status: saved.status, channel: saved.channel },
       });
       return saved;
+    });
+  }
+
+  launchWorkflow(raw: unknown) {
+    return this.enqueue(async () => {
+      const parsed = workflowSchema.safeParse(raw);
+      if (!parsed.success) throw new ServiceError('invalid_input', 'Invalid workflow', 400);
+      const store = this.options.store;
+      const result = store.transaction(() => {
+        const { flow, first } = store.studio.plan(parsed.data);
+        const task = store.insertBoardTask({ ...first, createdBy: 'admin', createdAt: this.now().toISOString() });
+        return { flow, task };
+      });
+      this.recordAudit({ eventType: 'board_task_create', actorKind: 'admin', actorId: 'admin',
+        botId: null, outcome: 'ok', detail: { taskId: result.task.id, flow: result.flow, channel: result.task.channel } });
+      return result;
     });
   }
 

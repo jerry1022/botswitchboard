@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added opt-in Task Wall routing, timeout recovery, timeline, desk tour and filtered history queries.
+- Added Studio with local Three.js floors, project views, workflow steps, checkpoint recovery, usage reporting, daily exports, skills and SSE refresh.
+- 新增任務牆智慧分派、逾時接手、時間軸與座位巡覽。團隊中心提供 Three.js 分層辦公室、專案切換、流程編輯、進度恢復、用量日報、技能等級與即時更新。
+
 - Task Wall (`任務牆`): SQLite `board_tasks` with atomic `UPDATE ... WHERE status = 'open'` claiming, MCP tools `board_tasks_list`, `board_task_create`, `board_task_claim`, and `board_task_update`, REST `GET /api/board-tasks` plus admin create/update routes, and a bilingual Dashboard tab. Restricted channels hide tasks from bots without access. Paused bots and the kill switch cannot claim or complete items. Existing databases migrate to schema version 11.
 - 任務牆：SQLite `board_tasks` 以 `UPDATE ... WHERE status = 'open'` 做原子認領，MCP 工具 `board_tasks_list`、`board_task_create`、`board_task_claim`、`board_task_update`，REST `GET /api/board-tasks` 與管理端新增／更新路由，以及雙語儀表板分頁。限制頻道會對無權限的機器人隱藏任務。暫停中的機器人和緊急停止不能認領或完成項目。既有資料庫會遷移到結構版本 11。
 - Live 3D Office: a bilingual Dashboard tab (`3D Office` / `3D 辦公室`) draws the live roster in a zoomable canvas office. Scroll, pinch, `+` / `−`, and Reset View change the camera; drag orbits, and right-drag or Shift-drag pans. Each real bot gets a desk, avatar, label, and status from pause, pending approvals, tasks, last-seen, and recent wakes. Cross-bot messages and wakes travel as packets through the switchboard hub. Click a desk to inspect live state and pause or resume with the existing admin token. `GET /api/office3d` serves the mapped state. The view stays offline, CSP-safe, and free of CDN scripts. The browser demo under `site/` shows the same 3D office for its simulated bots.

@@ -507,6 +507,10 @@ Details, SSRF rules, and the token comparison are in [SECURITY.md](SECURITY.md).
 | `bots[].wakeSecret` | HMAC-SHA256 key for inbound webhook auth and for outbound `X-Switchboard-Signature` / `X-BotSwitchboard-Signature`. |
 | `bots[].wakeAuthorization` | Sent as `Authorization`. A value without a space is prefixed with `Bearer `. |
 
+## Studio ✦
+
+Open **Studio** on the self-hosted dashboard for the local Three.js office, channel projects, skills, daily UTC reports, and drag-to-reorder workflows. The dashboard refreshes over SSE. Use the optional MCP `board_task_update` fields `usage` and `checkpoint` for cost reporting and task recovery. See [Studio examples and semantics](docs/studio.md).
+
 ## Smart routing and desk tour
 
 Open **Task Wall**, enter the admin token and choose **Smart route** on an open card. Pick 1–12 polling bots, enter comma-separated skills and set the idle timeout (1–1440 minutes). The scheduler checks channel read/write access, enabled and pause state. More matching tags win, then fewer active Task Wall items, then pool order.

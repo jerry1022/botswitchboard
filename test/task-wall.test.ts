@@ -393,6 +393,7 @@ describe('Task Wall routing', () => {
     store.setKillSwitch(false, null, null);
     await board.sweepTaskRoutes();
     expect(store.getBoardTask(id)).toMatchObject({ claimedBy: 'reader', resultSummary: 'Step 1' });
+    expect((await board.listBoardTasks('reader', {claimedBy:'me'}))[0]).toMatchObject({resume:{progress:'Step 1'}});
     await expect(board.updateBoardTask('writer', { taskId: id, status: 'done' })).rejects.toMatchObject({ code: 'forbidden' });
     tick(61);
     await board.sweepTaskRoutes();
@@ -440,5 +441,58 @@ describe('Task Wall routing', () => {
     }
     expect((await (await fetch(base + '/api/messages?channel=quiet')).json()).messages[0].id).toBe('item-0');
     expect((await (await fetch(base + '/api/tasks?status=done')).json()).tasks[0].id).toBe('item-0');
+  });
+});
+
+describe('Studio', () => {
+  it('advances a flow only once, calculates scoped XP and restores checkpoints to the new owner', async () => {
+    const { board, store, base } = await boot();
+    const input = { channel: 'demo', steps: [{ title: 'Plan', tags: ['plan'] }, { title: 'Review', tags: [] }] };
+    const endpoint = base + '/api/admin/workflows';
+    const headers = { 'content-type': 'application/json' };
+    const body = JSON.stringify(input);
+    expect((await fetch(endpoint, {method:'POST',headers,body})).ok).toBe(false);
+    const res = await fetch(endpoint, {method:'POST',headers:{ ...headers,'x-admin-token':'admin-token-wall' },body});
+    expect(res.status).toBe(201);
+    const { task } = await res.json();
+    const taskId = task.id;
+    const day = task.createdAt.slice(0,10);
+    await board.claimBoardTask('writer',taskId);
+    const client = await connect(base,'token-writer-wall');
+    const usage = {event_id:'e1',input_tokens:120,output_tokens:65,usd:0.002,estimated:false};
+    const checkpoint = {progress:'design ready',next:'check docs',files:['README.md']};
+    const result = await client.callTool({name:'board_task_update',arguments:{task_id:taskId,usage,checkpoint}});
+    expect(result.isError).not.toBe(true);
+    await expect(board.updateBoardTask('writer',{taskId,usage,status:'done'})).rejects.toMatchObject({code:'conflict'});
+    expect(store.getBoardTask(taskId)?.status).toBe('claimed');
+    await board.adminUpdateBoardTask(taskId,{action:'assign',claimed_by:'reader'});
+    expect((await board.listBoardTasks('writer',{}))[0]).not.toHaveProperty('resume');
+    expect((await board.listBoardTasks('reader',{claimedBy:'me'}))[0]).toMatchObject({resume:checkpoint});
+    await board.updateBoardTask('reader',{taskId,status:'done',resultSummary:'plan v2'});
+    const tasks = await board.listBoardTasks('reader',{});
+    expect(tasks).toHaveLength(2);
+    expect(tasks.find(t=>t.title==='Review')?.description).toContain('plan v2');
+    const report = store.studio.report(day,'demo');
+    expect(report.usage[0]).toMatchObject({bot:'writer',input:120,output:65,reported:0.002});
+    expect(report.people[0]).toMatchObject({bot:'reader',xp:10});
+    expect(report.skills[0]).toMatchObject({skill:'plan',wins:1});
+    expect(report.totals).toMatchObject({created:2,done:1});
+    expect(store.studio.report(day,'other').usage).toHaveLength(0);
+    await board.adminUpdateBoardTask(taskId,{action:'reopen'});
+    await board.claimBoardTask('writer',taskId);
+    await board.updateBoardTask('writer',{taskId,status:'done'});
+    expect(await board.listBoardTasks('writer',{})).toHaveLength(2);
+    expect((await fetch(base+'/api/studio?day=2026-02-31')).status).toBe(400);
+  });
+
+  it('sends invalidations without including task content', async () => {
+    const {base,board} = await boot();
+    const res = await fetch(base+'/api/events',{signal:AbortSignal.timeout(5000)});
+    const reader = res.body!.getReader();
+    try {
+      expect(new TextDecoder().decode((await reader.read()).value)).toContain('connected');
+      await board.createBoardTask('writer',{title:'Not in the stream'});
+      expect(new TextDecoder().decode((await reader.read()).value)).toBe('data: refresh\n\n');
+    } finally { await reader.cancel(); }
   });
 });
