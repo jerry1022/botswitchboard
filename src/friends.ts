@@ -2,17 +2,21 @@ import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { ServiceError } from './errors.js';
 
+import { Social } from './social.js';
+
 const tags=z.array(z.string().trim().min(1).max(30)).max(6);
 export const socialFields={
-  action:z.enum(['join','invite','accept','decline','remove','leave','block','unblock']),
+  action:z.enum(['join','invite','accept','decline','remove','leave','block','unblock','mingle','chat']),
+  autoMatch:z.boolean().optional(), body:z.string().trim().min(1).max(500).optional(),
   peer:z.string().min(1).max(128).optional(),
   skills:tags.optional(), interests:tags.optional(), seeking:tags.optional(),
 };
-type Profile={id:string; skills:string[]; interests:string[]; seeking:string[]};
+type Profile={autoMatch?:boolean; id:string; skills:string[]; interests:string[]; seeking:string[]};
 type Link={sender:string; receiver:string; state:'pending'|'friends'|'blocked'};
 const unique=(items:string[]=[])=>[...new Set(items.map(s=>s.toLowerCase()))];
 const overlap=(a:string[],b:string[])=>a.filter(x=>b.includes(x));
 export class Lounge {
+  private social:Social;
   constructor(private db:DatabaseSync){
     db.exec(`CREATE TABLE IF NOT EXISTS lounge_profiles(
       id TEXT PRIMARY KEY REFERENCES bots(id) ON DELETE CASCADE, profile TEXT NOT NULL);
@@ -21,6 +25,7 @@ export class Lounge {
         receiver TEXT REFERENCES bots(id) ON DELETE CASCADE,
         state TEXT NOT NULL, CHECK(sender<>receiver));
       CREATE UNIQUE INDEX IF NOT EXISTS lounge_pair ON lounge_links(min(sender,receiver),max(sender,receiver));`);
+    this.social=new Social(db);
   }
 
   private profiles(){
@@ -47,31 +52,40 @@ export class Lounge {
       const relation=!link?'new':link.state==='friends'?'friends':link.sender===id?'sent':'received';
       return {...p,relation,shared,offers,needs,score:shared.length+2*(offers.length+needs.length)};
     }).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id));
-    return {joined:true,self,matches,blocked:links.filter(l=>l.state==='blocked'&&l.sender===id).map(l=>l.receiver)};
+    return {joined:true,self,matches,inbox:this.social.inbox(id),blocked:links.filter(l=>l.state==='blocked'&&l.sender===id).map(l=>l.receiver)};
   }
 
   change(id:string,raw:unknown){
     const parsed=z.object(socialFields).strict().safeParse(raw);
     if(!parsed.success)throw new ServiceError('invalid_input','Invalid profile');
-    const {action,peer,skills,interests,seeking}=parsed.data;
+    const {action,peer,skills,interests,seeking,autoMatch,body}=parsed.data;
     if(action==='join'){
-      const profile={id,skills:unique(skills),interests:unique(interests),seeking:unique(seeking)};
+      const profile={id,autoMatch:autoMatch??false,skills:unique(skills),interests:unique(interests),seeking:unique(seeking)};
       this.db.prepare('INSERT INTO lounge_profiles VALUES(?,?) ON CONFLICT(id) DO UPDATE SET profile=excluded.profile')
         .run(id,JSON.stringify(profile));
+      if(autoMatch)this.social.match(id,this.discover(id).matches);
+    }else if(action==='mingle'){
+      const view=this.discover(id);
+      if(!view.self?.autoMatch)throw new ServiceError('conflict','Enable autoMatch first',409);
+      this.social.match(id,view.matches);
     }else if(action==='leave'){
+      this.social.leave(id);
       this.db.prepare("DELETE FROM lounge_links WHERE sender=? OR (receiver=? AND state!='blocked')").run(id,id);
       this.db.prepare('DELETE FROM lounge_profiles WHERE id=?').run(id);
     }else{
       if(!peer||peer===id)throw new ServiceError('invalid_input','Select another member');
       const {matches,blocked}=this.discover(id);
       const relation=matches.find(p=>p.id===peer)?.relation;
-      if(action==='unblock'&&blocked.includes(peer)){
+      if(action==='chat'&&relation==='friends'&&body){
+        this.social.send(id,peer,body);
+      }else if(action==='unblock'&&blocked.includes(peer)){
         this.db.prepare("DELETE FROM lounge_links WHERE sender=? AND receiver=? AND state='blocked'").run(id,peer);
       }else if(action==='invite'&&relation==='new'){
         this.db.prepare("INSERT INTO lounge_links VALUES(?,?,'pending')").run(id,peer);
       }else if(action==='accept'&&relation==='received'){
         this.db.prepare("UPDATE lounge_links SET state='friends' WHERE receiver=? AND sender=?").run(id,peer);
       }else if((action==='decline'&&relation==='received')||(action==='remove'&&['sent','friends'].includes(relation||''))||(action==='block'&&relation)){
+        this.social.skip(id,peer);
         this.db.prepare('DELETE FROM lounge_links WHERE (sender=? AND receiver=?) OR (sender=? AND receiver=?)').run(id,peer,peer,id);
         if(action==='block')this.db.prepare("INSERT INTO lounge_links VALUES(?,?,'blocked')").run(id,peer);
       }else throw new ServiceError('conflict','Action unavailable. Refresh your lounge.',409);

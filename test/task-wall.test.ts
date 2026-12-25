@@ -566,3 +566,33 @@ it('replays workflow receipts without routing or creating duplicate roots',async
   expect(await board.listBoardTasks('writer',{})).toHaveLength(2);
   expect((await board.launchWorkflow(input)).flow).not.toBe(a.flow);
 });
+
+it('matches consenting bots and isolates lounge chat from Studio and other bots',async()=>{
+  const {base,board,store}=await boot();
+  const writer=await connect(base,'token-writer-wall');
+  const join={action:'join',autoMatch:true,interests:['Art']};
+  await board.lounge('reader',{...join,autoMatch:false});
+  await board.lounge('outsider',join);
+  expect(store.lounge.directory().friends).toHaveLength(0);
+  await writer.callTool({name:'board_friend',arguments:join});
+  expect(store.lounge.directory().friends).toEqual([{sender:'writer',receiver:'outsider'}]);
+  const chat={action:'chat',peer:'outsider',body:'private hello'};
+  expect((await writer.callTool({name:'board_friend',arguments:chat})).isError).toBeFalsy();
+  expect(await board.lounge('outsider')).toMatchObject({inbox:[{body:chat.body}]});
+  expect(await board.lounge('reader')).toMatchObject({inbox:[]});
+  expect(JSON.stringify(store.lounge.directory())).not.toContain(chat.body);
+  await expect(board.lounge('reader',chat)).rejects.toMatchObject({code:'conflict'});
+  for(let i=1;i<20;i++)await board.lounge('writer',chat);
+  await expect(board.lounge('writer',chat)).rejects.toMatchObject({httpStatus:429});
+  await board.lounge('writer',{action:'remove',peer:'outsider'});
+  await board.lounge('outsider',{action:'mingle'});
+  expect(store.lounge.directory().friends).toHaveLength(0);
+  expect(await board.lounge('outsider')).toMatchObject({inbox:[]});
+  await board.lounge('writer',{action:'invite',peer:'outsider'});
+  await board.lounge('outsider',{action:'accept',peer:'writer'});
+  await expect(board.lounge('writer',chat)).rejects.toMatchObject({httpStatus:429});
+  await board.lounge('reader',join);
+  expect(store.lounge.directory().friends).toHaveLength(2);
+  await board.lounge('reader',{action:'mingle'});
+  expect(store.lounge.directory().friends).toHaveLength(3);
+});

@@ -210,6 +210,16 @@ function draw(report, office) {
       [t('Looking for','尋找'),profile.seeking],[t('Friends','好友'),peers]]){
       $('profile').append(node('p',label+' · '+(values.join(' · ')||'—')));
     }
+    $('profile').append(node('p',t('Auto-match','自動交友')+' · '+(profile.autoMatch?t('On','開啟'):t('Off','關閉'))));
+    for(const id of peers){
+      const other=profiles.find(p=>p.id===id);
+      if(!other)continue;
+      const shared=profile.interests.filter(x=>other.interests.includes(x));
+      const skills=[...profile.skills.filter(x=>other.seeking.includes(x)),...profile.seeking.filter(x=>other.skills.includes(x))];
+      const reasons=[shared.length && t('Shared interests','共同興趣')+' · '+shared.join(', '),
+        skills.length && t('Complementary skills','互補專長')+' · '+skills.join(', ')].filter(Boolean);
+      if(reasons.length)$('profile').append(node('p',id+' — '+reasons.join(' / ')));
+    }
     if(peers.length)drawGraph($('circle'),[profile.id,...peers.slice(0,10)].map(id=>({id,label:id})),
       peers.slice(0,10).map(to=>({from:profile.id,to,kind:'friends'})),id=>{select.value=id;showCircle();});
   }
