@@ -291,6 +291,13 @@ it.skipIf(!chrome)('opens Studio, switches floors, builds a flow and exports a d
   });
   await page.click('#view-studio');
   await page.waitForSelector('#team .member');
+  await page.waitForSelector('#network svg');
+  await page.selectOption('#light','night');
+  await page.selectOption('#coat','2');
+  await page.click('#tour');
+  expect(await page.getAttribute('#tour','aria-pressed')).toBe('true');
+  await page.click('#reset');
+  expect(await page.getAttribute('#tour','aria-pressed')).toBe('false');
   await page.selectOption('#floor','1');
   expect(await page.textContent('#detail')).toContain('Agent 8');
   await page.waitForFunction(() => document.querySelector('canvas')!.width>300 || !document.querySelector<HTMLElement>('#fallback')!.hidden);

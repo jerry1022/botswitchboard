@@ -1,3 +1,4 @@
+import {drawGraph} from './relations.js';
 const $ = id => document.getElementById(id);
 const zh = new URLSearchParams(location.search).get('lang') === 'zh-TW';
 const t = (en, tw) => zh ? tw : en;
@@ -24,7 +25,76 @@ function fill(select, options) {
       select.options.length !== options.length) select.replaceChildren(...options);
   if (options.some(o => o.value === value)) select.value = value;
 }
+const preferences = new Map();
+function wardrobe(id) {
+  if (!preferences.has(id)) {
+    let tone = 0;
+    try { tone = Number(localStorage.getItem('studio-coat:'+id)) || 0; } catch {}
+    preferences.set(id,tone);
+  }
+  return preferences.get(id);
+}
+$('coat').onchange = () => {
+  if (!selected) return;
+  preferences.set(selected,Number($('coat').value));
+  try { localStorage.setItem('studio-coat:'+selected,$('coat').value); } catch {}
+  floor();
+};
+function lighting() {
+  const hour = new Date().getHours();
+  room?.night($('light').value === 'night' || ($('light').value==='auto' && (hour<7 || hour>=19)));
+}
+$('light').onchange = lighting;
+let cinema, signals=[];
+function stopTour() {
+  clearInterval(cinema);
+  cinema = null;
+  $('tour').setAttribute('aria-pressed','false');
+  room?.focus();
+}
+function visit(id) {
+  const i=bots.findIndex(b=>b.id===id);
+  if(i<0) return;
+  $('floor').value=String(Math.floor(i/size));
+  selected=id;
+  floor();
+  room?.focus(id);
+}
+$('tour').onclick = () => {
+  if(cinema) return stopTour();
+  exitReplay();
+  $('tour').setAttribute('aria-pressed','true');
+  let index=0, seen;
+  const next=()=>{
+    if(!bots.length || document.hidden) return;
+    const edge=signals.find(s=>s.toId && bots.some(b=>b.id===s.toId));
+    if(edge && seen!==edge.id) {
+      seen=edge.id;
+      visit(edge.toId);
+      room?.trace(edge.fromId,edge.toId);
+    } else visit(bots[index++%bots.length].id);
+  };
+  next();
+  cinema=setInterval(next,5500);
+};
+for(const id of ['reset','loft','floor','team','replay']) $(id).addEventListener('pointerdown',stopTour);
+function relations(office) {
+  signals = office.signals || [];
+  const ids = new Set(bots.map(b=>b.id));
+  const edges = signals.map(s=>({from:s.fromId||'@board',to:s.toId||'@board',kind:s.alert?'alert':s.kind}));
+  for(const e of data.events) if(e.previous) edges.push({from:e.previous,to:e.owner,kind:'handoff'});
+  const visible=edges.filter(e=>[e.from,e.to].every(id=>ids.has(id)||id==='@board')).slice(0,24);
+  const nodes=[...new Set(['@board',...visible.flatMap(e=>[e.from,e.to]),...ids])].slice(0,12);
+  drawGraph($('network'),nodes.map(id=>({id,label:id==='@board'?'Board':id})),visible,id=>{
+    if(id==='@board') return;
+    stopTour();
+    visit(id);
+    $('room').scrollIntoView({block:'center'});
+  });
+}
+
 function inspect(id) {
+  $('coat').value=String(wardrobe(id));
   selected = id;
   const bot = bots.find(b => b.id === id);
   $('detail').textContent = bot ? [bot.name, status(bot.status), bot.taskTitle || bot.id].join(' · ') :
@@ -35,7 +105,8 @@ function inspect(id) {
 function floor() {
   const offset = Number($('floor').value) * size;
   const group = bots.slice(offset,offset + size);
-  room?.update(group);
+  room?.update(group.map(b=>({...b,coat:wardrobe(b.id)})));
+  lighting();
   inspect(group.some(b => b.id === selected) ? selected : group[0]?.id);
 }
 $('floor').onchange = floor;
@@ -80,6 +151,7 @@ function exitReplay() {
   standby();
 }
 function showMoment() {
+  if (cinema) stopTour();
   if (!tape) tape = events();
   const i = Number(seek.value);
   const e = tape[i];
@@ -179,6 +251,7 @@ function draw(report, office) {
   }
   $('flows').replaceChildren(...flows.values());
   standby();
+  relations(office);
   prepareDownload();
 }
 async function load() {

@@ -48,3 +48,10 @@ td:first-child,th:first-child{text-align:left}
 #replay output{display:block;overflow-wrap:anywhere;font-size:13px}
 .transport{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;margin:10px 0}
 #seek{width:100%;padding:0;accent-color:#ffcd78}
+.lifestyle{margin-top:10px;font-size:13px}
+.graph{max-width:850px;margin:auto;overflow-x:auto}
+.graph svg{display:block;min-width:510px;width:100%}
+.graph g{cursor:pointer}
+.graph g:hover rect,.graph g:focus rect{stroke:var(--mint);stroke-width:3}
+@media(prefers-reduced-motion:no-preference){.pulse{stroke-dasharray:9 5;animation:signal 1s linear infinite}}
+@keyframes signal{to{stroke-dashoffset:-28}}

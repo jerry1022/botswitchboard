@@ -1236,7 +1236,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   app.get('/dashboard.css', (_req, res) => sendAsset(res, 'dashboard.css', 'text/css; charset=utf-8'));
   app.get('/studio', (_req, res) => sendAsset(res, 'studio.html', 'text/html; charset=utf-8'));
   app.get('/studio.css', (_req, res) => sendAsset(res, 'studio.css', 'text/css; charset=utf-8'));
-  for (const file of ['studio.js', 'loft.js']) {
+  for (const file of ['studio.js', 'loft.js', 'relations.js']) {
     app.get('/' + file, (_req, res) => sendAsset(res, file, 'text/javascript; charset=utf-8'));
   }
   for (const file of ['three.module.min.js', 'three.core.min.js']) {

@@ -71,11 +71,16 @@ export function createLoft(canvas, select) {
     box(desk,0,1,1.54,1,.72,.14,0x30415d);
     const person = new T.Group();
     desk.add(person);
-    box(person,0,1.13,1.06,.74,.78,.55,palette[i%4]);
+    const shirt=box(person,0,1.13,1.06,.74,.78,.55,palette[i%4]);
+    const legs=[];
     for (const side of [-1,1]) {
-      box(person,side*.25,.58,.69,.27,.29,.72,0x293358);
-      box(person,side*.25,.36,.45,.27,.55,.27,0x293358);
-      box(person,side*.25,.15,.33,.31,.19,.47,0x1b2439);
+      const leg=new T.Group();
+      person.add(leg);
+      leg.position.set(side*.23,.8,1.05);
+      const thigh=box(leg,0,-.13,-.3,.27,.28,.65,0x293358);
+      const shin=box(leg,0,-.43,-.54,.27,.55,.27,0x293358);
+      const foot=box(leg,0,-.65,-.66,.31,.19,.47,0x1b2439);
+      legs.push({leg,thigh,shin,foot});
     }
     const skin = [0xe8aa7b,0x9b644e,0xffcb9f][i%3];
     box(person,0,1.83,1,.78,.75,.75,skin);
@@ -94,7 +99,7 @@ export function createLoft(canvas, select) {
     target.userData.index = i;
     desk.add(target);
     hit.push(target);
-    pads.push({desk,rug,person,lamp,arms});
+    pads.push({desk,rug,person,lamp,arms,shirt,legs,target,walk:0,identity:null});
   }
   // The room and furniture never move. Batch them by material.
   const batches = new Map();
@@ -142,8 +147,41 @@ export function createLoft(canvas, select) {
     line.visible = true;
     began = performance.now();
   }
+  const center=new T.Vector3(0,.9,0);
+  const aim=center.clone();
+  let closeup=false, inView=true;
+  const observer=new IntersectionObserver(entries=>{inView=entries[0].isIntersecting; dirty=true;});
+  observer.observe(canvas);
+  function stroll(pad,i,now,dt) {
+    const bot=group[i];
+    if(!bot) return;
+    const idle=bot.status==='idle' || bot.status==='online';
+    const go=idle && !reduced.matches && (now+i*3200)%24000<10800;
+    pad.walk=T.MathUtils.clamp(pad.walk+(go?dt:-dt)/3200,0,1);
+    const f=pad.walk, standing=Math.min(1,f*9);
+    const step=f>0 && f<1 ? Math.sin(now*.012)*standing : 0;
+    const sign=i%2 ? -1:1;
+    const x=sign*(Math.min(1,Math.max(0,(f-.1)*3))*1.05-Math.max(0,f-.7)*6);
+    const z=Math.max(0,Math.min(1,(f-.43)*3.8))*1.24;
+    pad.person.rotation.y=standing*sign*(f<.43 ? -1.57 : f<.7 ? 3.14 : 1.57);
+    pad.person.position.set(x-Math.sin(pad.person.rotation.y),.04*standing+.04*Math.abs(step),z+1-Math.cos(pad.person.rotation.y));
+    pad.target.position.set(x,1.3,z+1);
+    pad.legs.forEach(({leg,thigh,shin,foot},j)=>{
+      leg.rotation.x=step*(j?-.44:.44);
+      thigh.rotation.x=-standing*Math.PI/2;
+      thigh.position.set(0,-.13-standing*.14,-.3*(1-standing));
+      shin.position.z=-.54*(1-standing);
+      foot.position.z=shin.position.z-.12;
+    });
+    pad.arms.forEach((arm,j)=>{
+      arm.position.y=1.18-.18*standing+(bot.status==='working' && !reduced.matches ? .06*Math.sin(now*.018+j*Math.PI) : 0);
+      arm.position.z=.54+standing*.27+step*(j?-.22:.22);
+    });
+    pad.lamp.rotation.y=bot.status==='waiting' && !reduced.matches ? now*.004 : 0;
+  }
   function draw(now) {
     frame = requestAnimationFrame(draw);
+    if (!inView || document.hidden) return;
     if (curve) {
       const f = reduced.matches ? 1 : T.MathUtils.clamp((now-began)/850,0,1);
       curve.getPoint(f,packet.position);
@@ -151,21 +189,22 @@ export function createLoft(canvas, select) {
       if (f === 1) curve = null;
       dirty = true;
     }
-    const active = !reduced.matches && group.some(bot => bot.status === 'working');
+    const moving=center.distanceToSquared(aim)>.0001;
+    const active=moving || pads.some(p=>p.walk>0) || (!reduced.matches && group.some(bot=>['working','idle','online','waiting'].includes(bot.status)));
     if (document.hidden || (!dirty && (!active || now-last < 66))) return;
+    const dt=Math.min(100,now-last);
     last = now;
+    center.lerp(aim,reduced.matches?1:.2);
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if (!w || !h) return;
     const ratio = w/h;
     const half = Math.max(6.4,10.5/ratio)/zoom;
     camera.left=-half*ratio; camera.right=half*ratio; camera.top=half; camera.bottom=-half;
     camera.position.set(26*Math.sin(yaw)*Math.cos(pitch),26*Math.sin(pitch),26*Math.cos(yaw)*Math.cos(pitch));
-    camera.lookAt(0,.9,0);
+    camera.position.add(center);
+    camera.lookAt(center);
     camera.updateProjectionMatrix();
-    if (!reduced.matches) pads.forEach((pad,i) => {
-      pad.lamp.rotation.y = now*.001;
-      pad.arms.forEach((arm,j) => arm.position.y = 1.18 + (group[i]?.status === 'working' ? .06*Math.sin(now*.018+j*Math.PI+i) : 0));
-    });
+    pads.forEach((pad,i)=>stroll(pad,i,now,dt));
     renderer.render(scene,camera);
     dirty = false;
   }
@@ -199,9 +238,28 @@ export function createLoft(canvas, select) {
     zoom=T.MathUtils.clamp(zoom*Math.exp(-e.deltaY*.001),.65,3);
   },{passive:false});
   frame=requestAnimationFrame(draw);
-  canvas.addEventListener('webglcontextlost', () => { cancelAnimationFrame(frame); resize.disconnect(); renderer.dispose(); });
+  canvas.addEventListener('webglcontextlost', () => { cancelAnimationFrame(frame); resize.disconnect(); observer.disconnect(); renderer.dispose(); });
   return {
     reset, trace,
+    night(on) {
+      scene.background.setHex(on?0x080d20:0x223d57);
+      sun.intensity=on?.46:2.2;
+      fill.intensity=on?1.9:1.1;
+      dirty=true;
+    },
+    focus(id) {
+      const i=group.findIndex(bot=>bot.id===id);
+      if(i>=0) {
+        aim.copy(pads[i].desk.position).add(new T.Vector3(0,1,.55));
+        closeup=true;
+        zoom=1.95;
+      } else if(closeup) {
+        aim.set(0,.9,0);
+        closeup=false;
+        zoom=1;
+      }
+      dirty=true;
+    },
     update(bots) {
       if (group.length !== bots.length || bots.some((b,i) => group[i]?.id !== b.id)) trace();
       dirty = true;
@@ -209,6 +267,10 @@ export function createLoft(canvas, select) {
       pads.forEach((pad,i) => {
         pad.person.visible=!!bots[i];
         if (!bots[i]) return;
+        if(pad.identity!==bots[i].id) pad.walk=0;
+        pad.identity=bots[i].id;
+        const tone=palette[bots[i].coat-1] || palette[i%4];
+        pad.shirt.material=mats.get(String(tone)+'false');
         const color = colors[bots[i].status];
         if (!mats.has(color)) mats.set(color,new T.MeshBasicMaterial({color}));
         pad.lamp.material=mats.get(color);
