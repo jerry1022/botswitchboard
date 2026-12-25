@@ -1,3 +1,4 @@
+import { guestReview, ownerReviews } from './deliveries.js';
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, readFileSync, readdirSync, renameSync, unlinkSync, lstatSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -66,13 +67,14 @@ export function mobileService(db:DatabaseSync, board:Switchboard,dir:string,work
     next();
   });
   app.use(express.static(assets,{cacheControl:false}));
+  guestReview(app,db);
   app.use('/api',rateLimit({windowMs:60000,max:120,skipSuccessfulRequests:true,standardHeaders:true,legacyHeaders:false}),
     (req,res,next)=>{
       const token=req.get('authorization')?.match(/^Bearer (bsb_[A-Za-z0-9_-]+)$/)?.[1];
       const user=token && db.prepare('SELECT name,role FROM mobile_users WHERE digest=?').get(hashToken(token));
       if(!user){res.sendStatus(401);return;}
       res.locals.user=user;
-      if((req.path.startsWith('/users')||req.path==='/backup') && user.role!=='owner'){
+      if((req.path.startsWith('/deliveries')||req.path.startsWith('/users')||req.path==='/backup') && user.role!=='owner'){
         res.sendStatus(403);return;
       }
       if(req.method!=='GET' && user.role==='viewer' && req.path!=='/push'){res.sendStatus(403);return;}
@@ -82,6 +84,7 @@ export function mobileService(db:DatabaseSync, board:Switchboard,dir:string,work
       });
       next();
     },express.json({limit:'16kb'}));
+  ownerReviews(app,db);
   const snapshots=()=>readdirSync(output).filter(n=>/^snapshot-\d{13}\.db$/.test(n)).sort();
   function snapshot(now=Date.now()) {
     const name='snapshot-'+now+'.db';
@@ -125,7 +128,7 @@ export function mobileService(db:DatabaseSync, board:Switchboard,dir:string,work
   });
   app.post('/api/tasks',async(req,res)=>{
     const {title,channel}=z.object({title:z.string().trim().min(1).max(200),channel:z.string().optional()}).parse(req.body);
-    const task=await board.createBoardTask('admin',{title,channel},{admin:true});
+    const task=await board.createBoardTask('admin',{title,channel},{admin:true,mobile:res.locals.user.name,key:req.get('Idempotency-Key')});
     res.status(201).json({id:task.id});
   });
   app.post('/api/pause',(req,res)=>{

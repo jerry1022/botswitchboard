@@ -1,4 +1,4 @@
-const cacheName='bsb-mobile-0.9.0';
+const cacheName='bsb-mobile-0.10.0';
 const shell=['/','/mobile.css','/mobile.js','/icon.png','/small.png','/manifest.webmanifest'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(shell))));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(

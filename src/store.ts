@@ -1,5 +1,8 @@
+import { Lounge } from './friends.js';
 import { mobileService } from './remote.js';
 import type { Switchboard } from './service.js';
+import { createHash as requestHash } from 'node:crypto';
+import { ServiceError as RequestError } from './errors.js';
 import { Studio } from './studio.js';
 import './quiet.js';
 import { randomBytes } from 'node:crypto';
@@ -949,6 +952,7 @@ interface AuditRow {
 
 export class Store {
   readonly studio: Studio;
+  readonly lounge: Lounge;
   private readonly db: DatabaseSync;
   private readonly oauthHmacKey: string;
   private readonly auditHmacKey: string;
@@ -962,6 +966,11 @@ export class Store {
     this.db.exec(SCHEMA);
     this.migrate();
     this.studio = new Studio(this.db);
+    this.lounge = new Lounge(this.db);
+    this.db.exec(`CREATE TABLE IF NOT EXISTS submission_receipts(
+      scope TEXT, request TEXT, digest TEXT, result TEXT, created INTEGER,
+      PRIMARY KEY(scope,request));
+      CREATE INDEX IF NOT EXISTS receipt_age ON submission_receipts(created);`);
     this.ensureDefaultContextDocs();
     this.oauthHmacKey = this.loadOrCreateOauthHmacKey();
     this.auditHmacKey = options.auditHmacKey && options.auditHmacKey.length >= 16 ? options.auditHmacKey : createAuditHmacKey();
@@ -1831,6 +1840,24 @@ export class Store {
 
   close(): void {
     this.db.close();
+  }
+
+  submitOnce<T>(scope: string, key: string | undefined, input: unknown, submit: () => T) {
+    if (key === undefined) return { value: this.transaction(submit), replay: false };
+    if (!/^[a-zA-Z0-9_-]{16,100}$/.test(key)) throw new RequestError('invalid_input','Invalid request key');
+    const digest = requestHash('sha256').update(JSON.stringify(input)).digest('hex');
+    return this.transaction(() => {
+      const now = Date.now();
+      this.db.prepare('DELETE FROM submission_receipts WHERE created < ?').run(now - 86400000);
+      const row = this.db.prepare('SELECT digest,result FROM submission_receipts WHERE scope=? AND request=?').get(scope,key);
+      if (row) {
+        if (row.digest !== digest) throw new RequestError('conflict','Request key already used',409);
+        return { value: JSON.parse(String(row.result)) as T, replay: true };
+      }
+      const value = submit();
+      this.db.prepare('INSERT INTO submission_receipts VALUES(?,?,?,?,?)').run(scope,key,digest,JSON.stringify(value),now);
+      return { value, replay: false };
+    });
   }
 
   transaction<T>(fn: () => T): T {

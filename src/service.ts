@@ -895,7 +895,7 @@ export class Switchboard {
   createBoardTask(
     creatorId: string,
     raw: unknown,
-    options?: { admin?: boolean },
+    options?: { admin?: boolean; mobile?: string; key?: string },
   ): Promise<BoardTask> {
     return this.enqueue(async () => {
       const admin = options?.admin === true;
@@ -907,7 +907,7 @@ export class Switchboard {
         }
       }
       const now = this.now().toISOString();
-      const task = this.options.store.insertBoardTask({
+      const receipt = this.options.store.submitOnce("mobile:"+options?.mobile, options?.key, input, () => this.options.store.insertBoardTask({
         id: createId('btask'),
         title: input.title,
         description: input.description,
@@ -916,7 +916,9 @@ export class Switchboard {
         tags: input.tags,
         createdBy: admin ? 'admin' : creatorId,
         createdAt: now,
-      });
+      }).id);
+      const task = this.requireBoardTask(receipt.value);
+      if (receipt.replay) return task;
       this.recordAudit({
         eventType: 'board_task_create',
         actorKind: admin ? 'admin' : 'bot',
@@ -1023,16 +1025,29 @@ export class Switchboard {
     });
   }
 
-  launchWorkflow(raw: unknown) {
+  lounge(botId:string, change?:unknown){
+    return this.enqueue(async()=>{
+      const bot=this.requireBot(botId);
+      const store=this.options.store;
+      if(change===undefined)return store.lounge.discover(botId);
+      if(bot.paused||store.getKillSwitch().wakesPaused)throw new ServiceError('paused','Lounge changes paused',403);
+      return store.transaction(()=>store.lounge.change(botId,change));
+    });
+  }
+
+  launchWorkflow(raw: unknown, key?: string) {
     return this.enqueue(async () => {
       const parsed = workflowSchema.safeParse(raw);
       if (!parsed.success) throw new ServiceError('invalid_input', 'Invalid workflow', 400);
       const store = this.options.store;
-      const result = store.transaction(() => {
+      const receipt = store.submitOnce("workflow",key,parsed.data,() => {
         const { flow, roots } = store.studio.plan(parsed.data);
         const tasks = roots.map(root=>store.insertBoardTask({ ...root, createdBy: 'admin', createdAt: this.now().toISOString() }));
-        return { flow, task:tasks[0], tasks };
+        return { flow, ids: tasks.map(t=>t.id) };
       });
+      const tasks = receipt.value.ids.map(id=>this.requireBoardTask(id));
+      const result = { flow:receipt.value.flow, task:tasks[0], tasks };
+      if (receipt.replay) return result;
       this.recordAudit({ eventType: 'board_task_create', actorKind: 'admin', actorId: 'admin',
         botId: null, outcome: 'ok', detail: { taskId: result.task.id, flow: result.flow, channel: result.task.channel } });
       this.routeReady();

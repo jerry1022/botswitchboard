@@ -265,7 +265,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
       res.status(400).json({ error: 'invalid_input' });
       return;
     }
-    res.set('Cache-Control', 'no-store').json(store.studio.report(day, channel));
+    res.set('Cache-Control', 'no-store').json({...store.studio.report(day, channel),lounge:store.lounge.directory()});
   });
   app.put('/api/admin/workflows/:id/budget', (req,res) => {
     if (!requireAdmin(req,res)) return;
@@ -274,7 +274,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   });
   app.post('/api/admin/workflows', async (req, res) => {
     if (!requireAdmin(req, res)) return;
-    res.status(201).json(await switchboard.launchWorkflow(req.body));
+    res.status(201).json(await switchboard.launchWorkflow(req.body,req.get('Idempotency-Key')));
   });
 
   app.get('/api/overview', (_req, res) => {
