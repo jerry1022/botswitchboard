@@ -1,3 +1,4 @@
+import { workflowSchema, type Progress } from './studio.js';
 import {
   AlertDispatcher,
   alertChannelPatchSchema,
@@ -75,6 +76,7 @@ import {
   normalizeBoardTaskCreate,
   normalizeBoardTaskId,
   normalizeResultSummary,
+  type TaskRoute,
   type BoardTask,
   type BoardTaskBotUpdateStatus,
 } from './task-wall.js';
@@ -867,7 +869,15 @@ export class Switchboard {
   ): Promise<BoardTask[]> {
     return this.enqueue(async () => {
       if (actorId) this.requireBot(actorId);
-      return this.queryBoardTasks(actorId, input);
+      const visible = this.queryBoardTasks(actorId, input);
+      const tasks = actorId ? this.options.store.studio.restore(visible, actorId) : visible;
+      const states = this.options.store.routeStates(tasks.map(task => task.id));
+      const routes = new Map(states.map(row => [row.id, row]));
+      return tasks.map(task => {
+        const route = routes.get(task.id);
+        if (!route) return task;
+        return route.minutes === null ? { ...task, needsReview: true } : { ...task, route: { ...route, minutes: route.minutes } };
+      });
     });
   }
 
@@ -958,7 +968,7 @@ export class Switchboard {
 
   updateBoardTask(
     actorId: string,
-    input: { taskId: string; status?: string; resultSummary?: string },
+    input: Progress & { taskId: string; status?: string },
   ): Promise<BoardTask> {
     return this.enqueue(async () => {
       const bot = this.requireBot(actorId);
@@ -982,19 +992,22 @@ export class Switchboard {
         throw new ServiceError('invalid_status', 'Status must be in_progress, done, or open');
       }
       const summary = input.resultSummary !== undefined ? normalizeResultSummary(input.resultSummary) : undefined;
-      if (!status && summary === undefined) {
+      if (!status && summary === undefined && !input.usage && !input.checkpoint) {
         throw new ServiceError('invalid_input', 'Provide a status or a result summary');
       }
       const now = this.now().toISOString();
       const nextStatus = (status as BoardTaskBotUpdateStatus | null) ?? existing.status;
-      const saved = this.options.store.updateBoardTask(id, {
-        ...(status ? { status: nextStatus } : {}),
-        ...(nextStatus === 'open'
-          ? { claimedBy: null, claimedAt: null, completedAt: null }
-          : {}),
-        ...(nextStatus === 'done' ? { completedAt: now } : {}),
-        ...(summary !== undefined ? { resultSummary: summary } : {}),
-        updatedAt: now,
+      const saved = this.options.store.transaction(() => {
+        this.options.store.studio.save(existing, actorId, now, input);
+        return this.options.store.updateBoardTask(id, {
+          ...(status ? { status: nextStatus } : {}),
+          ...(nextStatus === 'open'
+            ? { claimedBy: null, claimedAt: null, completedAt: null }
+            : {}),
+          ...(nextStatus === 'done' ? { completedAt: now } : {}),
+          ...(summary !== undefined ? { resultSummary: summary } : {}),
+          updatedAt: now,
+        });
       });
       this.recordAudit({
         eventType: 'board_task_update',
@@ -1006,6 +1019,68 @@ export class Switchboard {
       });
       return saved;
     });
+  }
+
+  launchWorkflow(raw: unknown) {
+    return this.enqueue(async () => {
+      const parsed = workflowSchema.safeParse(raw);
+      if (!parsed.success) throw new ServiceError('invalid_input', 'Invalid workflow', 400);
+      const store = this.options.store;
+      const result = store.transaction(() => {
+        const { flow, first } = store.studio.plan(parsed.data);
+        const task = store.insertBoardTask({ ...first, createdBy: 'admin', createdAt: this.now().toISOString() });
+        return { flow, task };
+      });
+      this.recordAudit({ eventType: 'board_task_create', actorKind: 'admin', actorId: 'admin',
+        botId: null, outcome: 'ok', detail: { taskId: result.task.id, flow: result.flow, channel: result.task.channel } });
+      return result;
+    });
+  }
+
+  routeBoardTask(id: string, route: TaskRoute): Promise<BoardTask> {
+    return this.enqueue(async () => {
+      const task = this.requireBoardTask(normalizeBoardTaskId(id));
+      if (task.status !== 'open') throw new ServiceError('conflict', 'Task is no longer open', 409);
+      if (this.options.store.getKillSwitch().wakesPaused) throw new ServiceError('paused', 'Paused', 403);
+      return this.dispatchRoute(task, route, false);
+    });
+  }
+
+  sweepTaskRoutes(): Promise<void> {
+    return this.enqueue(async () => {
+      const store = this.options.store;
+      if (store.getKillSwitch().wakesPaused) return;
+      for (const row of store.expiredRoutes(this.now().toISOString())) {
+        this.dispatchRoute(this.requireBoardTask(row.id), {
+          minutes: row.minutes, pool: JSON.parse(row.pool),
+        }, true);
+      }
+    });
+  }
+
+  private dispatchRoute(task: BoardTask, route: TaskRoute, retry: boolean) {
+    const store = this.options.store;
+    const loads = store.taskLoads();
+    const candidates = route.pool.filter(({ id }) => {
+      const bot = store.getBot(id);
+      return bot?.enabled && !bot.paused && id !== task.claimedBy &&
+        botCanReadChannel(store, id, task.channel) && botCanWriteChannel(store, id, task.channel);
+    }).map(({ id, skills }) => ({
+      id, load: loads.get(id) ?? 0,
+      score: task.tags.filter(tag => skills.some(s => s.toLowerCase() === tag.toLowerCase())).length,
+    })).sort((a, b) => b.score - a.score || a.load - b.load);
+    const owner = candidates[0]?.id ?? null;
+    if (!owner && !retry) throw new ServiceError('conflict', 'No eligible bot', 409);
+    const reason = !retry ? 'routed' : owner ? 'failover' : 'manual_review';
+    const remaining = route.pool.filter(b => b.id !== owner);
+    const saved = store.routeTask(task.id, owner, this.now().toISOString(), route.minutes,
+      JSON.stringify(remaining), reason);
+    this.recordAudit({
+      eventType: 'board_task_admin', actorKind: retry ? 'system' : 'admin',
+      actorId: retry ? 'scheduler' : 'admin', botId: owner, outcome: 'ok',
+      detail: { taskId: task.id, action: reason, channel: task.channel, previous: task.claimedBy },
+    });
+    return saved;
   }
 
   adminUpdateBoardTask(taskId: string, raw: unknown): Promise<BoardTask> {

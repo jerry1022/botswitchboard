@@ -1,0 +1,130 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { z } from 'zod';
+import { createId } from './crypto.js';
+import { ServiceError } from './errors.js';
+import { normalizeBoardTaskCreate, type BoardTask } from './task-wall.js';
+
+export const usageSchema = z.object({
+  event_id: z.string().trim().min(1).max(100),
+  input_tokens: z.number().int().min(0).max(1e9),
+  output_tokens: z.number().int().min(0).max(1e9),
+  usd: z.number().nonnegative().max(100000).optional(),
+  estimated: z.boolean().default(true),
+}).strict();
+export const resumeSchema = z.object({
+  progress: z.string().trim().min(1).max(2000),
+  next: z.string().trim().min(1).max(1000),
+  files: z.array(z.string().max(256)).max(20).optional(),
+}).strict();
+export type Progress = {
+  resultSummary?: string;
+  usage?: z.infer<typeof usageSchema>;
+  checkpoint?: z.infer<typeof resumeSchema>;
+};
+export const workflowSchema = z.object({
+  channel: z.string().max(40),
+  steps: z.array(z.object({
+    title: z.string().trim().min(1).max(200),
+    tags: z.array(z.string()).max(8),
+  }).strict()).min(2).max(12),
+}).strict();
+
+export class Studio {
+  constructor(private db: DatabaseSync) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS usage_events(
+        bot TEXT, event_id TEXT, task TEXT REFERENCES board_tasks(id), at TEXT,
+        input INTEGER, output INTEGER, micros INTEGER, estimated INTEGER,
+        PRIMARY KEY(bot,event_id));
+      CREATE INDEX IF NOT EXISTS usage_at ON usage_events(at);
+      CREATE TABLE IF NOT EXISTS task_resume(
+        task TEXT PRIMARY KEY REFERENCES board_tasks(id), author TEXT, at TEXT, snapshot TEXT);
+      CREATE TABLE IF NOT EXISTS workflow_steps(
+        flow TEXT, position INTEGER, id TEXT UNIQUE, channel TEXT, title TEXT, tags TEXT,
+        PRIMARY KEY(flow,position));
+      CREATE INDEX IF NOT EXISTS history_at ON task_history(at);
+      CREATE TRIGGER IF NOT EXISTS advance_flow AFTER UPDATE OF status ON board_tasks
+      WHEN new.status='done' AND old.status!='done' BEGIN
+        INSERT INTO board_tasks(id,title,description,channel,priority,tags,status,created_by,created_at,updated_at)
+        SELECT n.id,n.title,'Previous task: '||new.id||char(10)||coalesce(new.result_summary,''),
+          n.channel,'normal',n.tags,'open','admin',new.updated_at,new.updated_at
+        FROM workflow_steps s JOIN workflow_steps n ON n.flow=s.flow AND n.position=s.position+1
+        WHERE s.id=new.id AND NOT EXISTS(SELECT 1 FROM board_tasks WHERE id=n.id);
+      END;
+    `);
+  }
+
+  revision() {
+    return this.db.prepare('SELECT total_changes() AS n').get()!.n;
+  }
+
+  plan(input: z.infer<typeof workflowSchema>) {
+    const flow = createId('flow');
+    const steps = input.steps.map(step => ({
+      ...normalizeBoardTaskCreate({ ...step, channel: input.channel }), id: createId('btask'),
+    }));
+    const insert = this.db.prepare('INSERT INTO workflow_steps VALUES(?,?,?,?,?,?)');
+    steps.forEach((s, i) => insert.run(flow, i, s.id, s.channel, s.title, JSON.stringify(s.tags)));
+    return { flow, first: steps[0] };
+  }
+
+  save(task: BoardTask, author: string, at: string, progress: Progress) {
+    if (progress.usage) {
+      const u = usageSchema.parse(progress.usage);
+      const result = this.db.prepare(`INSERT INTO usage_events VALUES(?,?,?,?,?,?,?,?)
+        ON CONFLICT(bot,event_id) DO NOTHING`).run(author, u.event_id, task.id, at, u.input_tokens,
+        u.output_tokens, u.usd === undefined ? null : Math.round(u.usd * 1e6), Number(u.estimated));
+      if (!result.changes) throw new ServiceError('conflict', 'Usage event already recorded', 409);
+    }
+    if (progress.checkpoint || progress.resultSummary?.trim()) {
+      const snapshot = progress.checkpoint ? resumeSchema.parse(progress.checkpoint) :
+        { progress: progress.resultSummary };
+      this.db.prepare(`INSERT INTO task_resume VALUES(?,?,?,?)
+        ON CONFLICT(task) DO UPDATE SET author=excluded.author, at=excluded.at,
+        snapshot=CASE WHEN ? THEN excluded.snapshot ELSE json_patch(task_resume.snapshot,excluded.snapshot) END`)
+        .run(task.id, author, at, JSON.stringify(snapshot), Number(!!progress.checkpoint));
+    }
+  }
+
+  restore(tasks: BoardTask[], actor: string) {
+    const active = tasks.filter(t => t.claimedBy === actor && ['claimed', 'in_progress'].includes(t.status));
+    if (!active.length) return tasks;
+    const rows = this.db.prepare('SELECT * FROM task_resume WHERE task IN (SELECT value FROM json_each(?))')
+      .all(JSON.stringify(active.map(t => t.id)));
+    const byId = new Map(rows.map(r => [r.task, { author: r.author, at: r.at, ...JSON.parse(String(r.snapshot)) }]));
+    return tasks.map(t => byId.has(t.id) ? { ...t, resume: byId.get(t.id) } : t);
+  }
+
+  report(day: string, channel: string) {
+    const start = day + 'T00:00:00.000Z';
+    const end = new Date(Date.parse(start) + 86400000).toISOString();
+    const usage = this.db.prepare(`SELECT bot, sum(input) AS input, sum(output) AS output,
+      sum(CASE WHEN estimated=0 THEN micros ELSE 0 END)/1e6 AS reported,
+      sum(CASE WHEN estimated=1 THEN micros ELSE 0 END)/1e6 AS estimated,
+      count(*)-count(micros) AS unpriced
+      FROM usage_events u JOIN board_tasks t ON t.id=u.task
+      WHERE at>=? AND at<? AND (?='' OR t.channel=?) GROUP BY bot`).all(start,end,channel,channel);
+    const events = this.db.prepare(`SELECT h.at,h.owner,h.status,h.reason,t.title,t.channel
+      FROM task_history h JOIN board_tasks t ON t.id=h.task_id
+      WHERE h.at>=? AND h.at<? AND (?='' OR t.channel=?) ORDER BY h.seq DESC LIMIT 100`)
+      .all(start,end,channel,channel);
+    const totals = this.db.prepare(`SELECT count(DISTINCT CASE WHEN h.status='done' THEN t.id END) AS done,
+      count(*) FILTER (WHERE h.reason='failover') AS transfers,
+      count(*) FILTER (WHERE h.reason='created') AS created
+      FROM task_history h JOIN board_tasks t ON t.id=h.task_id
+      WHERE h.at>=? AND h.at<? AND (?='' OR t.channel=?)`).get(start,end,channel,channel);
+    const people = this.db.prepare(`SELECT claimed_by AS bot,sum(status='done')*10 AS xp,
+      sum(status IN ('claimed','in_progress')) AS active,
+      min(CASE WHEN status IN ('claimed','in_progress') THEN title END) AS currentTitle FROM board_tasks
+      WHERE claimed_by IS NOT NULL AND (?='' OR channel=?) GROUP BY claimed_by`).all(channel,channel);
+    const skills = this.db.prepare(`SELECT claimed_by AS bot,j.value AS skill,count(*) AS wins
+      FROM board_tasks t,json_each(t.tags) j WHERE t.status='done' AND claimed_by IS NOT NULL
+      AND (?='' OR t.channel=?) GROUP BY claimed_by,j.value ORDER BY wins DESC`).all(channel,channel);
+    const flows = this.db.prepare(`SELECT s.flow,s.position,s.title,s.channel,t.status,t.claimed_by AS owner
+      FROM workflow_steps s LEFT JOIN board_tasks t ON t.id=s.id
+      WHERE s.flow IN (SELECT flow FROM workflow_steps WHERE position=0 AND (?='' OR channel=?)
+        ORDER BY rowid DESC LIMIT 20) ORDER BY s.rowid DESC`).all(channel,channel);
+    return { day, channel, usage, events, totals, people, skills, flows,
+      projects: this.db.prepare('SELECT DISTINCT channel FROM board_tasks ORDER BY channel').all() };
+  }
+}

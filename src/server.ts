@@ -44,6 +44,7 @@ import type { Store } from './store.js';
 import { resolveListenHost } from './runtime-policy.js';
 import { LIMITS } from './types.js';
 import {
+  routeSchema,
   boardTaskAdminUpdateSchema,
   boardTaskCreateSchema,
   parseBoardTaskListQuery,
@@ -151,6 +152,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   sweep.unref?.();
 
   const alertSweep = setInterval(() => {
+    void switchboard.sweepTaskRoutes().catch(() => console.error('Task routing sweep failed'));
     void switchboard.sweepHumanAlerts().catch(() => undefined);
   }, 60_000);
   alertSweep.unref?.();
@@ -233,22 +235,60 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   app.post('/oauth/authorize', oauthLimiter, (req, res) => handleAuthorizePost(store, issuer, runtime, req, res));
   app.post('/oauth/token', oauthLimiter, (req, res) => handleToken(store, issuer, req, res));
 
+  const streams = new Set<Response>();
+  let revision = store.studio.revision();
+  let ticks = 0;
+  const feed = setInterval(() => {
+    if (!streams.size) return;
+    const current = store.studio.revision();
+    if (current !== revision || ++ticks >= 30) {
+      const payload = current === revision ? ': ping' : 'data: refresh';
+      revision = current;
+      ticks = 0;
+      for (const stream of streams) {
+        if (!stream.write(payload + '\n\n')) stream.end();
+      }
+    }
+  }, 500);
+  feed.unref();
+  app.get('/api/events', (_req, res) => {
+    res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+    res.write('retry: 4000\ndata: connected\n\n');
+    streams.add(res);
+    res.once('close', () => streams.delete(res));
+  });
+  app.get('/api/studio', (req, res) => {
+    const day = String(req.query.day ?? new Date().toISOString().slice(0, 10));
+    const channel = String(req.query.channel ?? '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day)) ||
+        new Date(day).toISOString().slice(0, 10) !== day || (channel && !/^[a-z0-9][a-z0-9_-]{0,39}$/.test(channel))) {
+      res.status(400).json({ error: 'invalid_input' });
+      return;
+    }
+    res.set('Cache-Control', 'no-store').json(store.studio.report(day, channel));
+  });
+  app.post('/api/admin/workflows', async (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    res.status(201).json(await switchboard.launchWorkflow(req.body));
+  });
+
   app.get('/api/overview', (_req, res) => {
     res.setHeader('cache-control', 'no-store');
     res.json(switchboard.overview());
   });
 
   app.get('/api/messages', (req, res) => {
-    const overview = switchboard.overview();
     const channel = typeof req.query.channel === 'string' ? req.query.channel : '';
-    const messages = channel ? overview.messages.filter((message) => message.channel === channel) : overview.messages;
+    const messages = store.listRecentMessages(80, channel);
     res.json({ messages });
   });
 
   app.get('/api/tasks', (req, res) => {
-    const overview = switchboard.overview();
     const status = typeof req.query.status === 'string' ? req.query.status : '';
-    const tasks = status ? overview.tasks.filter((task) => task.status === status) : overview.tasks;
+    const tasks = store.listTasks({
+      status: (status || null) as import('./types.js').TaskStatus | null,
+      assigneeId: null, unassigned: false, limit: 50,
+    });
     res.json({ tasks });
   });
 
@@ -268,7 +308,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
       res.setHeader('cache-control', 'no-store');
       const taskId = typeof req.params.id === 'string' ? req.params.id : '';
       const task = await switchboard.getBoardTask(null, taskId);
-      res.json({ task });
+      res.json({ task, history: store.taskHistory(task.id) });
     } catch (error) {
       next(error);
     }
@@ -783,6 +823,21 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     }
   });
 
+  app.post('/api/admin/board-tasks/:id/route', async (req, res, next) => {
+    try {
+      if (!requireAdmin(req, res)) return;
+      const route = routeSchema.safeParse(req.body);
+      if (!route.success) {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const task = await switchboard.routeBoardTask(req.params.id, route.data);
+      res.json({ task });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.patch('/api/admin/board-tasks/:id', async (req, res, next) => {
     try {
       res.setHeader('cache-control', 'no-store');
@@ -1179,6 +1234,14 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
 
   app.get('/', (_req, res) => sendAsset(res, 'index.html', 'text/html; charset=utf-8'));
   app.get('/dashboard.css', (_req, res) => sendAsset(res, 'dashboard.css', 'text/css; charset=utf-8'));
+  app.get('/studio', (_req, res) => sendAsset(res, 'studio.html', 'text/html; charset=utf-8'));
+  app.get('/studio.css', (_req, res) => sendAsset(res, 'studio.css', 'text/css; charset=utf-8'));
+  for (const file of ['studio.js', 'loft.js']) {
+    app.get('/' + file, (_req, res) => sendAsset(res, file, 'text/javascript; charset=utf-8'));
+  }
+  for (const file of ['three.module.min.js', 'three.core.min.js']) {
+    app.get('/' + file, (_req, res) => res.sendFile(join(dirname(fileURLToPath(import.meta.resolve('three'))), file)));
+  }
   app.get('/dashboard.js', (_req, res) => sendAsset(res, 'dashboard.js', 'text/javascript; charset=utf-8'));
   app.get('/office.js', (_req, res) => sendAsset(res, 'office.js', 'text/javascript; charset=utf-8'));
   app.get('/office3d-math.js', (_req, res) => sendAsset(res, 'office3d-math.js', 'text/javascript; charset=utf-8'));
@@ -1337,6 +1400,9 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     async close() {
       clearInterval(sweep);
       clearInterval(alertSweep);
+      clearInterval(feed);
+      for (const stream of streams) stream.end();
+      streams.clear();
       const closing = [...sessions.values()];
       sessions.clear();
       await Promise.all(closing.map((session) => session.transport.close().catch(() => undefined)));

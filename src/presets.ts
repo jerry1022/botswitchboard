@@ -719,7 +719,7 @@ function webhookBotCopy(publicUrl: string, botId: string, token: string, secret:
       reason: 'mention',
       hop_count: 1,
       message: { body: 'Need a review', mentions: [botId] },
-      switchboard: { version: '0.4.0', public_url: cloud },
+      switchboard: { version: '0.6.0', public_url: cloud },
     }),
     'When wakeSecret is set, outbound POSTs include X-BotSwitchboard-Signature, X-BotSwitchboard-Timestamp, and the legacy X-Switchboard-Signature.',
     '設定 wakeSecret 後，對外 POST 會帶 X-BotSwitchboard-Signature、X-BotSwitchboard-Timestamp，以及舊版 X-Switchboard-Signature。',

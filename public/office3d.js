@@ -383,17 +383,42 @@
     if (empty) empty.hidden = list.length !== 0;
   }
 
+  var tour = false;
+  var nextDesk = 0;
+  var nextVisit = 0;
+  function setTour(on) {
+    tour = on;
+    nextVisit = 0;
+    var button = document.getElementById('office3d-tour');
+    if (button) button.setAttribute('aria-pressed', String(on));
+  }
+
+  function visitDesk(now) {
+    var list = bots();
+    if (!list.length || now < nextVisit) return;
+    var bot = list[nextDesk++ % list.length];
+    var desk = deskFor(bot, layout());
+    state.goal = Math3D.presetCamera('isometric');
+    state.goal.targetX = desk.x;
+    state.goal.targetZ = desk.z;
+    state.goal.distance = 7;
+    select(bot.id);
+    nextVisit = now + 6000;
+  }
+
   function loop(now) {
     if (!state.active) {
       state.raf = 0;
       return;
     }
     state.raf = window.requestAnimationFrame(loop);
+    if (tour && !document.hidden) visitDesk(now);
     draw(now || 0);
   }
 
   function setActive(active) {
     state.active = Boolean(active);
+    if (!state.active) setTour(false);
     if (!state.active) return;
     if (!state.raf) state.raf = window.requestAnimationFrame(loop);
   }
@@ -543,15 +568,18 @@
   }
 
   function zoomBy(factor) {
+    setTour(false);
     if (!state.goal) return;
     state.goal = Math3D.zoomCamera(state.goal, factor);
   }
 
   function resetView() {
+    setTour(false);
     state.goal = Math3D.presetCamera('overview');
   }
 
   function setPreset(name) {
+    setTour(false);
     state.goal = Math3D.presetCamera(name);
   }
 
@@ -586,6 +614,7 @@
     if (host) {
       host.addEventListener('contextmenu', function (event) { event.preventDefault(); });
       host.addEventListener('pointerdown', function (event) {
+        setTour(false);
         host.setPointerCapture(event.pointerId);
         state.pointers[event.pointerId] = { x: event.clientX, y: event.clientY };
         if (pointerCount() === 2) {
@@ -635,6 +664,7 @@
       host.addEventListener('pointerup', endPointer);
       host.addEventListener('pointercancel', endPointer);
       host.addEventListener('wheel', function (event) {
+        setTour(false);
         if (!state.active) return;
         event.preventDefault();
         zoomBy(event.deltaY > 0 ? 0.9 : 1.12);
@@ -645,6 +675,7 @@
     bindButton('office3d-reset', resetView);
     bindButton('office3d-overview', function () { setPreset('overview'); });
     bindButton('office3d-isometric', function () { setPreset('isometric'); });
+    bindButton('office3d-tour', function () { setTour(!tour); });
     bindButton('office3d-topdown', function () { setPreset('topdown'); });
     var labels = document.getElementById('office3d-labels');
     if (labels) {

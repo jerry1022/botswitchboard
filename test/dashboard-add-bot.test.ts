@@ -247,3 +247,63 @@ describe('dashboard Add Bot modal', () => {
     expect(await page.isHidden('#bot-form')).toBe(false);
   });
 });
+
+it.skipIf(!chrome)('routes work, opens its timeline and starts a desk tour', { timeout: 45000 }, async () => {
+  const { base, adminToken } = await boot();
+  const created = await fetch(base + '/api/admin/board-tasks', {
+    method: 'POST', headers: { 'x-admin-token': adminToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Review changes', tags: ['api'] }),
+  });
+  expect(created.ok).toBe(true);
+  const page = await openDashboard(base);
+  page.setDefaultTimeout(6000);
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.click('#view-tasks');
+  await page.fill('#tasks-admin-token', adminToken);
+  await page.getByRole('button', { name: 'Smart route' }).click();
+  await page.locator('.route-dialog input[type=checkbox]').first().check();
+  await page.locator('.route-dialog input[type=checkbox]').nth(1).check();
+  await page.getByRole('button', { name: 'Start routing' }).click();
+  await page.waitForSelector('.route-clock');
+  await page.getByRole('button', { name: 'Timeline' }).click();
+  await page.waitForSelector('.route-dialog li:nth-child(2)');
+  await page.keyboard.press('Escape');
+  await page.click('#view-office3d');
+  await page.click('#office3d-tour');
+  await page.waitForSelector('#office3d-tour[aria-pressed=true]');
+  await page.click('#office3d-topdown');
+  await page.waitForSelector('#office3d-tour[aria-pressed=false]');
+  expect(errors).toEqual([]);
+});
+
+it.skipIf(!chrome)('opens Studio, switches floors, builds a flow and exports a daily report', {timeout:45000}, async () => {
+  const {base,adminToken} = await boot();
+  const page = await openDashboard(base);
+  page.setDefaultTimeout(9000);
+  const errors:string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route('**/api/office3d',async route => {
+    const res = await route.fetch();
+    const data = await res.json();
+    data.bots = Array.from({length:10},(_,i)=>({...data.bots[0],id:'agent-'+i,name:'Agent '+i}));
+    await route.fulfill({response:res,json:data});
+  });
+  await page.click('#view-studio');
+  await page.waitForSelector('#team .member');
+  await page.selectOption('#floor','1');
+  expect(await page.textContent('#detail')).toContain('Agent 8');
+  await page.waitForFunction(() => document.querySelector('canvas')!.width>300 || !document.querySelector<HTMLElement>('#fallback')!.hidden);
+  if (process.env.REQUIRE_WEBGL) expect(await page.isVisible('#loft')).toBe(true);
+  await page.click('#add');
+  await page.locator('#steps .step:last-child input').first().fill('Publish notes');
+  await page.locator('#steps .step:last-child button').first().click();
+  await page.fill('#token',adminToken);
+  await page.click('#launch');
+  await page.waitForSelector('#flows .flow');
+  expect(await page.locator('#flows .flow span').nth(2).textContent()).toContain('Publish notes');
+  const download = page.waitForEvent('download');
+  await page.click('#download');
+  expect((await download).suggestedFilename()).toContain('report-');
+  expect(errors).toEqual([]);
+});

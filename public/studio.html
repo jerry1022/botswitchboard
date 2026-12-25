@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Studio · BotSwitchboard</title>
+<link rel="stylesheet" href="/studio.css">
+<script type="module" src="/studio.js"></script>
+</head>
+<body>
+<header><a href="/">← BotSwitchboard</a><span id="live" role="status"></span><a id="lang"></a></header>
+<main>
+<div class="bar"><h1>Studio <b>✦</b></h1>
+<select id="project" aria-label="Project"></select><label>UTC <input id="day" type="date"></label>
+<button id="download" data-zh="匯出日報">Daily report ↓</button></div>
+<p role="alert" id="error"></p>
+<section id="stats"></section>
+<div class="grid">
+<article>
+<div class="bar"><h2 data-zh="立體辦公室">Office loft</h2><select id="floor" aria-label="Floor"></select><button id="reset" data-zh="重設視角">Reset</button></div>
+<div id="room"><canvas id="loft" aria-label="Three.js office"></canvas><p id="fallback" hidden><a href="/" data-zh="WebGL 無法使用，返回 Canvas 辦公室">WebGL unavailable · open Canvas office</a></p></div>
+<p class="hint" data-zh="拖曳旋轉 · 滾輪縮放 · 點選角色查看工作">Drag to orbit · scroll to zoom · select an agent to inspect</p>
+<div id="detail"></div>
+</article>
+<article><h2 data-zh="團隊與技能">Team & skills</h2>
+<p class="hint" data-zh="每項完成的工作 +10 XP · 技能依已完成任務的標籤統計">10 XP per completed task · skills from completed tags</p>
+<div id="team"></div></article>
+</div>
+<article><div class="bar"><h2 data-zh="工作流程編輯器">Workflow builder</h2>
+<button id="add" data-zh="＋ 新增步驟">+ Step</button></div>
+<p class="hint" data-zh="拖曳或按箭頭排序。完成一步後，下一步會自動開放認領。">Drag or use arrows to reorder. Completing a step opens the next for claiming.</p>
+<form id="builder"><div id="steps"></div>
+<div class="bar"><input id="channel" aria-label="Channel" placeholder="Project channel" required value="general" pattern="[a-z0-9][a-z0-9_\-]{0,39}">
+<input id="token" type="password" autocomplete="off" placeholder="Admin token" required>
+<button class="primary" id="launch" data-zh="啟動流程 →">Launch →</button><output id="result" role="status"></output></div></form>
+<div id="flows"></div></article>
+<article><h2 data-zh="每日用量與費用">Daily usage & cost</h2>
+<p class="hint" data-zh="依 Bot 回報計算。未計價的事件不包含在費用內。">Based on bot submissions. Unpriced events are excluded from cost.</p>
+<div class="scroll"><table><thead><tr><th>Agent</th><th data-zh="輸入">Input</th><th data-zh="輸出">Output</th><th data-zh="回報 USD">Reported USD</th><th data-zh="估算 USD">Estimated USD</th><th data-zh="未計價事件">Unpriced events</th></tr></thead><tbody id="usage"></tbody></table></div>
+</article>
+<article><h2 data-zh="每日活動 · 最近 100 筆">Daily activity · last 100</h2><div id="events"></div></article>
+</main>
+</body></html>

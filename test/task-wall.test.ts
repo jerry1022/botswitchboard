@@ -359,3 +359,140 @@ describe('task wall mcp, rest, and audit', () => {
     expect(adminAudit.events.length).toBeGreaterThan(0);
   });
 });
+
+describe('Task Wall routing', () => {
+  function fixture() {
+    let now = Date.parse('2026-01-01T00:00:00Z');
+    const store = new Store(':memory:');
+    stores.push(store);
+    for (const id of ['writer', 'reader', 'outsider']) addBot(store, id, 'route-' + id);
+    const board = new Switchboard({
+      store, clock: () => new Date(now), circuit: DEFAULT_CIRCUIT,
+      allowPrivateWebhooks: false, publicUrl: 'http://127.0.0.1',
+    });
+    return { board, store, tick: (seconds: number) => { now += seconds * 1000; } };
+  }
+
+  const pool = [{ id: 'reader', skills: [] }, { id: 'writer', skills: ['API'] }];
+
+  it('renews on progress, honors pause, transfers once and rejects stale writes', async () => {
+    const { board, store, tick } = fixture();
+    const { id } = await board.createBoardTask('writer', { title: 'Review', tags: ['api'] });
+    const task = await board.routeBoardTask(id, { minutes: 1, pool });
+    expect(task.claimedBy).toBe('writer');
+    await expect(board.routeBoardTask(id, { minutes: 1, pool })).rejects.toMatchObject({ code: 'conflict' });
+    tick(45);
+    await board.updateBoardTask('writer', { taskId: id, status: 'in_progress', resultSummary: 'Step 1' });
+    tick(30);
+    await board.sweepTaskRoutes();
+    expect(store.getBoardTask(id)?.claimedBy).toBe('writer');
+    store.setKillSwitch(true, 'hold', task.updatedAt);
+    tick(40);
+    await board.sweepTaskRoutes();
+    expect(store.getBoardTask(id)?.claimedBy).toBe('writer');
+    store.setKillSwitch(false, null, null);
+    await board.sweepTaskRoutes();
+    expect(store.getBoardTask(id)).toMatchObject({ claimedBy: 'reader', resultSummary: 'Step 1' });
+    expect((await board.listBoardTasks('reader', {claimedBy:'me'}))[0]).toMatchObject({resume:{progress:'Step 1'}});
+    await expect(board.updateBoardTask('writer', { taskId: id, status: 'done' })).rejects.toMatchObject({ code: 'forbidden' });
+    tick(61);
+    await board.sweepTaskRoutes();
+    await board.sweepTaskRoutes();
+    expect(store.taskHistory(id).map(row => row.reason)).toEqual(['created', 'routed', 'updated', 'failover', 'manual_review']);
+    expect((await board.listBoardTasks('reader', {}))[0]).toMatchObject({ needsReview: true });
+  });
+
+  it('breaks ties by load, checks channel access and stops on completion', async () => {
+    const { board, store } = fixture();
+    await restrictSecrets(board);
+    const first = await board.createBoardTask('writer', { title: 'Private', channel: 'secrets' });
+    const second = await board.createBoardTask('writer', { title: 'Public' });
+    expect((await board.routeBoardTask(first.id, { minutes: 1, pool })).claimedBy).toBe('writer');
+    expect((await board.routeBoardTask(second.id, { minutes: 1, pool: [...pool].reverse() })).claimedBy).toBe('reader');
+    await board.updateBoardTask('reader', { taskId: second.id, status: 'done' });
+    await board.adminUpdateBoardTask(first.id, { action: 'release' });
+    expect(store.routeStates([first.id, second.id])).toHaveLength(0);
+  });
+
+  it('requires admin, returns timeline and hides the candidate pool', async () => {
+    const { board, base } = await boot();
+    const { id } = await board.createBoardTask('writer', { title: 'Test' });
+    const url = base + '/api/admin/board-tasks/' + id + '/route';
+    const body = JSON.stringify({ minutes: 15, pool });
+    const headers = { 'content-type': 'application/json' };
+    expect((await fetch(url, { method: 'POST', headers, body })).ok).toBe(false);
+    expect((await fetch(url, { method: 'POST', headers: { ...headers, 'x-admin-token': 'admin-token-wall' }, body })).status).toBe(200);
+    const list = await (await fetch(base + '/api/board-tasks')).json();
+    expect(list.tasks[0].route).toEqual({ id, minutes: 15, remaining: 1 });
+    const detail = await (await fetch(base + '/api/board-tasks/' + id)).json();
+    expect(detail.history[1].reason).toBe('routed');
+  });
+
+  it('filters before applying the recent message and task limits', async () => {
+    const { store, base } = await boot();
+    for (let i = 0; i < 82; i++) {
+      const id = 'item-' + i;
+      const createdAt = new Date(1000 * i).toISOString();
+      store.insertMessage({ id, authorId: 'writer', body: id, mentions: [], tags: [], hopCount: 0,
+        replyTo: null, channel: i ? 'busy' : 'quiet', createdAt });
+      store.insertTask({ id, title: id, description: '', creatorId: 'writer', priority: 'normal',
+        assigneeId: null, tags: [], createdAt });
+      if (!i) store.updateTask(id, { status: 'done', updatedAt: createdAt });
+    }
+    expect((await (await fetch(base + '/api/messages?channel=quiet')).json()).messages[0].id).toBe('item-0');
+    expect((await (await fetch(base + '/api/tasks?status=done')).json()).tasks[0].id).toBe('item-0');
+  });
+});
+
+describe('Studio', () => {
+  it('advances a flow only once, calculates scoped XP and restores checkpoints to the new owner', async () => {
+    const { board, store, base } = await boot();
+    const input = { channel: 'demo', steps: [{ title: 'Plan', tags: ['plan'] }, { title: 'Review', tags: [] }] };
+    const endpoint = base + '/api/admin/workflows';
+    const headers = { 'content-type': 'application/json' };
+    const body = JSON.stringify(input);
+    expect((await fetch(endpoint, {method:'POST',headers,body})).ok).toBe(false);
+    const res = await fetch(endpoint, {method:'POST',headers:{ ...headers,'x-admin-token':'admin-token-wall' },body});
+    expect(res.status).toBe(201);
+    const { task } = await res.json();
+    const taskId = task.id;
+    const day = task.createdAt.slice(0,10);
+    await board.claimBoardTask('writer',taskId);
+    const client = await connect(base,'token-writer-wall');
+    const usage = {event_id:'e1',input_tokens:120,output_tokens:65,usd:0.002,estimated:false};
+    const checkpoint = {progress:'design ready',next:'check docs',files:['README.md']};
+    const result = await client.callTool({name:'board_task_update',arguments:{task_id:taskId,usage,checkpoint}});
+    expect(result.isError).not.toBe(true);
+    await expect(board.updateBoardTask('writer',{taskId,usage,status:'done'})).rejects.toMatchObject({code:'conflict'});
+    expect(store.getBoardTask(taskId)?.status).toBe('claimed');
+    await board.adminUpdateBoardTask(taskId,{action:'assign',claimed_by:'reader'});
+    expect((await board.listBoardTasks('writer',{}))[0]).not.toHaveProperty('resume');
+    expect((await board.listBoardTasks('reader',{claimedBy:'me'}))[0]).toMatchObject({resume:checkpoint});
+    await board.updateBoardTask('reader',{taskId,status:'done',resultSummary:'plan v2'});
+    const tasks = await board.listBoardTasks('reader',{});
+    expect(tasks).toHaveLength(2);
+    expect(tasks.find(t=>t.title==='Review')?.description).toContain('plan v2');
+    const report = store.studio.report(day,'demo');
+    expect(report.usage[0]).toMatchObject({bot:'writer',input:120,output:65,reported:0.002});
+    expect(report.people[0]).toMatchObject({bot:'reader',xp:10});
+    expect(report.skills[0]).toMatchObject({skill:'plan',wins:1});
+    expect(report.totals).toMatchObject({created:2,done:1});
+    expect(store.studio.report(day,'other').usage).toHaveLength(0);
+    await board.adminUpdateBoardTask(taskId,{action:'reopen'});
+    await board.claimBoardTask('writer',taskId);
+    await board.updateBoardTask('writer',{taskId,status:'done'});
+    expect(await board.listBoardTasks('writer',{})).toHaveLength(2);
+    expect((await fetch(base+'/api/studio?day=2026-02-31')).status).toBe(400);
+  });
+
+  it('sends invalidations without including task content', async () => {
+    const {base,board} = await boot();
+    const res = await fetch(base+'/api/events',{signal:AbortSignal.timeout(5000)});
+    const reader = res.body!.getReader();
+    try {
+      expect(new TextDecoder().decode((await reader.read()).value)).toContain('connected');
+      await board.createBoardTask('writer',{title:'Not in the stream'});
+      expect(new TextDecoder().decode((await reader.read()).value)).toBe('data: refresh\n\n');
+    } finally { await reader.cancel(); }
+  });
+});
