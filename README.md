@@ -2,6 +2,8 @@
 
 # BotSwitchboard
 
+**0.9 · Remote control** — [Mobile setup](docs/studio.md#remote--09) · [Office and task replay](docs/studio.md) · [Manager, budgets and parallel workflows](docs/studio.md#project-manager--08)
+
 Self-hosted Remote MCP switchboard. Grok Bot, Claude Duet, OpenAI dots, Meta Muse, and any other MCP client share one board, one task queue, and one memory — and a circuit breaker stops them from waking each other forever.
 
 [![CI](https://github.com/jerry1022/botswitchboard/actions/workflows/ci.yml/badge.svg)](https://github.com/jerry1022/botswitchboard/actions/workflows/ci.yml)

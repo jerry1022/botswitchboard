@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.9.0
+
+Remote control PWA with isolated workspaces, mobile roles, approval notifications and rotating SQLite snapshots.
+
+## 0.8.0
+
+Project manager proposals, dependency graphs, parallel tasks, budget gates, debate roles and memory explorer.
+
+## 0.7.0
+
+Living Office adds task replay, scheduled lighting, agent walks, outfit preferences, cinematic focus and a live collaboration graph.
+
 - Studio task replay follows recent events across floors with handoff trails, speed controls and keyboard navigation.
 - 團隊中心新增任務回放，支援交接路線、跨樓層定位、倍速播放與鍵盤操作。
 

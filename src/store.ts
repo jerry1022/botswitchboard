@@ -1,3 +1,5 @@
+import { mobileService } from './remote.js';
+import type { Switchboard } from './service.js';
 import { Studio } from './studio.js';
 import './quiet.js';
 import { randomBytes } from 'node:crypto';
@@ -968,6 +970,10 @@ export class Store {
       maxDays: options.auditRetention?.maxDays ?? DEFAULT_AUDIT_RETENTION.maxDays,
     };
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_channel_seq ON messages(channel, seq)`);
+  }
+
+  mobile(board:Switchboard,dir:string,workspace:string) {
+    return mobileService(this.db,board,dir,workspace);
   }
 
   setAuditRetention(retention: Partial<AuditRetention>): void {

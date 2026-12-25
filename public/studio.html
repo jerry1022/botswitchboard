@@ -17,6 +17,11 @@
 <div class="grid">
 <article>
 <div class="bar"><h2 data-zh="立體辦公室">Office loft</h2><select id="floor" aria-label="Floor"></select><button id="reset" data-zh="重設視角">Reset</button></div>
+<div class="bar lifestyle">
+<button id="tour" aria-pressed="false" data-zh="自動運鏡">Cinematic</button>
+<select id="light" aria-label="Lighting"><option value="auto" data-zh="當地時間">Local time</option><option value="day" data-zh="白天">Day</option><option value="night" data-zh="夜晚">Night</option></select>
+<select id="coat" aria-label="Outfit"><option value="0" data-zh="原始造型">Original outfit</option><option value="1" data-zh="紫羅蘭">Violet</option><option value="2" data-zh="翡翠">Jade</option><option value="3" data-zh="珊瑚">Coral</option><option value="4" data-zh="靛藍">Indigo</option></select>
+</div>
 <div id="room"><canvas id="loft" aria-label="Three.js office"></canvas><p id="fallback" hidden><a href="/" data-zh="WebGL 無法使用，返回 Canvas 辦公室">WebGL unavailable · open Canvas office</a></p></div>
 <p class="hint" data-zh="拖曳旋轉 · 滾輪縮放 · 點選角色查看工作">Drag to orbit · scroll to zoom · select an agent to inspect</p>
 <div id="detail"></div>
@@ -39,10 +44,22 @@
 <p class="hint" data-zh="每項完成的工作 +10 XP · 技能依已完成任務的標籤統計">10 XP per completed task · skills from completed tags</p>
 <div id="team"></div></article>
 </div>
+<article><h2 data-zh="即時協作網路">Live network</h2>
+<p class="hint" data-zh="最近 12 個辦公室信號及所選日期的交接 · 綠色訊息、紫色喚醒、橙色交接、紅色警示 · 點選成員定位">Recent office signals and selected-day handoffs · Mint messages / violet wakes / amber handoffs / red alerts · select an agent</p>
+<div class="graph" id="network"></div></article>
+<article>
+<h2 data-zh="專案經理">Project manager</h2>
+<p class="hint" data-zh="輸入需求後先預覽，或委託現有 Bot 規劃。使用下方工作流程的頻道及管理員權杖。">Preview a plan locally or ask a polling bot. Uses the channel and admin token in Workflow builder.</p>
+<div class="bar"><input id="goal" maxlength="135" placeholder="Goal / 需求"><button id="draft" data-zh="快速拆解">Quick plan</button><select id="planner" aria-label="Manager bot"></select><button id="delegate" data-zh="委託規劃">Ask bot</button><button id="import-plan" data-zh="讀取提案">Load proposal</button></div>
+<div class="bar"><select id="pro" aria-label="Pro"></select><select id="con" aria-label="Con"></select><select id="judge" aria-label="Moderator"></select><button id="debate" data-zh="啟動三方辯論">Start debate</button></div>
+<output id="plan-status"></output>
+</article>
 <article><div class="bar"><h2 data-zh="工作流程編輯器">Workflow builder</h2>
 <button id="add" data-zh="＋ 新增步驟">+ Step</button></div>
 <p class="hint" data-zh="拖曳或按箭頭排序。完成一步後，下一步會自動開放認領。">Drag or use arrows to reorder. Completing a step opens the next for claiming.</p>
-<form id="builder"><div id="steps"></div>
+<p class="hint" data-zh="依賴欄填入前置步驟編號，如 1,2。留白接續前一步，0 表示獨立執行。">Dependencies use earlier step numbers (1,2). Blank follows previous. 0 starts independently.</p>
+<form id="builder"><div class="bar"><label><input type="checkbox" id="auto-route"> <span data-zh="依經驗自動分派給可用 Bot">Auto-assign by experience</span></label>
+<input type="number" id="budget" min="0.000001" step="0.000001" placeholder="USD cap / 預算上限"></div><div id="steps"></div>
 <div class="bar"><input id="channel" aria-label="Channel" placeholder="Project channel" required value="general" pattern="[a-z0-9][a-z0-9_\-]{0,39}">
 <input id="token" type="password" autocomplete="off" placeholder="Admin token" required>
 <button class="primary" id="launch" data-zh="啟動流程 →">Launch →</button><output id="result" role="status"></output></div></form>
@@ -52,5 +69,8 @@
 <div class="scroll"><table><thead><tr><th>Agent</th><th data-zh="輸入">Input</th><th data-zh="輸出">Output</th><th data-zh="回報 USD">Reported USD</th><th data-zh="估算 USD">Estimated USD</th><th data-zh="未計價事件">Unpriced events</th></tr></thead><tbody id="usage"></tbody></table></div>
 </article>
 <article><h2 data-zh="每日活動 · 最近 100 筆">Daily activity · last 100</h2><div id="events"></div></article>
+<article><h2 data-zh="記憶知識圖譜">Memory graph</h2><p data-zh="作者 → 最近五筆符合的記憶 → 命名空間" class="hint">Author → latest five matching memories → namespace</p>
+<div class="bar"><input id="memory-filter" placeholder="Search / 搜尋"><button id="memory-search" data-zh="搜尋">Search</button></div>
+<div id="knowledge" class="graph"></div><pre id="knowledge-text"></pre></article>
 </main>
 </body></html>

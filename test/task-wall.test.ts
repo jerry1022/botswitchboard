@@ -497,3 +497,29 @@ describe('Studio', () => {
     } finally { await reader.cancel(); }
   });
 });
+
+it('joins parallel work exactly once, rejects forward edges and stops assignment at the budget', async()=>{
+  const {board,store}=await boot();
+  const step=(title:string,after:number[])=>({title,tags:['api'],after});
+  await expect(board.launchWorkflow({channel:'general',steps:[step('a',[2]),step('b',[])]})).rejects.toMatchObject({code:'invalid_input'});
+  const flow=await board.launchWorkflow({channel:'general',budget:1,auto:true,steps:[
+    step('a',[]),step('b',[]),step('join',[1,2]),
+  ]});
+  expect(flow.tasks).toHaveLength(2);
+  const [a,b]=flow.tasks;
+  expect(a.claimedBy).not.toBe(b.claimedBy);
+  await board.updateBoardTask(a.claimedBy!,{taskId:a.id,status:'done',resultSummary:'one',
+    usage:{event_id:'cost',input_tokens:1,output_tokens:2,usd:1,estimated:false}});
+  expect(await board.listBoardTasks(null,{})).toHaveLength(2);
+  await board.updateBoardTask(b.claimedBy!,{taskId:b.id,status:'done',resultSummary:'two'});
+  const tasks=await board.listBoardTasks(null,{});
+  expect(tasks).toHaveLength(3);
+  const join=tasks.find(t=>t.title==='join')!;
+  expect(join.description).toContain('one');
+  expect(join.description).toContain('two');
+  expect(join.claimedBy).toBeNull();
+  await expect(board.claimBoardTask('writer',join.id)).rejects.toMatchObject({code:'conflict'});
+  store.studio.budget(flow.flow,2);
+  await board.sweepTaskRoutes();
+  expect(store.getBoardTask(join.id)?.claimedBy).toBeTruthy();
+});

@@ -1,4 +1,5 @@
 import './quiet.js';
+import { listenMobile, workspacePath } from './remote.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import {
@@ -68,6 +69,8 @@ function help(): void {
 Usage:
   botswitchboard init [--config path] [--force]
   botswitchboard start [--config path] [--port 3737] [--host 127.0.0.1]
+  botswitchboard init --workspace name
+  botswitchboard start --workspace name --port 3737 --mobile-port 3838
   botswitchboard demo [--port 3737] [--host 127.0.0.1]
   botswitchboard add-bot --id <id> --name <name> --vendor <vendor> [--wake-mode poll]
   botswitchboard audit verify <file|db> [--config path] [--key path]
@@ -140,7 +143,13 @@ async function start(flags: Map<string, string | true>): Promise<void> {
     ...(hostFlag ? { host: hostFlag } : {}),
     ...(portOverride !== undefined ? { port: portOverride } : {}),
   });
-  const host = resolveListenHost(loaded.host);
+  const workspace=flagString(flags,'workspace');
+  const mobilePort=flagString(flags,'mobile-port');
+  if(flags.has('mobile-port') && (!workspace || !mobilePort || isDesktopManaged()))
+    throw new Error('Use --mobile-port with --workspace in CLI mode');
+  if(workspace && loaded.databasePath !== resolve(dirname(configPath),'botswitchboard.db'))
+    throw new Error('Each named workspace must keep its own botswitchboard.db');
+  const host = workspace ? '127.0.0.1' : resolveListenHost(loaded.host);
   const port = loaded.port;
   const auditHmacKey = loadOrCreateAuditHmacKey(dirname(loaded.configPath));
   const store = new Store(loaded.databasePath, {
@@ -168,6 +177,7 @@ async function start(flags: Map<string, string | true>): Promise<void> {
     bots: loaded.file.bots.map((bot) => `${bot.id} (${bot.wakeMode})`).join(', '),
     configPath: loaded.configPath,
     databasePath: loaded.databasePath,
+    workspace, mobilePort: mobilePort===undefined?undefined:Number(mobilePort),
   });
 }
 
@@ -282,6 +292,8 @@ async function serve(
     bots: string;
     configPath: string | null;
     databasePath: string | null;
+    workspace?:string;
+    mobilePort?:number;
   },
 ): Promise<void> {
   const handle = createApp(board, store, {
@@ -292,9 +304,14 @@ async function serve(
     configPath: options.configPath,
   });
   let port = options.port;
+  let closeMobile:(()=>Promise<void>)|undefined;
   try {
     port = await listen(handle, { host: options.host, port: options.port, adminToken: options.adminToken, demo: options.demo });
+    if(options.mobilePort!==undefined && options.workspace && options.configPath){
+      closeMobile=await listenMobile(options.mobilePort,store.mobile(board,dirname(options.configPath),options.workspace));
+    }
   } catch (error) {
+    await handle.close().catch(()=>undefined);
     store.close();
     if (error instanceof Error && 'code' in error && (error as { code?: string }).code === 'EADDRINUSE') {
       throw new Error(`Port ${options.port} is already in use. Pass --port to choose another.`);
@@ -324,6 +341,7 @@ async function serve(
   const shutdown = async () => {
     if (shuttingDown) return;
     shuttingDown = true;
+    await closeMobile?.();
     await handle.close();
     store.close();
     process.exit(0);
@@ -542,6 +560,10 @@ async function channelSet(flags: Map<string, string | true>): Promise<void> {
 async function main(): Promise<void> {
   const { flags, positionals } = parseArgs(process.argv.slice(2));
   const command = positionals[0] ?? 'help';
+  if(flags.has('workspace')){
+    if(flags.has('config') || !flagString(flags,'workspace') || command==='demo') throw Error('Use a named workspace without --config or demo');
+    flags.set('config',workspacePath(flagString(flags,'workspace')!));
+  }
   if (command === 'help' || flags.get('help') === true) {
     help();
     return;

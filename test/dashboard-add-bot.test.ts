@@ -291,6 +291,13 @@ it.skipIf(!chrome)('opens Studio, switches floors, builds a flow and exports a d
   });
   await page.click('#view-studio');
   await page.waitForSelector('#team .member');
+  await page.waitForSelector('#network svg');
+  await page.selectOption('#light','night');
+  await page.selectOption('#coat','2');
+  await page.click('#tour');
+  expect(await page.getAttribute('#tour','aria-pressed')).toBe('true');
+  await page.click('#reset');
+  expect(await page.getAttribute('#tour','aria-pressed')).toBe('false');
   await page.selectOption('#floor','1');
   expect(await page.textContent('#detail')).toContain('Agent 8');
   await page.waitForFunction(() => document.querySelector('canvas')!.width>300 || !document.querySelector<HTMLElement>('#fallback')!.hidden);
@@ -310,6 +317,10 @@ it.skipIf(!chrome)('opens Studio, switches floors, builds a flow and exports a d
   await page.check('#transfers');
   expect(await page.isDisabled('#play')).toBe(true);
   await page.uncheck('#transfers');
+  await page.fill('#goal','Build a catalog');
+  await page.click('#draft');
+  expect(await page.locator('#steps .step').count()).toBe(4);
+  expect(await page.locator('#steps .step:last-child input').last().inputValue()).toBe('2,3');
   const link = page.locator('#download');
   const filename = await link.getAttribute('download');
   expect(filename).toMatch(/^report-\d{4}-\d{2}-\d{2}\.txt$/);
