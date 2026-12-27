@@ -289,9 +289,28 @@ it.skipIf(!chrome)('opens Studio, switches floors, builds a flow and exports a d
     data.bots = Array.from({length:10},(_,i)=>({...data.bots[0],id:'agent-'+i,name:'Agent '+i}));
     await route.fulfill({response:res,json:data});
   });
+  await page.route('**/api/studio?*',async route=>{
+    const res=await route.fetch(),data=await res.json();
+    data.lounge.profiles=['agent-0','agent-1','agent-8'].map(id=>({id,skills:[],interests:[],seeking:[],autoTeam:true,coffee:true}));
+    data.lounge.friends=['agent-1','agent-8'].map(receiver=>({sender:'agent-0',receiver}));
+    data.lounge.active=[{lead:'agent-0',helper:'agent-1',title:'Check mobile',turns:2,spent:150}];
+    data.lounge.partners=[{a:'agent-0',b:'agent-1',wins:1,affinity:10,recent:['Design review']}];
+    await route.fulfill({response:res,json:data});
+  });
   await page.click('#view-studio');
   await page.waitForSelector('#team .member');
   await page.waitForSelector('#network svg');
+  await page.waitForSelector('#pair-list .paired');
+  expect(await page.textContent('#pair-list')).toContain('Design review');
+  if(process.env.REQUIRE_WEBGL){
+    await page.waitForSelector('#loft[data-live-links="1"]');
+    await page.click('#bonds');
+    await page.waitForSelector('#loft[data-live-links="0"]');
+    await page.click('#bonds');
+  }
+  await page.click('#pair-list button:has-text("agent-8")');
+  expect(await page.inputValue('#floor')).toBe('1');
+  await page.selectOption('#floor','0');
   await page.selectOption('#light','night');
   await page.selectOption('#coat','2');
   await page.click('#tour');

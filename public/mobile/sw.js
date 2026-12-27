@@ -1,4 +1,4 @@
-const cacheName='bsb-mobile-0.11.0';
+const cacheName='bsb-mobile-0.13.0';
 const shell=['/','/mobile.css','/mobile.js','/icon.png','/small.png','/manifest.webmanifest'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(shell))));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(
@@ -9,8 +9,10 @@ self.addEventListener('fetch',e=>{
     e.respondWith(fetch(e.request).catch(()=>caches.match(url.pathname)));
 });
 self.addEventListener('push',e=>{
+  const {rescue,alert}=e.data?.json()||{};
+  const body=rescue?(alert?'待審與卡關任務 · Review and rescue':'有任務需要協助 · Task rescue'):'有新待審項目 · Approval requested';
   e.waitUntil(self.registration.showNotification('BotSwitchboard',{
-    body:'有新待審項目 · Approval requested',icon:'/small.png',tag:'approval',
+    body,icon:'/small.png',tag:rescue?'rescue':'approval',
   }));
 });
 self.addEventListener('notificationclick',e=>{

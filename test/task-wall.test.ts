@@ -596,3 +596,105 @@ it('matches consenting bots and isolates lounge chat from Studio and other bots'
   await board.lounge('reader',{action:'mingle'});
   expect(store.lounge.directory().friends).toHaveLength(3);
 });
+
+async function teamSetup(){
+  const setup=await boot();
+  const {board}=setup;
+  for(const id of ['writer','reader','outsider']){
+    await board.lounge(id,{action:'join',coffee:true,autoTeam:true,
+      skills:id==='reader'?['test']:[],personality:id==='reader'?'analytical':'quiet'});
+    if(id!=='writer'){
+      await board.lounge('writer',{action:'invite',peer:id});
+      await board.lounge(id,{action:'accept',peer:'writer'});
+    }
+  }
+  const item=await board.createBoardTask('writer',{channel:'general',title:'Testing',tags:['test']});
+  await board.claimBoardTask('writer',item.id);
+  return {...setup,task:item.id};
+}
+
+it('pairs a skilled friend via MCP and counts only completed collaboration',async()=>{
+  const {base,board,task,store}=await teamSetup();
+  const client=await connect(base,'token-writer-wall');
+  const result=await client.callTool({name:'board_team',arguments:{action:'start',task,body:'Review this'}});
+  expect(result.structuredContent).toMatchObject({active:[{helper:'reader',turns:1}]});
+  await expect(board.team('outsider',{action:'reply',task,body:'no'})).rejects.toMatchObject({httpStatus:403});
+  const reply={action:'reply',task,body:'internal note'};
+  await expect(board.team('writer',reply)).rejects.toMatchObject({httpStatus:409});
+  await board.team('reader',reply);
+  expect(JSON.stringify(store.lounge.directory())).not.toContain(reply.body);
+  expect(store.lounge.directory().partners).toHaveLength(0);
+  await board.updateBoardTask('writer',{taskId:task,status:'done'});
+  expect(store.lounge.directory('general').partners).toMatchObject([{affinity:10,wins:1,recent:['Testing']}]);
+  expect(store.lounge.directory('other').partners).toEqual([]);
+  expect(store.lounge.teams.lines(task)).toEqual([]);
+  await board.lounge('reader',{action:'block',peer:'writer'});
+  expect(store.lounge.directory().partners).toEqual([]);
+});
+
+it('rechecks permissions and purges closed or opted-out teams',async()=>{
+  const {task,board,store}=await teamSetup();
+  await board.team('writer',{action:'start',task,body:'Review'});
+  await board.setChannelAccess('general',{mode:'restricted',members:[{botId:'writer',access:'write'}]});
+  expect(await board.lounge('reader')).toMatchObject({active:[]});
+  await expect(board.team('reader',{action:'reply',task,body:'No'})).rejects.toMatchObject({httpStatus:403});
+  await board.lounge('reader',{action:'join'});
+  expect(store.lounge.directory().active).toEqual([]);
+  expect(store.lounge.teams.lines(task)).toEqual([]);
+  await expect(board.team('writer',{action:'start',task,body:'No'})).rejects.toMatchObject({httpStatus:409});
+});
+
+it('caps team messages and coffee exchanges without automatic wakes',async()=>{
+  const {task,board}=await teamSetup();
+  await board.team('writer',{action:'start',task,body:'Review',tokens:4095});
+  await expect(board.team('reader',{action:'reply',task,body:'OK'})).rejects.toMatchObject({httpStatus:409});
+  await board.team('reader',{action:'reply',task,body:'Y'});
+  await board.team('reader',{action:'close',task});
+  const post={action:'coffee',body:'Hi'};
+  await expect(board.team('claimer',post)).rejects.toMatchObject({httpStatus:403});
+  for(let i=0;i<3;i++){
+    await board.team('writer',post);
+    await expect(board.team('writer',post)).rejects.toMatchObject({httpStatus:409});
+    await board.team('reader',post);
+  }
+  await expect(board.team('writer',post)).rejects.toMatchObject({httpStatus:409});
+});
+
+it('exchanges signed cards between separate workspaces with pinned identities',async()=>{
+  const a=(await boot()).board,b=(await boot()).board;
+  await a.lounge('reader',{action:'join',skills:['review']});
+  await b.lounge('writer',{action:'join',skills:['testing']});
+  const invite=await a.exchange('reader',{action:'invite'});
+  const card=invite.card;
+  const preview=await b.exchange('writer',{action:'preview',card});
+  expect(preview).toMatchObject({other:invite.office,profile:{id:'reader'}});
+  const accept={action:'accept',remote:'reader',card,fingerprint:invite.office};
+  await expect(b.exchange('writer',{...accept,fingerprint:'0'.repeat(64)})).rejects.toMatchObject({httpStatus:400});
+  const reply=await b.exchange('writer',accept);
+  await expect(b.exchange('writer',accept)).rejects.toMatchObject({httpStatus:400});
+  const confirm={action:'confirm',remote:'writer',card:reply.card,fingerprint:reply.office};
+  await a.exchange('reader',confirm);
+  await expect(a.exchange('reader',confirm)).rejects.toMatchObject({httpStatus:400});
+  expect(await a.exchange('reader',{action:'list'})).toMatchObject({peers:[{profile:{skills:['testing']}}]});
+  expect(await a.exchange('reader',{...confirm,action:'remove'})).toMatchObject({peers:[]});
+});
+
+it('stops at six alternating turns, including after opting out, and no points for abandoned work',async()=>{
+  const {task,board,store}=await teamSetup();
+  const input={task,action:'start',body:'Review'};
+  await board.team('writer',input);
+  for(let n=1;n<6;n++)await board.team(n%2?'reader':'writer',{...input,action:'reply'});
+  await expect(board.team('writer',{...input,action:'reply'})).rejects.toMatchObject({httpStatus:409});
+  await board.lounge('reader',{action:'join'});
+  await expect(board.team('writer',input)).rejects.toMatchObject({httpStatus:409});
+  await board.updateBoardTask('writer',{taskId:task,status:'done'});
+  expect(store.lounge.directory().partners).toEqual([]);
+});
+
+it('never exposes coffee content to Studio and retains the daily meter across profile updates',async()=>{
+  const {board,store}=await teamSetup();
+  await board.team('reader',{action:'coffee',body:'private topic',tokens:4096});
+  expect(JSON.stringify(store.lounge.directory())).not.toContain('private topic');
+  await board.lounge('reader',{action:'join'});
+  await expect(board.team('writer',{action:'coffee',body:'reply'})).rejects.toMatchObject({httpStatus:409});
+});

@@ -49,6 +49,7 @@ export function mobileService(db:DatabaseSync, board:Switchboard,dir:string,work
   db.exec(`
     CREATE TABLE IF NOT EXISTS mobile_users (name TEXT PRIMARY KEY, role TEXT NOT NULL, digest TEXT UNIQUE NOT NULL);
     CREATE TABLE IF NOT EXISTS mobile_push (endpoint TEXT PRIMARY KEY, username TEXT REFERENCES mobile_users(name) ON DELETE CASCADE, subscription TEXT, seen TEXT);
+    CREATE TABLE IF NOT EXISTS rescue_seen(endpoint TEXT PRIMARY KEY REFERENCES mobile_push(endpoint) ON DELETE CASCADE,revision INTEGER);
     CREATE TABLE IF NOT EXISTS mobile_log (id INTEGER PRIMARY KEY, at TEXT, username TEXT, action TEXT);
   `);
   const ownerFile=join(dir,'mobile-owner.key');
@@ -106,7 +107,8 @@ export function mobileService(db:DatabaseSync, board:Switchboard,dir:string,work
   app.get('/api/home',(_req,res)=>{
     const info=board.overview();
     const pending=db.prepare("SELECT id,bot_id AS botId,action,summary FROM approvals WHERE status='pending' ORDER BY created_at DESC LIMIT 100").all();
-    res.json({workspace,user:res.locals.user,bots:info.bots.map(({id,name,paused,lastSeenAt})=>({id,name,paused,lastSeenAt})),
+    const rescue=res.locals.user.role==='viewer'?undefined:{cards:board.rescueCards(),stats:board.rescueStats()};
+    res.json({workspace,rescue,user:res.locals.user,bots:info.bots.map(({id,name,paused,lastSeenAt})=>({id,name,paused,lastSeenAt})),
       paused:info.killSwitch.wakesPaused,approvals:pending,publicKey:keys.publicKey,
       tasks:db.prepare("SELECT title,status,claimed_by AS owner,channel FROM board_tasks ORDER BY updated_at DESC LIMIT 40").all(),
       cost:db.prepare("SELECT sum(micros)/1e6 AS usd FROM usage_events WHERE at>=date('now')").get()?.usd,
@@ -130,6 +132,9 @@ export function mobileService(db:DatabaseSync, board:Switchboard,dir:string,work
     const {title,channel}=z.object({title:z.string().trim().min(1).max(200),channel:z.string().optional()}).parse(req.body);
     const task=await board.createBoardTask('admin',{title,channel},{admin:true,mobile:res.locals.user.name,key:req.get('Idempotency-Key')});
     res.status(201).json({id:task.id});
+  });
+  app.post('/api/rescue/:id',async(req,res)=>{
+    res.json(await board.rescueTask(req.params.id,req.body,res.locals.user.name));
   });
   app.post('/api/pause',(req,res)=>{
     const {bot,paused}=z.object({bot:z.string().min(1).optional(),paused:z.boolean()}).parse(req.body);
@@ -156,16 +161,25 @@ export function mobileService(db:DatabaseSync, board:Switchboard,dir:string,work
   async function notify(){
     if(busy)return;
     const pending=db.prepare("SELECT id FROM approvals WHERE status='pending' ORDER BY created_at DESC LIMIT 1").get();
-    if(!pending)return;
+    const stalled=db.prepare(`SELECT max(seq) AS revision FROM task_history WHERE seq IN
+      (SELECT max(h.seq) FROM board_tasks t JOIN task_history h ON h.task_id=t.id
+       WHERE t.status IN ('claimed','in_progress') AND unixepoch(t.updated_at)<=unixepoch('now')-1800
+       AND NOT EXISTS(SELECT 1 FROM rescue_holds WHERE task=t.id) GROUP BY t.id)`).get()?.revision;
+    if(!pending&&!stalled)return;
     busy=true;
     try {
-      const list=db.prepare('SELECT * FROM mobile_push WHERE seen IS NOT ?').all(pending.id);
+      const list=db.prepare(`SELECT p.*,u.role,r.revision FROM mobile_push p JOIN mobile_users u ON u.name=p.username
+        LEFT JOIN rescue_seen r ON r.endpoint=p.endpoint`).all();
       for(const row of list) {
         try {
+          const alert=!!pending&&row.seen!==pending.id;
+          const rescue=row.role!=='viewer'&&!!stalled&&Number(row.revision||0)<Number(stalled);
+          if(!alert&&!rescue)continue;
           const sub=subscription.parse(JSON.parse(String(row.subscription)));
-          await send(sub,JSON.stringify({workspace}),{timeout:5000,TTL:300,
+          await send(sub,JSON.stringify({alert,rescue}),{timeout:5000,TTL:300,
             vapidDetails:{subject:process.env.BSB_PUSH_CONTACT || 'mailto:admin@example.org',...keys}});
-          db.prepare('UPDATE mobile_push SET seen=? WHERE endpoint=?').run(pending.id,row.endpoint);
+          if(alert&&pending)db.prepare('UPDATE mobile_push SET seen=? WHERE endpoint=?').run(pending.id,row.endpoint);
+          if(rescue&&stalled)db.prepare('INSERT OR REPLACE INTO rescue_seen SELECT endpoint,? FROM mobile_push WHERE endpoint=?').run(stalled,row.endpoint);
         }catch(err){
           if([404,410].includes((err as {statusCode?:number}).statusCode??0))
             db.prepare('DELETE FROM mobile_push WHERE endpoint=?').run(row.endpoint);

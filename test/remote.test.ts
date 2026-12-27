@@ -37,7 +37,7 @@ async function fixture(name='alpha'){
   const api=(url:string,key=owner,body?:unknown,method=body?'POST':'GET')=>fetch(base+'/api/'+url,{
     method,headers:{Authorization:'Bearer '+key,'content-type':'application/json'},body:body?JSON.stringify(body):undefined,
   });
-  return {api,svc,base,owner,board,dir,send,bot:file.bots[0].id};
+  return {api,svc,base,owner,board,dir,send,db,store,peer:file.bots[1].id,bot:file.bots[0].id};
 }
 
 it('isolates mobile users, scopes writes and revokes access',async()=>{
@@ -156,4 +156,93 @@ it('deduplicates a lost phone response and rejects mismatched payloads',async()=
   expect(await (await send('demo')).json()).toEqual(await (await send('demo')).json());
   expect((await send('different')).status).toBe(409);
   expect((await (await a.api('home')).json()).tasks).toHaveLength(1);
+});
+
+async function stuck(){
+  const a=await fixture();
+  for(const id of [a.bot,a.peer])await a.board.lounge(id,{action:'join',autoTeam:true,autoMatch:true,interests:['api'],skills:['testing']});
+  const {id}=await a.board.createBoardTask(a.bot,{title:'Review mobile checkout',channel:'general',tags:['testing']});
+  await a.board.claimBoardTask(a.bot,id);
+  await a.board.updateBoardTask(a.bot,{taskId:id,status:'in_progress',checkpoint:{progress:'API ready',next:'Run tests'},
+    usage:{event_id:'cost-1',input_tokens:1000,output_tokens:800,usd:.14,estimated:false}});
+  expect(a.board.rescueCards()).toEqual([]);
+  a.store.updateBoardTask(id,{updatedAt:new Date(Date.now()-40*60000).toISOString()});
+  const home=async()=> (await a.api('home')).json();
+  const card=(await home()).rescue.cards[0];
+  return {...a,id,home,card,path:'rescue/'+id};
+}
+
+it('only allows a current rescue card and preserves checkpoints across transfer',async()=>{
+  const a=await stuck();
+  expect(a.card).toMatchObject({helper:a.peer,owner:a.bot,usd:.14,progress:'API ready',next:'Run tests'});
+  const viewer=await (await a.api('users',a.owner,{name:'visitor',role:'viewer'})).json();
+  expect((await (await a.api('home',viewer.token)).json()).rescue).toBeUndefined();
+  const data={revision:a.card.revision,action:'transfer',target:a.card.replacement};
+  expect((await a.api(a.path,viewer.token,data)).status).toBe(403);
+  expect((await a.api(a.path,a.owner,{...data,target:a.bot})).status).toBe(409);
+  const results=await Promise.all([a.api(a.path,a.owner,data),a.api(a.path,a.owner,data)]);
+  expect(results.map(r=>r.status).sort()).toEqual([200,409]);
+  const task=a.store.getBoardTask(a.id)!;
+  expect(task.claimedBy).toBe(data.target);
+  expect(a.store.studio.restore([task],data.target)[0]).toMatchObject({resume:{next:'Run tests'}});
+  await a.board.updateBoardTask(data.target,{taskId:a.id,status:'done'});
+  expect((await a.home()).rescue.stats.recovered).toBe(1);
+});
+
+it('holds one task until resumed and blocks outdated assistance',async()=>{
+  const a=await stuck();
+  const assist={action:'assist',revision:a.card.revision,target:a.peer};
+  expect((await a.api(a.path,a.owner,{action:'hold',revision:a.card.revision})).ok).toBe(true);
+  await expect(a.board.updateBoardTask(a.bot,{taskId:a.id,status:'done'})).rejects.toMatchObject({code:'paused'});
+  expect((await a.api(a.path,a.owner,assist)).status).toBe(409);
+  const hold=(await a.home()).rescue.cards[0];
+  expect(hold.held).toBe(1);
+  expect((await a.api(a.path,a.owner,{action:'resume',revision:hold.revision})).ok).toBe(true);
+  await a.board.updateBoardTask(a.bot,{taskId:a.id,status:'done'});
+});
+
+it('deduplicates generic rescue notifications and pairs without transferring ownership',async()=>{
+  const a=await stuck();
+  const sub={endpoint:'https://fcm.googleapis.com/example',keys:{auth:'x'.repeat(22),p256dh:'y'.repeat(87)}};
+  await a.api('push',a.owner,sub);
+  await a.svc.notify();await a.svc.notify();
+  expect(a.send).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(a.send.mock.calls)).not.toContain(a.card.title);
+  expect((await a.api(a.path,a.owner,{action:'assist',target:a.peer,revision:a.card.revision})).ok).toBe(true);
+  expect(await a.board.lounge(a.peer)).toMatchObject({active:[{task:a.id,lead:a.bot,helper:a.peer}]});
+  expect(a.store.getBoardTask(a.id)?.claimedBy).toBe(a.bot);
+});
+
+it.skipIf(!existsSync(chrome))('confirms task hold and resume on mobile',{timeout:45000},async()=>{
+  const a=await stuck();
+  const browser=await chromium.launch({executablePath:chrome,args:['--no-sandbox']});
+  try{
+    const page=await browser.newPage({viewport:{width:390,height:844}});
+    page.on('dialog',d=>d.accept());
+    await page.goto(a.base);
+    await page.fill('#key',a.owner);
+    await page.click('#login button');
+    await page.waitForSelector('#rescues article');
+    expect(await page.textContent('#rescues')).toContain('Run tests');
+    expect(await page.evaluate(()=>document.body.scrollWidth)).toBe(390);
+    await page.click('#rescues button:last-child');
+    await page.waitForSelector('#rescues button:text("恢復回報")');
+    await page.click('#rescues button:last-child');
+    await page.waitForSelector('#rescues article',{state:'detached'});
+  }finally{await browser.close();}
+});
+
+it('keeps held tasks accessible even beyond the oldest thirty stalled cards',async()=>{
+  const a=await stuck();
+  await a.board.rescueTask(a.id,{action:'hold',revision:a.card.revision},'owner');
+  for(let i=0;i<32;i++){
+    const job=await a.board.createBoardTask(a.bot,{title:'Batch '+i});
+    await a.board.claimBoardTask(a.bot,job.id);
+    a.store.updateBoardTask(job.id,{updatedAt:new Date(Date.now()-4000000).toISOString()});
+  }
+  const cards=a.board.rescueCards();
+  expect(cards).toHaveLength(31);
+  expect(cards[0]).toMatchObject({id:a.id,held:1});
+  await a.board.rescueTask(a.id,{action:'resume',revision:cards[0].revision},'owner');
+  expect(a.store.rescue.held(a.id)).toBe(false);
 });

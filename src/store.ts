@@ -1,3 +1,4 @@
+import { Rescue } from './rescue.js';
 import { Lounge } from './friends.js';
 import { mobileService } from './remote.js';
 import type { Switchboard } from './service.js';
@@ -952,6 +953,7 @@ interface AuditRow {
 
 export class Store {
   readonly studio: Studio;
+  readonly rescue: Rescue;
   readonly lounge: Lounge;
   private readonly db: DatabaseSync;
   private readonly oauthHmacKey: string;
@@ -966,6 +968,7 @@ export class Store {
     this.db.exec(SCHEMA);
     this.migrate();
     this.studio = new Studio(this.db);
+    this.rescue = new Rescue(this.db);
     this.lounge = new Lounge(this.db);
     this.db.exec(`CREATE TABLE IF NOT EXISTS submission_receipts(
       scope TEXT, request TEXT, digest TEXT, result TEXT, created INTEGER,
@@ -2409,7 +2412,7 @@ export class Store {
   expiredRoutes(now: string) {
     return this.db.prepare(`SELECT r.task_id AS id,r.minutes,r.pool FROM task_routes r
       JOIN board_tasks t ON r.task_id=t.id
-      WHERE unixepoch(t.updated_at, 'subsec')+60*r.minutes <= unixepoch(?, 'subsec')`).all(now) as unknown as
+      WHERE NOT EXISTS(SELECT 1 FROM rescue_holds WHERE task=t.id) AND unixepoch(t.updated_at, 'subsec')+60*r.minutes <= unixepoch(?, 'subsec')`).all(now) as unknown as
       { id: string; minutes: number; pool: string }[];
   }
 

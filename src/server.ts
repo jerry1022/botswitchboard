@@ -265,7 +265,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
       res.status(400).json({ error: 'invalid_input' });
       return;
     }
-    res.set('Cache-Control', 'no-store').json({...store.studio.report(day, channel),lounge:store.lounge.directory()});
+    res.set('Cache-Control', 'no-store').json({...store.studio.report(day, channel),lounge:store.lounge.directory(channel)});
   });
   app.put('/api/admin/workflows/:id/budget', (req,res) => {
     if (!requireAdmin(req,res)) return;

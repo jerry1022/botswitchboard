@@ -62,3 +62,9 @@ td:first-child,th:first-child{text-align:left}
 #knowledge-text{white-space:pre-wrap;overflow-wrap:anywhere}
 #goal{flex:1 1 260px}
 .bar+.bar{margin-top:12px}
+#pair-panel{background:#0c1729;padding:12px;border-radius:12px;margin:8px 0}
+#pair-status,#leaders{font-size:13px;color:#aeccdc}
+#pair-list,#leaders{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;max-height:176px;overflow:auto}
+#pair-list button,#leaders button{flex:1 1 155px;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left;padding:10px}
+#pair-list small{display:block;color:#b4c9db;margin-top:4px}
+#pair-list .paired,#bonds[aria-pressed=true]{border-color:#51dab2;color:#8af5d6;background:#12313b}

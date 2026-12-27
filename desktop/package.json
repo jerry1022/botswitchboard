@@ -1,11 +1,12 @@
 {
   "name": "botswitchboard-desktop",
-  "version": "0.11.0",
+  "version": "0.13.0",
   "private": true,
   "description": "Desktop tray shell for the local BotSwitchboard server.",
   "license": "MIT",
   "author": "jerry1022",
   "homepage": "https://github.com/jerry1022/botswitchboard",
+  "repository": {"type":"git","url":"https://github.com/jerry1022/botswitchboard.git"},
   "type": "module",
   "main": "dist/main.js",
   "scripts": {
