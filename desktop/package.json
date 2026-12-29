@@ -28,7 +28,10 @@
   },
   "overrides": {
     "tar": "8.1.9",
-    "plist": "5.2.2"
+    "plist": "5.2.2",
+    "minimatch@^9": "11.0.10",
+    "minimatch@^10": "11.0.10",
+    "semver@7.7.x": "7.8.6"
   },
   "build": {
     "appId": "com.botswitchboard.desktop",
