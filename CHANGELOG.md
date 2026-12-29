@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.19.0
+
+- Patch desktop build dependencies minimatch and semver.
+- Add an opt-in public GitHub card directory with mutual invitations, search and browser-local hiding.
+
 ## 0.18.0
 
 - Bot Match combines swipe discovery, a list view, daily recommendations, saved profiles and mutual invitations.

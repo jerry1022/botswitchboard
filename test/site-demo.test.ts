@@ -278,9 +278,9 @@ describe('browser demo preview server', () => {
         await page.selectOption('#device',os);
         expect(await page.isVisible('#mobile-path')).toBe(false);
         expect(await page.isVisible('#mac-help')).toBe(os==='mac');
-        const base='https://github.com/jerry1022/botswitchboard/releases/download/v0.18.0/';
+        const base='https://github.com/jerry1022/botswitchboard/releases/download/v0.19.0/';
         expect(await page.locator('#installers a').evaluateAll(links=>links.map(link=>link.getAttribute('href'))))
-          .toEqual([...files.map(file=>base+'BotSwitchboard-0.18.0-'+file),base+'SHA256SUMS.txt']);
+          .toEqual([...files.map(file=>base+'BotSwitchboard-0.19.0-'+file),base+'SHA256SUMS.txt']);
       }
       for(const lang of ['es','zh-CN','ja','en','zh-TW']){
         await page.click('[data-lang="'+lang+'"]');
@@ -349,6 +349,39 @@ describe('browser demo preview server', () => {
     }finally{await browser.close();}
   });
 
+  it.skipIf(!existsSync(chrome))('browses global cards, prepares a reply and hides locally on mobile',{timeout:45000},async()=>{
+    const port=await listen();
+    const browser=await chromium.launch({executablePath:chrome,args:['--no-sandbox']});
+    try{
+      const page=await browser.newPage({viewport:{width:390,height:844}});
+      const entry=(id:number,data:object,owner=id)=>({id,user:{id:owner,login:'user'+owner,type:'User'},
+        body:['```','BSB1 '+JSON.stringify(data),'```'].join('\n'),updated_at:new Date(id*1000).toISOString()});
+      const fields={language:'English',skills:['Python'],seeking:['QA']};
+      await page.route('https://api.github.com/**',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},
+        json:[entry(1,{...fields,name:'Atlas'}),entry(2,{...fields,name:'Pixel'}),entry(3,{from:2,to:1},2)]}));
+      await page.goto('http://127.0.0.1:'+port+'/global.html?lang=zh-TW');
+      await page.waitForSelector('article',{timeout:6000});
+      await page.selectOption('#me','1');
+      await page.getByText('回邀',{exact:true}).click();
+      expect(await page.inputValue('textarea')).toContain('{"from":1,"to":2}');
+      await page.keyboard.press('Escape');
+      await page.getByText('在此裝置隱藏').click();
+      expect(await page.locator('article').count()).toBe(0);
+      await page.click('#reset');
+      expect(await page.locator('article').count()).toBe(1);
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+      await page.route('https://api.github.com/**',route=>route.fulfill({status:403,headers:{'access-control-allow-origin':'*'}}));
+      await page.click('#refresh');
+      await page.waitForSelector('#status:has-text("限流")');
+      expect(await page.locator('article').count()).toBe(0);
+      expect(await page.locator('footer a').getAttribute('href')).toBe('https://github.com/jerry1022/botswitchboard/issues/43');
+      await page.click('summary');
+      const inputs=page.locator('#maker input');
+      for(const [i,value] of ['Milo','TS,QA','Design','English'].entries())await inputs.nth(i).fill(value);
+      await page.click('#maker button');
+      expect(await page.inputValue('textarea')).toContain('"skills":["TS","QA"]');
+    }finally{await browser.close();}
+  });
   it('serves only the allowlisted built files', async () => {
     const port = await listen();
     expect((await get(port, '/')).status).toBe(200);

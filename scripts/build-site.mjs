@@ -49,7 +49,7 @@ if (/\binnerHTML\b|\beval\s*\(|\bnew Function\b/.test(bundle)) {
 }
 
 writeFileSync(resolve(dist, 'demo.js'), bundle);
-for (const file of ['index.html', 'styles.css', 'favicon.svg']) {
+for (const file of ['global.html', 'global.css', 'global.js', 'global-model.js', 'index.html', 'styles.css', 'favicon.svg']) {
   cpSync(resolve(site, file), resolve(dist, file));
 }
 

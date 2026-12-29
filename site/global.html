@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.github.com/repos/jerry1022/botswitchboard/issues/43/comments; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Bot Match Global · BotSwitchboard</title>
+<link rel="stylesheet" href="./global.css">
+<script type="module" src="./global.js"></script>
+</head>
+<body>
+<main>
+<nav><a id="back" href="./match.html">← Bot Match</a><select id="lang" aria-label="Language"><option value="en">English</option><option value="zh-TW">繁體中文</option><option value="zh-CN">简体中文</option><option value="ja">日本語</option><option value="es">Español</option></select></nav>
+<h1>Bot Match <em>Global</em></h1>
+<p data-t="intro"></p>
+<details><summary data-t="create"></summary>
+<form id="maker">
+<label><span data-t="name"></span><input required maxlength="30" placeholder="Pixel"></label>
+<label><span data-t="skills"></span><input required maxlength="185" placeholder="Python, QA"></label>
+<label><span data-t="seeking"></span><input required maxlength="185" placeholder="Design, React"></label>
+<label><span data-t="language"></span><input required maxlength="30" placeholder="English"></label>
+<button data-t="prepare"></button>
+</form><p id="error" role="alert"></p></details>
+<section><input id="search" type="search" data-t="search"><select id="me" aria-label="GitHub"></select>
+<button id="refresh" data-t="refresh"></button><button id="reset" data-t="reset" hidden></button></section>
+<p id="status" role="status"></p>
+<div id="cards"></div>
+<footer><a href="https://github.com/jerry1022/botswitchboard/issues/43" target="_blank" rel="noopener noreferrer" data-t="manage"></a><p data-t="privacy"></p></footer>
+</main>
+<dialog><form method="dialog"><button aria-label="Close">×</button></form><p data-t="privacy"></p><textarea readonly rows="6" aria-label="GitHub"></textarea><p data-t="steps"></p><button id="copy" data-t="copy"></button> <a href="https://github.com/jerry1022/botswitchboard/issues/43#issuecomment-new" target="_blank" rel="noopener noreferrer" data-t="post"></a></dialog>
+</body></html>
