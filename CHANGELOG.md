@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.14.0
+
+- Preview a mobile transfer before confirming. Check channel access, current workload, skill matches and missing progress.
+- Replay a failover or exhausted route in Studio and jump to a recommended teammate in the Three.js office.
+- Use Japanese, Spanish and Simplified Chinese alongside English and Traditional Chinese in the main web interfaces. Share a public simulation with its language and settings on X or Threads.
+
+新增手機交接預演、故障回放、搭檔推薦與五語示範連結。
+
 ## 0.13.0
 
 **Mobile task rescue** gives owners and operators a review card when a claimed task has not been updated for 30 minutes. Review the last checkpoint, next step, reported spend and suggested teammate. Confirm an assist, transfer or task hold. Holds block BotSwitchboard updates and automatic reassignment, while external clients may continue running.

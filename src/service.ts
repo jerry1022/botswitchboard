@@ -1044,12 +1044,22 @@ export class Switchboard {
       const peers=store.lounge.discover(row.owner);
       const friends=new Map(peers.matches.filter(p=>p.autoTeam&&p.relation==='friends').map(p=>[p.id,p]));
       const expertise=store.studio.expertise(row.channel);
-      const score=(id:string)=>tags.filter(tag=>friends.get(id)?.skills.includes(tag)||
-        expertise.some(x=>x.bot===id&&String(x.tag).toLowerCase()===tag)).length*10-(loads.get(id)||0);
+      const matched=(id:string)=>tags.filter(tag=>friends.get(id)?.skills.includes(tag)||
+        expertise.some(x=>x.bot===id&&String(x.tag).toLowerCase()===tag));
+      const score=(id:string)=>matched(id).length*10-(loads.get(id)||0);
       const options=eligible.map(b=>b.id).filter(id=>id!==row.owner).sort((a,b)=>score(b)-score(a)||a.localeCompare(b));
       const helper=!frozen&&peers.self?.autoTeam&&eligible.some(b=>b.id===row.owner)&&!store.lounge.teams.started(row.id)
         ?options.find(id=>friends.has(id)):undefined;
-      return {...row,helper,replacement:frozen?undefined:options[0]};
+      const replacement=frozen?undefined:options[0];
+      // Only summarize exclusions. Never expose the identities of inaccessible bots.
+      const denied=bots.filter(b=>b.id!==row.owner&&b.enabled&&!b.paused&&!eligible.includes(b)).length;
+      const preview={
+        denied, blocked:blocked?'paused':frozen?'budget':replacement?null:'unavailable',
+        load:replacement?(loads.get(replacement)??0):null,
+        matched:replacement?matched(replacement):[],
+        missing:replacement?tags.filter(tag=>!matched(replacement).includes(tag)):[],
+      };
+      return {...row,helper,replacement,preview};
     });
   }
 

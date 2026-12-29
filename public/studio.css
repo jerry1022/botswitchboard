@@ -68,3 +68,7 @@ td:first-child,th:first-child{text-align:left}
 #pair-list button,#leaders button{flex:1 1 155px;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left;padding:10px}
 #pair-list small{display:block;color:#b4c9db;margin-top:4px}
 #pair-list .paired,#bonds[aria-pressed=true]{border-color:#51dab2;color:#8af5d6;background:#12313b}
+#matches{display:grid;gap:8px;color:var(--muted)}
+#matches button{white-space:normal;overflow-wrap:anywhere;text-align:left;border-left:3px solid var(--mint)}
+#incident{max-width:min(300px,65vw)}
+#replay label{max-width:100%}

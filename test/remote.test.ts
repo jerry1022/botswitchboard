@@ -174,6 +174,7 @@ async function stuck(){
 
 it('only allows a current rescue card and preserves checkpoints across transfer',async()=>{
   const a=await stuck();
+  expect(a.card.preview).toMatchObject({blocked:null,load:0,matched:['testing'],missing:[]});
   expect(a.card).toMatchObject({helper:a.peer,owner:a.bot,usd:.14,progress:'API ready',next:'Run tests'});
   const viewer=await (await a.api('users',a.owner,{name:'visitor',role:'viewer'})).json();
   expect((await (await a.api('home',viewer.token)).json()).rescue).toBeUndefined();
@@ -224,6 +225,15 @@ it.skipIf(!existsSync(chrome))('confirms task hold and resume on mobile',{timeou
     await page.click('#login button');
     await page.waitForSelector('#rescues article');
     expect(await page.textContent('#rescues')).toContain('Run tests');
+    await page.click('#rescues summary');
+    expect(await page.innerText('#rescues details')).toContain('testing');
+    expect(a.store.getBoardTask(a.id)?.claimedBy).toBe(a.bot);
+    for(const [lang,label] of [['ja','引き継ぎ'],['es','Vista previa'],['zh-CN','交接预演'],['zh-TW','交接預演']]){
+      await page.selectOption('#language',lang);
+      await page.getByText(label,{exact:false}).first().waitFor({state:'visible'});
+      expect(await page.isVisible('#rescues details[open]')).toBe(true);
+      expect(await page.isVisible('#login')).toBe(false);
+    }
     expect(await page.evaluate(()=>document.body.scrollWidth)).toBe(390);
     await page.click('#rescues button:last-child');
     await page.waitForSelector('#rescues button:text("恢復回報")');

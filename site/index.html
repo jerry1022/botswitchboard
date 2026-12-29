@@ -8,6 +8,10 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
+    <meta name="description" content="Try a multi-agent office with Claude Code and Codex. Simulate a wake loop, hit a budget limit or review a deployment." />
+    <meta property="og:title" content="BotSwitchboard · Interactive AI office" />
+    <meta property="og:description" content="See what stops two agents from waking each other forever. Try the simulation in your browser." />
+    <meta name="twitter:card" content="summary" />
     <title>BotSwitchboard — Try it in your browser</title>
     <link rel="icon" href="./favicon.svg" />
     <link rel="stylesheet" href="./styles.css" />
@@ -29,6 +33,9 @@
       <div class="lang" role="group" id="lang-switch" data-i18n-aria="language">
         <button type="button" id="lang-en" data-lang="en" aria-pressed="true">EN</button>
         <button type="button" id="lang-zh" data-lang="zh-TW" aria-pressed="false">繁體中文</button>
+        <button type="button" id="lang-zh-CN" data-lang="zh-CN" aria-pressed="false">简体中文</button>
+        <button type="button" id="lang-ja" data-lang="ja" aria-pressed="false">日本語</button>
+        <button type="button" id="lang-es" data-lang="es" aria-pressed="false">Español</button>
       </div>
     </header>
     <main id="main" class="layout">
@@ -38,6 +45,13 @@
           Four simulated bots share one board and one task queue. Mentions wake the next bot. The hop
           limit, cooldown, and hourly budget use the same decideWake logic as the server.
         </p>
+        <div class="launch">
+          <a href="https://github.com/jerry1022/botswitchboard/releases/latest" data-i18n="download">Download</a>
+          <a href="https://github.com/jerry1022/botswitchboard">GitHub</a>
+          <span data-i18n="share">Share scenario</span>
+          <a id="share-x" target="_blank" rel="noopener noreferrer">X</a>
+          <a id="share-threads" target="_blank" rel="noopener noreferrer">Threads</a>
+        </div>
       </section>
       <section class="office-wrap" aria-labelledby="office-heading">
         <div class="office-head">

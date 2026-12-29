@@ -784,3 +784,5 @@ select:focus, input:focus { border-color: #6a5420; }
 .route-dialog li:last-child::before { background: var(--green); box-shadow: 0 0 10px var(--green); }
 .route-dialog time { display: block; font-size: 12px; color: var(--muted); }
 .route-clock, #office3d-tour[aria-pressed="true"] { color: var(--green); font-variant-numeric: tabular-nums; }
+
+.topbar, .lang { flex-wrap: wrap; }

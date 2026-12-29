@@ -1,3 +1,4 @@
+import { chromium } from 'playwright-core';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { request } from 'node:http';
@@ -118,7 +119,7 @@ describe('browser demo circuit parity', () => {
 });
 
 describe('browser demo i18n', () => {
-  it('keeps English and zh-TW keys in parity', () => {
+  it('keeps all five languages and substitution fields in parity', () => {
     const source = readFileSync(join(siteDir, 'i18n.js'), 'utf8');
     const sandbox: { DEMO_I18N?: { en: Record<string, string>; 'zh-TW': Record<string, string> } } = {};
     runInNewContext(`${source}\nthis.DEMO_I18N = DEMO_I18N;`, sandbox);
@@ -129,6 +130,12 @@ describe('browser demo i18n', () => {
     const zh = Object.keys(table['zh-TW']).sort();
     expect(en.length).toBeGreaterThan(20);
     expect(zh).toEqual(en);
+    expect(Object.keys(table).sort()).toEqual(['en','es','ja','zh-CN','zh-TW']);
+    const fields = (s:string) => (s.match(/\{\w+\}/g) || []).sort();
+    for (const dict of Object.values(table)) {
+      expect(Object.keys(dict).sort()).toEqual(en);
+      for (const key of en) expect(fields(dict[key])).toEqual(fields(table.en[key]));
+    }
     expect(table.en.banner).toBe('Simulation — runs locally in your browser; no data leaves your machine');
     expect(table['zh-TW'].banner).toBe('模擬展示：全部在你的瀏覽器內執行，不會傳送任何資料');
   });
@@ -203,6 +210,31 @@ describe('browser demo preview server', () => {
     if (!address || typeof address === 'string') throw new Error('preview server did not bind a port');
     return address.port;
   }
+
+  const chrome = process.env.CHROME_PATH || '/usr/bin/chromium';
+  it.skipIf(!existsSync(chrome))('shares only public simulation settings on mobile', {timeout:45000}, async () => {
+    const port = await listen();
+    const browser = await chromium.launch({executablePath:chrome, args:['--no-sandbox']});
+    try {
+      const page = await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+      const errors:string[]=[];
+      page.on('pageerror', e=>errors.push(e.message));
+      await page.goto('http://127.0.0.1:'+port+'/?lang=ja&scene=approval&budget=77&private=omitted');
+      expect(await page.getAttribute('html','lang')).toBe('ja');
+      expect(await page.locator('#approval-slot button').count()).toBe(2);
+      for (const lang of ['es','zh-CN','en','zh-TW','ja']) {
+        await page.click('[data-lang="'+lang+'"]');
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+        for(const site of ['x','threads']){
+          const link = new URL((await page.getAttribute('#share-'+site,'href'))!);
+          const post = link.searchParams.get('text')!;
+          expect(post).not.toContain('private');
+          expect(post).toContain('?lang='+lang+'&scene=approval&max-hops=4&cooldown=30&budget=8');
+        }
+      }
+      expect(errors).toEqual([]);
+    } finally { await browser.close(); }
+  });
 
   it('serves only the allowlisted built files', async () => {
     const port = await listen();
