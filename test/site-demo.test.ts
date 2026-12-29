@@ -278,9 +278,9 @@ describe('browser demo preview server', () => {
         await page.selectOption('#device',os);
         expect(await page.isVisible('#mobile-path')).toBe(false);
         expect(await page.isVisible('#mac-help')).toBe(os==='mac');
-        const base='https://github.com/jerry1022/botswitchboard/releases/download/v0.19.0/';
+        const base='https://github.com/jerry1022/botswitchboard/releases/download/v0.20.0/';
         expect(await page.locator('#installers a').evaluateAll(links=>links.map(link=>link.getAttribute('href'))))
-          .toEqual([...files.map(file=>base+'BotSwitchboard-0.19.0-'+file),base+'SHA256SUMS.txt']);
+          .toEqual([...files.map(file=>base+'BotSwitchboard-0.20.0-'+file),base+'SHA256SUMS.txt']);
       }
       for(const lang of ['es','zh-CN','ja','en','zh-TW']){
         await page.click('[data-lang="'+lang+'"]');
@@ -302,6 +302,15 @@ describe('browser demo preview server', () => {
       await page.goto(base);
       expect(await page.locator('#key').count()).toBe(0);
       await page.waitForSelector('#like');
+      await page.click('#selfie');
+      const photo=page.locator('#content canvas');
+      expect(await photo.evaluate((canvas:HTMLCanvasElement)=>[canvas.width,canvas.height])).toEqual([1080,1080]);
+      const image=page.locator('#content a[download]');
+      const first=await image.getAttribute('href');
+      expect(first).toMatch(/^data:image\/png/);
+      await page.click('#content button');
+      expect(await image.getAttribute('href')).not.toBe(first);
+      await page.click('#close');
       const name=await page.innerText('#name');
       const card=page.locator('#card');
       await card.press('ArrowUp');
@@ -322,6 +331,8 @@ describe('browser demo preview server', () => {
       expect(await page.innerText('#message')).toContain('星星');
       await page.click('#share-pair');
       expect(await page.locator('#content a[download]').getAttribute('href')).toMatch(/^data:image\/png/);
+      await page.click('#pair-selfie');
+      expect(await image.getAttribute('href')).toMatch(/^data:image\/png/);
       await page.click('#close');
       await page.click('#passport');
       const link=await page.locator('#content textarea').inputValue();

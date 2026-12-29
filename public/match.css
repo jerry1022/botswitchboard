@@ -53,3 +53,5 @@ footer{margin:22px 0}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .art{touch-action:none;user-select:none}
+
+#content canvas{display:block;width:100%;height:auto;border-radius:18px;margin:12px 0}

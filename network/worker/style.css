@@ -1,0 +1,39 @@
+*{box-sizing:border-box}
+body{margin:0;color:#eef4ff;background:#0a1020;font:16px/1.6 system-ui}
+header,main{width:min(1060px,92%);margin:auto}
+header,nav,footer,#actions,#blocked{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+header,footer{padding:20px 0}
+header b{margin-right:auto}
+footer{gap:22px}
+button,input,a,select{font:inherit;color:inherit}
+button,input,select,#login{padding:9px 15px;border:1px solid #3a4968;border-radius:13px;background:#131e34}
+button,summary,a,select{cursor:pointer}
+a{color:#82ead2}
+button:hover,button[aria-pressed=true]{border-color:#7ceace;color:#7ceace}
+.primary,#login{background:#7ceace;color:#0b1b2c;font-weight:700;text-decoration:none}
+.primary:hover{color:#11233a;background:white}
+.hero{display:flex;justify-content:space-between;align-items:center;background:linear-gradient(120deg,#17293b,#212143);border-radius:24px;padding:4%}
+svg{width:32%;flex-shrink:0}
+h1{font-size:clamp(1.75rem,5vw,3.8rem);line-height:1.1;letter-spacing:-.055em;margin:0}
+i{color:#7ceace}
+p,summary{color:#bac9e3}
+nav button{border-color:transparent;background:none;font-weight:700}
+input{width:100%;margin:10px 0 18px}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:16px}
+article,dialog{background:#151f35;border:1px solid #344466;border-radius:22px;padding:22px;overflow-wrap:anywhere;color:inherit}
+article button{margin:4px 6px 0 0}
+article h2{margin:0}
+article strong{color:#ffcf84}
+article p{margin:9px 0}
+article:only-child{text-align:center;padding:35px 12px}
+#notice,#error{color:#ffce93}
+dialog{width:min(92%,500px)}
+dialog::backdrop{background:#030817cc}
+form[method=dialog]{text-align:right}
+@media(max-width:600px){svg{width:105px;position:absolute;top:10px;right:6px}.hero{position:relative;padding:22px 14px}.hero p{margin-top:26px}nav{gap:3px}button,select,#login{padding:9px}header b{font-size:14px}h1{font-size:clamp(1.3rem,6vw,1.9rem)}}
+#studio canvas{display:block;width:100%;border-radius:18px;margin:10px auto}
+#studio a{margin:0 12px}
+article canvas{width:100px;height:100px;object-fit:cover;border-radius:20px;float:right;margin-left:8px}
+article p{clear:both}
+article button{font-size:.92rem}
+[hidden]{display:none}

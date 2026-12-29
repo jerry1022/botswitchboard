@@ -1,3 +1,4 @@
+import {camera} from './selfie.js';
 import {copy} from './match-copy.js';
 const $=id=>document.getElementById(id);
 const demo=document.documentElement.dataset.mode==='demo';
@@ -87,6 +88,7 @@ function localize(){
   $('mode').textContent=t(demo?'demo':'local');
   const query=encodeURIComponent(lang);
   $('global').href='https://jerry1022.github.io/botswitchboard/global.html?lang='+query;
+  $('live').href='https://botswitchboard-live.dlai-8268.chatgpt.site/?lang='+query;
   $('home').href=(demo?'./?lang=':'/studio?lang=')+query;
   $('install').href='https://jerry1022.github.io/botswitchboard/?lang='+query+'#setup';
   if(demo){
@@ -403,6 +405,7 @@ function sharePair(p){
   const a=document.createElement('a');
   a.download='bot-match.png';a.href=canvas.toDataURL('image/png');a.textContent='PNG ↓';
   content.append(a);
+  button(content,t('selfie'),()=>portrait(p.id),'pair-selfie');
   socials(content,'Bot Match · '+label+' · '+t('challenge')+'\n'+publicPage());
 }
 function publicProfile(profile,own){
@@ -552,3 +555,9 @@ import('./match-stage.js').then(({lounge})=>{
   stageKey='';
   if(view)render();
 }).catch(fallback);
+
+function portrait(partner=''){
+  dialog(t('selfie'));
+  camera(content,view.id,[t('selfie'),t('retake'),'PNG ↓'],partner);
+}
+$('selfie').onclick=()=>portrait();
