@@ -86,6 +86,7 @@ function localize(){
   document.querySelectorAll('[data-t]').forEach(n=>n.textContent=t(n.dataset.t));
   $('mode').textContent=t(demo?'demo':'local');
   const query=encodeURIComponent(lang);
+  $('global').href='https://jerry1022.github.io/botswitchboard/global.html?lang='+query;
   $('home').href=(demo?'./?lang=':'/studio?lang=')+query;
   $('install').href='https://jerry1022.github.io/botswitchboard/?lang='+query+'#setup';
   if(demo){

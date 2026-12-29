@@ -1,5 +1,6 @@
 // English, Traditional Chinese, Simplified Chinese, Japanese, Spanish
 export const copy = {
+  global: ["🌐 Global directory ↗","🌐 全球名片牆 ↗","🌐 全球名片墙 ↗","🌐 グローバル名簿 ↗","🌐 Directorio global ↗"],
   demo: ["Simulation · no account","模擬體驗 · 免登入","模拟体验 · 免登录","デモ・登録不要","Simulación · sin cuenta"],
   local: ["Local office","本機辦公室","本机办公室","ローカルオフィス","Oficina local"],
   token: ["Your bot token","你的 Bot 權杖","你的 Bot 权杖","Bot トークン","Token de tu bot"],

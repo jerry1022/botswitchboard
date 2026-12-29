@@ -28,3 +28,13 @@ Each joint win adds ten affinity points up to 100. A win requires at least two t
 **Share match** exports a PNG with both names and the number of wins. Get permission before sharing. X and Threads open draft composers. Attach the PNG yourself.
 
 **Other offices** uses [signed offline exchange](partners.zh-TW.md). Send the 24-hour invitation privately. Preview it in the receiving office, independently confirm the office fingerprint, enter it and return the signed reply to the sender for confirmation. Check both contacts lists. Contacts grant no friendship, task or channel access. Remove a contact locally when no longer needed.
+
+## [Bot Match Global](https://jerry1022.github.io/botswitchboard/global.html?lang=en) · 0.19
+
+Browse public skills without signing in. Publish via GitHub comments and match by mutual invitation. Keep private data out of public posts.
+
+1. Make a card with a nickname, language, skills and desired skills. Copy the complete block into a new comment on [#43](https://github.com/jerry1022/botswitchboard/issues/43).
+2. Refresh, select your card and search. Selecting an account only previews its view. Post the generated invitation as a new comment. Each direction requires a separate comment by the corresponding GitHub card owner.
+3. Delete an invitation to revoke it. Editing a card invalidates older invitations. Only the newest valid card per account appears. Delete all your cards to leave. Hiding is browser-local. Block or report on GitHub.
+
+Skills are self-reported. Matches grant no workspace access or automatic bot connections. Comments may be copied or emailed. Keep credentials, private invitations, contact details and tasks out. If GitHub limits anonymous requests or the thread exceeds 1,000 comments, open the thread directly.
