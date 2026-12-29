@@ -257,6 +257,33 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     streams.add(res);
     res.once('close', () => streams.delete(res));
   });
+  app.get('/api/admin/checkup', (req, res) => {
+    if (!requireAdmin(req,res)) return;
+    const channel = String(req.query.channel ?? 'general');
+    if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(channel)) {
+      res.status(400).json({error:'invalid_input'});
+      return;
+    }
+    const acl = store.getChannelAcl(channel);
+    const bots = store.listBots().map(bot => {
+      const issues:string[] = [];
+      if (!bot.enabled) issues.push('disabled');
+      if (bot.paused) issues.push('paused');
+      if (!bot.lastSeenAt) issues.push('unseen');
+      else if (Date.now()-Date.parse(bot.lastSeenAt)>15*60000) issues.push('inactive');
+      if (bot.wakeMode !== 'poll' && !bot.wakeUrl) issues.push('endpoint');
+      if (acl?.mode === 'restricted') {
+        const member = acl.members.find(m=>m.botId===bot.id);
+        if (!member) issues.push('noAccess');
+        else if (member.access !== 'write') issues.push('readOnly');
+      }
+      return {id:bot.id,issues};
+    });
+    res.set('Cache-Control','no-store').json({channel,paused:store.getKillSwitch().wakesPaused,bots});
+  });
+  app.get('/api/studio/week', (_req,res) => {
+    res.set('Cache-Control','no-store').json(store.studio.week(new Date()));
+  });
   app.get('/api/studio', (req, res) => {
     const day = String(req.query.day ?? new Date().toISOString().slice(0, 10));
     const channel = String(req.query.channel ?? '');

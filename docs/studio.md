@@ -56,3 +56,11 @@ Select a profile in **Bot lounge**. Up to three friends with team participation 
 On mobile, an operator or owner can expand **Handoff preview** without changing the task. The preview lists active work, reported skills, progress, next step, and how many active candidates lack channel access. The server checks eligibility again on confirmation. External permissions and live execution outside the switchboard are unknown.
 
 The public demo supports `?lang=ja&scene=loop`. Other languages are `en`, `zh-TW`, `zh-CN` and `es`. Other scenes are `mention`, `budget` and `approval`. The X and Threads buttons open a draft containing a public demo URL with the selected language, last scenario and slider settings. Each link starts a fresh simulation.
+
+## Workspace insights
+
+Enter the channel and admin token in Workflow builder, then choose **Run checkup**. It reads local records for disabled or paused agents, missing webhook URLs, absent or stale activity (15 minutes), read-only access and missing channel membership. An idle client may still be connected. The check sends no wake, tests no external service and changes no permissions.
+
+**Download weekly report** saves the workspace summary as text with UTC boundaries. This rolling seven-day view refreshes every five minutes while visible and is independent of the project and day selectors. It counts hop, cooldown and budget blocks, distinct tasks that recovered and total recoveries. Recovery duration runs from the inactivity threshold to resumed progress after assistance or transfer. Each recovery completed in the window contributes to the average, including those that started earlier. No dollar estimate is inferred.
+
+[Try the rescue challenge](https://jerry1022.github.io/botswitchboard/?lang=en#challenge). Correct responses score one point each. The timer includes explanation screens. X and Threads open a draft with a score and the public challenge link. Attach the optional PNG manually. No actual tasks are involved.

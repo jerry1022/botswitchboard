@@ -84,7 +84,126 @@
     }
   }
 
+  // Independent simulation. Never include a workspace URL or task data in a score.
+  var round = {phase:'ready', score:0};
+  var ticker;
+  function begin(timed) {
+    clearInterval(ticker);
+    round = {phase:'question', score:0, index:0, deadline:timed ? Date.now()+60000 : null, order:[0,1,2]};
+    for (var i=2;i>0;i--) {
+      var j=Math.floor(Math.random()*(i+1));
+      var tmp=round.order[i];
+      round.order[i]=round.order[j];
+      round.order[j]=tmp;
+    }
+    if (timed) ticker=setInterval(tickRescue,250);
+    showChallenge();
+  }
+  function tickRescue() {
+    if (!round.deadline || round.phase==='done') return false;
+    var left=Math.max(0,Math.ceil((round.deadline-Date.now())/1000));
+    $('clock').textContent=left+' s';
+    if (left) return false;
+    finishRescue(true);
+    return true;
+  }
+  function finishRescue(timeout) {
+    clearInterval(ticker);
+    round.phase='done';
+    round.timeout=timeout;
+    showChallenge();
+  }
+  function drawScore() {
+    var canvas=$('score-card');
+    var ctx=canvas.getContext('2d');
+    var gradient=ctx.createLinearGradient(0,0,960,480);
+    gradient.addColorStop(0,'#123b3a');
+    gradient.addColorStop(1,'#11162c');
+    ctx.fillStyle=gradient;
+    ctx.fillRect(0,0,960,480);
+    ctx.fillStyle='#83f9cc';
+    ctx.font='bold 26px monospace';
+    ctx.fillText('BOTSWITCHBOARD  /  '+t('score'),56,76,850);
+    ctx.fillStyle='#fff';
+    ctx.font='bold 66px sans-serif';
+    ctx.fillText(t(round.deadline?'challenge':'practice'),56,176,845);
+    ctx.font='bold 124px monospace';
+    ctx.fillText(round.score+'/3',56,332);
+    for(var i=0;i<3;i++){
+      var x=465+i*142;
+      ctx.fillStyle=i<round.score?'#83f9cc':'#41536a';
+      ctx.fillRect(x,247,112,84);
+      ctx.fillRect(x+48,227,16,22);
+      ctx.fillStyle='#101d2e';
+      ctx.fillRect(x+24,277,16,22);
+      ctx.fillRect(x+72,277,16,22);
+    }
+    ctx.font='24px monospace';
+    ctx.fillStyle='#c8d7ec';
+    ctx.fillText('jerry1022.github.io/botswitchboard/#challenge',56,422);
+    $('save-card').href=canvas.toDataURL('image/png');
+  }
+
+  function showChallenge() {
+    var choices=$('choices');
+    var question=$('case');
+    var id=round.order && round.order[round.index];
+    var actions=['assist','transfer','hold'];
+    function button(key,fn) {
+      var b=document.createElement('button');
+      b.type='button';
+      b.textContent=t(key);
+      b.addEventListener('click',fn);
+      choices.appendChild(b);
+    }
+    choices.replaceChildren();
+    $('score-links').hidden=round.phase!=='done';
+    $('clock').textContent='';
+    if (round.phase==='ready' || round.phase==='done') {
+      question.textContent=t('guide');
+      if (round.phase==='done') {
+        drawScore();
+        var score=t('score')+' · '+round.score+'/3 · '+t(round.deadline?'challenge':'practice');
+        question.textContent=(round.timeout?t('timeout')+' · ':'')+score;
+        if (round.feedback) question.textContent+=' — '+t('why'+id);
+        var text=encodeURIComponent('BotSwitchboard · '+score+'\nhttps://jerry1022.github.io/botswitchboard/?lang='+state.lang+'#challenge');
+        $('score-x').href='https://twitter.com/intent/tweet?text='+text;
+        $('score-threads').href='https://www.threads.com/intent/post?text='+text;
+      }
+      button(round.phase==='ready'?'startRescue':'restart',function(){begin(true);});
+      button('practice',function(){begin(false);});
+      return;
+    }
+    if (tickRescue()) return;
+    if (round.phase==='feedback') {
+      question.textContent=(round.correct?'✓ ':'✗ ')+t('why'+id);
+      button('nextCase',function(){
+        if (tickRescue()) return;
+        round.index++;
+        round.phase='question';
+        showChallenge();
+      });
+      return;
+    }
+    question.textContent=(round.index+1)+'/3 · '+t('case'+id);
+    actions.forEach(function(key,index){
+      button(key,function(){
+        if (round.phase!=='question' || tickRescue()) return;
+        round.correct=index===id;
+        if (round.correct) round.score++;
+        if (round.index===2) {
+          round.feedback=true;
+          finishRescue(false);
+        } else {
+          round.phase='feedback';
+          showChallenge();
+        }
+      });
+    });
+  }
+
   function applyI18n() {
+    showChallenge();
     document.documentElement.lang = state.lang === 'zh-TW' ? 'zh-Hant' : state.lang;
     document.title = 'BotSwitchboard — ' + t('tagline');
     var nodes = document.querySelectorAll('[data-i18n]');

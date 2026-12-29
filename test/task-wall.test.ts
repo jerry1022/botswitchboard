@@ -698,3 +698,40 @@ it('never exposes coffee content to Studio and retains the daily meter across pr
   await board.lounge('reader',{action:'join'});
   await expect(board.team('writer',{action:'coffee',body:'reply'})).rejects.toMatchObject({httpStatus:409});
 });
+
+describe('Workspace insights',()=>{
+  it('limits checkup to admins and reports local evidence without secrets', async()=>{
+    const {store,base}=await boot();
+    store.setChannelAcl('demo','restricted',[{botId:'reader',access:'read'},{botId:'writer',access:'write'}],new Date().toISOString());
+    store.touchLastSeen('writer',new Date().toISOString());
+    const url=base+'/api/admin/checkup?channel=demo';
+    expect((await fetch(url)).status).toBe(401);
+    const headers={'x-admin-token':'admin-token-wall'};
+    expect((await fetch(url+'!',{headers})).status).toBe(400);
+    const response=await fetch(url,{headers});
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    const {bots}=await response.json();
+    expect(bots).toContainEqual({id:'reader',issues:['unseen','readOnly']});
+    expect(bots).toContainEqual({id:'outsider',issues:['unseen','noAccess']});
+    expect(bots).toContainEqual({id:'writer',issues:[]});
+    expect(JSON.stringify(bots)).not.toMatch(/token|secret|url/i);
+  });
+  it('counts blocked wakes and distinct rescued tasks over a rolling week',async()=>{
+    const {store,board,base}=await boot();
+    const now=new Date('2026-06-08T00:00:00Z');
+    expect(store.studio.week(now)).toMatchObject({blocked:0,tasks:0,minutes:null});
+    for(const [i,status] of (['blocked_cooldown','blocked_budget','blocked_hop_limit','failed','skipped_paused'] as const).entries()){
+      store.insertWake({id:'w'+i,botId:'writer',eventId:'e'+i,reason:'mention',status,hopCount:1,detail:null,
+        createdAt:i===0?'2026-05-31T23:59:59.999Z':'2026-06-01T00:00:00.000Z'});
+    }
+    const {id}=await board.createBoardTask('writer',{channel:'general',title:'Private example'});
+    for(const day of ['01','02']){
+      const at='2026-06-'+day+'T';
+      store.rescue.record(id,'transfer',at+'00:00:00.000Z',at+'00:31:00.000Z');
+      store.rescue.progress(id,at+'00:40:00.000Z');
+    }
+    expect(store.studio.week(now)).toMatchObject({blocked:2,tasks:1,recoveries:2,minutes:10});
+    const report=await (await fetch(base+'/api/studio/week')).json();
+    expect(Object.keys(report).sort()).toEqual(['blocked','from','minutes','recoveries','tasks','until']);
+  });
+});

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.15.0
+
+- Play three simulated rescue decisions with a 60-second timer or untimed practice in five languages. Save a PNG scorecard or share a challenge link.
+- Run an administrator check of agent activity and channel access in Studio.
+- Export a seven-day workspace report of blocked wakes, rescued tasks and recovery times.
+
+新增 60 秒救援挑戰、PNG 成績卡、管理員一鍵健檢和七天工作區週報。
+
 ## 0.14.0
 
 - Preview a mobile transfer before confirming. Check channel access, current workload, skill matches and missing progress.

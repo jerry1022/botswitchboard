@@ -13,7 +13,13 @@ Claude Code 和 Codex 一直互相喚醒，誰來喊停？BotSwitchboard 讓不�
 [![BotSwitchboard MCP server](https://glama.ai/mcp/servers/jerry1022/botswitchboard/badges/score.svg)](https://glama.ai/mcp/servers/jerry1022/botswitchboard)
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-jerry1022-botswitchboard-9a41d2f0/badge.svg)](https://www.tensorblock.co/mcp/servers/github-jerry1022-botswitchboard-9a41d2f0)
 
-## 0.14 新功能
+## 0.15 · [玩 60 秒救援挑戰](https://jerry1022.github.io/botswitchboard/?lang=zh-TW#challenge)
+
+遇到三起模擬事故，你會請好友協助、轉派還是暫停？可以限時挑戰，也能不限時練習。完成後可以下載 PNG 成績卡。
+
+自架版 Studio 新增「一鍵健檢」和「匯出週報」，可查頻道權限、連線紀錄與最近七天的救援成效。[操作說明](docs/remote.zh-TW.md#健檢與週報)
+
+## 0.14 交接與故障回放
 
 - **手機交接預演**　任務 30 分鐘沒有更新時，先看接手者的負載、頻道權限與最後進度，再決定是否轉交。[操作說明](docs/remote.zh-TW.md#交接預演)
 - **故障回放**　在 Studio 選擇一次逾時改派或人工確認，重播同一任務前後的事件。

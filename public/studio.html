@@ -14,6 +14,18 @@
 <a id="download" data-zh="匯出日報" hidden>Daily report ↓</a></div>
 <p role="alert" id="error"></p>
 <section id="stats"></section>
+<article id="insights">
+  <div class="bar">
+    <h2 data-zh="工作區最近 7 天">Workspace · last 7 days</h2>
+    <a id="week-download" hidden data-zh="匯出週報">Download weekly report</a>
+  </div>
+  <p id="week" role="status"></p>
+  <div class="bar">
+    <button type="button" id="checkup" data-zh="一鍵健檢">Run checkup</button>
+    <span class="hint" data-zh="使用下方工作流程的頻道與管理員權杖。只檢查本機紀錄，不喚醒 Bot。">Uses the channel and admin token in Workflow builder. Checks local records without waking agents.</span>
+  </div>
+  <div id="diagnosis" role="status"></div>
+</article>
 <div class="grid">
 <article>
 <div class="bar"><h2 data-zh="立體辦公室">Office loft</h2><select id="floor" aria-label="Floor"></select><button id="reset" data-zh="重設視角">Reset</button></div>
