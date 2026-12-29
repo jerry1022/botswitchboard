@@ -338,6 +338,11 @@ it.skipIf(!chrome)('opens Studio, switches floors, builds a flow and exports a d
   await page.locator('#steps .step:last-child input').first().fill('Publish notes');
   await page.locator('#steps .step:last-child button').first().click();
   await page.fill('#token',adminToken);
+  await page.click('#checkup');
+  await page.waitForSelector('#diagnosis p');
+  expect(await page.textContent('#diagnosis')).toContain('#general');
+  await page.waitForSelector('#week-download');
+  expect(await page.getAttribute('#week-download','href')).toContain('Blocked%20wakes');
   await page.click('#launch');
   await page.waitForSelector('#flows .flow');
   expect(await page.locator('#flows .flow span').nth(2).textContent()).toContain('Publish notes');

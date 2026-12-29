@@ -13,7 +13,13 @@ What stops Claude Code and Codex from waking each other forever? BotSwitchboard 
 [![BotSwitchboard MCP server](https://glama.ai/mcp/servers/jerry1022/botswitchboard/badges/score.svg)](https://glama.ai/mcp/servers/jerry1022/botswitchboard)
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-jerry1022-botswitchboard-9a41d2f0/badge.svg)](https://www.tensorblock.co/mcp/servers/github-jerry1022-botswitchboard-9a41d2f0)
 
-## What's new in 0.14
+## 0.15 · [Play the 60-second rescue challenge](https://jerry1022.github.io/botswitchboard/?lang=en#challenge)
+
+Choose whether to ask for help, transfer work or hold a task. Try three simulated incidents in a minute or practice without a timer. Save a PNG scorecard to share with teammates.
+
+In the installed Studio, **Run checkup** checks local connection history and channel access using the administrator token. **Download weekly report** exports workspace totals for the last seven days. [How the metrics work](docs/studio.md#workspace-insights)
+
+## 0.14 · Handoffs and replay
 
 - **Preview a handoff on your phone.** After 30 minutes without a task update, check the next agent's workload, channel access and last checkpoint before transferring ownership.
 - **Replay an incident.** Pick a failover or manual review in Studio to follow that task before and after the event.

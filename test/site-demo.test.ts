@@ -236,6 +236,32 @@ describe('browser demo preview server', () => {
     } finally { await browser.close(); }
   });
 
+  it.skipIf(!existsSync(chrome))('scores the rescue scenarios, shares a clean URL and enforces timeout', {timeout:45000}, async()=>{
+    const port=await listen();
+    const browser=await chromium.launch({executablePath:chrome,args:['--no-sandbox']});
+    try {
+      const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+      await page.clock.install();
+      await page.goto('http://127.0.0.1:'+port+'/?lang=en&secret=omit#challenge');
+      const buttons=page.locator('#choices button');
+      await buttons.last().click();
+      for(let i=0;i<3;i++){
+        const question=await page.innerText('#case');
+        await buttons.nth(question.includes('Claude')?0:question.includes('Gemini')?1:2).click();
+        if(i<2)await buttons.first().click();
+      }
+      expect(await page.innerText('#case')).toContain('3/3');
+      const text=new URL((await page.getAttribute('#score-x','href'))!).searchParams.get('text')!;
+      expect(text).toContain('3/3');
+      expect(await page.getAttribute('#save-card','href')).toMatch(/^data:image\/png;base64,/);
+      expect(text).not.toContain('secret');
+      await buttons.first().click();
+      await page.clock.fastForward(61000);
+      expect(await page.innerText('#case')).toContain('Time is up');
+      expect(await page.innerText('#case')).toContain('0/3');
+    }finally{await browser.close();}
+  });
+
   it('serves only the allowlisted built files', async () => {
     const port = await listen();
     expect((await get(port, '/')).status).toBe(200);

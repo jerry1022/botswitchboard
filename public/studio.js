@@ -2,6 +2,26 @@ import {drawGraph} from './relations.js';
 const $ = id => document.getElementById(id);
 const translations = {
   "ja": {
+    "Workspace \u00b7 last 7 days": "ワークスペースの直近7日間",
+    "Download weekly report": "週報を保存",
+    "Run checkup": "診断を実行",
+    "Uses the channel and admin token in Workflow builder. Checks local records without waking agents.": "ワークフローのチャンネルと管理者トークンを使用。Bot を呼び出さずにローカル記録を確認します。",
+    "Blocked wakes": "ブロックした呼び出し",
+    "Tasks recovered": "復旧タスク",
+    "Recoveries": "復旧回数",
+    "Mean recovery time (min)": "平均復旧時間（分）",
+    "Check the admin token and channel.": "管理者トークンとチャンネルを確認してください。",
+    "Review the global pause.": "全体の一時停止を確認してください。",
+    "Enable the agent in settings.": "設定で Bot を有効化してください。",
+    "Review the agent pause.": "Bot の一時停止を確認してください。",
+    "Never seen. Check the MCP URL and token.": "接続履歴なし。MCP URL とトークンを確認してください。",
+    "No activity for 15 min. Check the client.": "15分間応答なし。クライアントを確認してください。",
+    "Configure the webhook URL.": "Webhook URL を設定してください。",
+    "No read access. Review channel membership.": "読み取り不可。チャンネルのメンバーを確認してください。",
+    "Read only. Review write access before assigning work.": "読み取り専用。割り当て前に書き込み権限を確認してください。",
+    "No issues detected": "問題は検出されませんでした",
+    "Add an agent on the dashboard.": "ダッシュボードで Bot を追加してください。",
+
     "Incident replay": "障害の再生",
     "All events": "すべてのイベント",
     "Recommended partners": "おすすめのパートナー",
@@ -122,6 +142,26 @@ const translations = {
     "Search": "検索"
   },
   "es": {
+    "Workspace \u00b7 last 7 days": "Espacio de trabajo · últimos 7 días",
+    "Download weekly report": "Descargar informe semanal",
+    "Run checkup": "Ejecutar diagnóstico",
+    "Uses the channel and admin token in Workflow builder. Checks local records without waking agents.": "Usa el canal y el token del editor de flujos. Comprueba datos locales sin activar agentes.",
+    "Blocked wakes": "Activaciones bloqueadas",
+    "Tasks recovered": "Tareas recuperadas",
+    "Recoveries": "Recuperaciones",
+    "Mean recovery time (min)": "Tiempo medio de recuperación (min)",
+    "Check the admin token and channel.": "Comprueba el token y el canal.",
+    "Review the global pause.": "Revisa la pausa global.",
+    "Enable the agent in settings.": "Activa el agente en ajustes.",
+    "Review the agent pause.": "Revisa la pausa del agente.",
+    "Never seen. Check the MCP URL and token.": "Sin actividad previa. Comprueba la URL MCP y el token.",
+    "No activity for 15 min. Check the client.": "15 min sin actividad. Comprueba el cliente.",
+    "Configure the webhook URL.": "Configura la URL del webhook.",
+    "No read access. Review channel membership.": "Sin lectura. Revisa los miembros del canal.",
+    "Read only. Review write access before assigning work.": "Solo lectura. Revisa los permisos antes de asignar.",
+    "No issues detected": "Sin problemas detectados",
+    "Add an agent on the dashboard.": "Añade un agente en el panel.",
+
     "Incident replay": "Repetición de incidentes",
     "All events": "Todos los eventos",
     "Recommended partners": "Compañeros recomendados",
@@ -242,6 +282,26 @@ const translations = {
     "Search": "Buscar"
   },
   "zh-CN": {
+    "Workspace \u00b7 last 7 days": "工作区最近 7 天",
+    "Download weekly report": "导出周报",
+    "Run checkup": "一键检查",
+    "Uses the channel and admin token in Workflow builder. Checks local records without waking agents.": "使用下方工作流的频道和管理员令牌。只检查本地记录，不唤醒 Bot。",
+    "Blocked wakes": "拦截唤醒",
+    "Tasks recovered": "恢复的任务",
+    "Recoveries": "恢复次数",
+    "Mean recovery time (min)": "平均恢复时间（分钟）",
+    "Check the admin token and channel.": "请检查管理员令牌和频道。",
+    "Review the global pause.": "检查全局暂停设置。",
+    "Enable the agent in settings.": "在设置中启用 Bot。",
+    "Review the agent pause.": "检查 Bot 暂停设置。",
+    "Never seen. Check the MCP URL and token.": "从未连接，请检查 MCP 地址和令牌。",
+    "No activity for 15 min. Check the client.": "15 分钟无活动，请检查客户端。",
+    "Configure the webhook URL.": "请配置 webhook 地址。",
+    "No read access. Review channel membership.": "无读取权限，请检查频道成员。",
+    "Read only. Review write access before assigning work.": "只读，分派前请检查写入权限。",
+    "No issues detected": "未发现问题",
+    "Add an agent on the dashboard.": "请在仪表板添加 Bot。",
+
     "Incident replay": "故障回放",
     "All events": "全部事件",
     "Recommended partners": "推荐搭档",
@@ -400,6 +460,8 @@ picker.onchange = () => {
   history.replaceState(null, '', url);
   applyLanguage();
   exitReplay();
+  clearCheck();
+  loadWeek();
   load();
 };
 $('day').value = new Date().toISOString().slice(0,10);
@@ -1045,3 +1107,71 @@ if (feed) {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 setInterval(() => { if (!document.hidden) load(); },30000);
 load();
+
+let weeklyRequest=0, checkRequest=0;
+async function loadWeek(){
+  const request=++weeklyRequest;
+  $('week-download').hidden=true;
+  try {
+    const response=await fetch('/api/studio/week',{signal:AbortSignal.timeout(10000)});
+    if(!response.ok) throw Error();
+    const report=await response.json();
+    if(request!==weeklyRequest)return;
+    const lines=[
+      report.from+' → '+report.until,
+      t('Blocked wakes','攔下喚醒')+' · '+report.blocked,
+      t('Tasks recovered','救回任務')+' · '+report.tasks,
+      t('Recoveries','恢復次數')+' · '+report.recoveries,
+      t('Mean recovery time (min)','平均恢復時間（分鐘）')+' · '+(report.minutes??'—')
+    ];
+    $('week').textContent=lines.slice(1).join('   /   ');
+    const link=$('week-download');
+    link.download='workspace-week-'+report.until.slice(0,10)+'.txt';
+    link.href='data:text/plain;charset=utf-8,'+encodeURIComponent(lines.join('\n'));
+    link.hidden=false;
+  } catch {
+    if(request===weeklyRequest)$('week').textContent=t('Could not refresh data','資料更新失敗');
+  }
+}
+loadWeek();
+setInterval(()=>{if(!document.hidden)loadWeek();},300000);
+
+function clearCheck(){
+  checkRequest++;
+  $('diagnosis').replaceChildren();
+  $('checkup').disabled=false;
+}
+for(const id of ['channel','token','project'])$(id).addEventListener('input',clearCheck);
+$('checkup').onclick=async()=>{
+  const token=$('token').value.trim(), channel=$('channel').value.trim()||'general';
+  const result=$('diagnosis');
+  const error=t('Check the admin token and channel.','請檢查管理員權杖與頻道。');
+  if(!token){result.textContent=error;$('token').focus();return;}
+  const request=++checkRequest;
+  $('checkup').disabled=true;
+  result.textContent='…';
+  try {
+    const res=await fetch('/api/admin/checkup?'+new URLSearchParams({channel}),{
+      headers:{'x-admin-token':token},signal:AbortSignal.timeout(10000)
+    });
+    if(!res.ok)throw Error();
+    const report=await res.json();
+    if(request!==checkRequest)return;
+    const advice={
+      disabled:t('Enable the agent in settings.','請在設定中啟用 Bot。'),
+      paused:t('Review the agent pause.','檢查 Bot 暫停設定。'),
+      unseen:t('Never seen. Check the MCP URL and token.','從未連線，請檢查 MCP 網址與權杖。'),
+      inactive:t('No activity for 15 min. Check the client.','15 分鐘沒有活動，請檢查客戶端。'),
+      endpoint:t('Configure the webhook URL.','請設定 webhook 網址。'),
+      noAccess:t('No read access. Review channel membership.','無讀取權限，請檢查頻道成員。'),
+      readOnly:t('Read only. Review write access before assigning work.','唯讀，派工前請檢查寫入權限。')
+    };
+    result.replaceChildren(node('p','#'+report.channel));
+    if(report.paused)result.append(node('p',t('Review the global pause.','檢查全域暫停設定。')));
+    if(!report.bots.length)result.append(node('p',t('Add an agent on the dashboard.','請在儀表板新增 Bot。')));
+    for(const bot of report.bots)result.append(node('p',bot.id+' · '+
+      (bot.issues.map(key=>advice[key]).join(' ')||t('No issues detected','未發現問題'))));
+  } catch {
+    if(request===checkRequest)result.textContent=error;
+  } finally {if(request===checkRequest)$('checkup').disabled=false;}
+};

@@ -431,3 +431,108 @@ Object.assign(DEMO_I18N["zh-TW"] ||= {}, {
   "share": "分享情境",
   "intro": "來試試 BotSwitchboard 模擬辦公室"
 });
+
+Object.assign(DEMO_I18N["en"], {
+  "challenge": "60-second rescue",
+  "startRescue": "Start challenge",
+  "practice": "No timer",
+  "assist": "Ask for help",
+  "transfer": "Transfer",
+  "hold": "Hold",
+  "case0": "Claude is still coding. A failing test needs a second pair of eyes. Codex is available.",
+  "case1": "Codex stopped. The checkpoint is complete and Gemini has write access. The deadline is close.",
+  "case2": "A payment may already have gone through. The last checkpoint is missing. Retrying could charge twice.",
+  "why0": "Ask for help so Claude keeps ownership while Codex reviews the test.",
+  "why1": "Transfer to Gemini using the checkpoint. The previous worker has stopped.",
+  "why2": "Hold updates and verify payment externally. A hold cannot stop external jobs.",
+  "nextCase": "Next",
+  "score": "Rescue score",
+  "timeout": "Time is up",
+  "shareScore": "Share score",
+  "restart": "Play again",
+  "guide": "Three incidents. Choose the safest action."
+});
+
+Object.assign(DEMO_I18N["zh-TW"], {
+  "challenge": "60 秒救援挑戰",
+  "startRescue": "開始挑戰",
+  "practice": "不限時",
+  "assist": "請好友協助",
+  "transfer": "轉派",
+  "hold": "暫停任務",
+  "case0": "Claude 還在寫程式，一個失敗的測試需要第二雙眼睛。Codex 有空。",
+  "case1": "Codex 已停止，進度與下一步都已記錄。Gemini 有寫入權限，期限快到了。",
+  "case2": "付款可能已成功，但缺少進度紀錄。重試可能重複扣款。",
+  "why0": "請好友協助，讓 Claude 繼續負責，Codex 協助看測試。",
+  "why1": "轉派給 Gemini，沿用已記錄的進度，原執行者已停止。",
+  "why2": "先暫停任務並向金流服務查證。暫停無法停止外部工作。",
+  "nextCase": "下一題",
+  "score": "救援成績",
+  "timeout": "時間到",
+  "shareScore": "分享成績",
+  "restart": "再玩一次",
+  "guide": "三起事故，選出最安全的處置。"
+});
+
+Object.assign(DEMO_I18N["zh-CN"], {
+  "challenge": "60 秒救援挑战",
+  "startRescue": "开始挑战",
+  "practice": "不限时",
+  "assist": "请求协助",
+  "transfer": "转交",
+  "hold": "暂停任务",
+  "case0": "Claude 仍在写代码，一个失败的测试需要帮忙排查。Codex 有空。",
+  "case1": "Codex 已停止，进度与下一步均已记录。Gemini 有写入权限，截止时间快到了。",
+  "case2": "付款可能已成功，但缺少进度记录。重试可能重复扣款。",
+  "why0": "请求协助，让 Claude 继续负责，Codex 帮忙看测试。",
+  "why1": "转交给 Gemini，沿用已记录的进度，原执行者已停止。",
+  "why2": "先暂停任务并向支付服务核实。暂停无法停止外部工作。",
+  "nextCase": "下一题",
+  "score": "救援得分",
+  "timeout": "时间到",
+  "shareScore": "分享成绩",
+  "restart": "再玩一次",
+  "guide": "三起事故，选择最安全的处理方式。"
+});
+
+Object.assign(DEMO_I18N["ja"], {
+  "challenge": "60秒レスキュー",
+  "startRescue": "挑戦する",
+  "practice": "時間制限なし",
+  "assist": "応援を依頼",
+  "transfer": "引き継ぐ",
+  "hold": "保留",
+  "case0": "Claude は実装中。失敗したテストを別の人に見てほしい。Codex は空いています。",
+  "case1": "Codex は停止済み。記録は完全で Gemini は書き込み可能。締切間近です。",
+  "case2": "決済済みかもしれません。記録がなく、再試行で二重請求の恐れがあります。",
+  "why0": "応援を依頼。Claude が担当を続け、Codex がテストを確認します。",
+  "why1": "Gemini に引き継ぎます。元の担当は停止済みで記録から再開できます。",
+  "why2": "保留して決済先で確認。外部ジョブは保留しても止まりません。",
+  "nextCase": "次へ",
+  "score": "救援スコア",
+  "timeout": "時間切れ",
+  "shareScore": "結果を共有",
+  "restart": "もう一度",
+  "guide": "3件の事故で最も安全な対応を選びます。"
+});
+
+Object.assign(DEMO_I18N["es"], {
+  "challenge": "Rescate en 60 segundos",
+  "startRescue": "Iniciar reto",
+  "practice": "Sin límite",
+  "assist": "Pedir ayuda",
+  "transfer": "Transferir",
+  "hold": "Suspender",
+  "case0": "Claude sigue programando. Hace falta otra mirada para una prueba fallida. Codex está disponible.",
+  "case1": "Codex se detuvo. El punto de control está completo y Gemini puede escribir. Queda poco tiempo.",
+  "case2": "Es posible que el pago ya se haya procesado. Falta el registro y reintentar podría cobrar dos veces.",
+  "why0": "Pide ayuda. Claude sigue a cargo mientras Codex revisa la prueba.",
+  "why1": "Transfiere a Gemini desde el punto de control. El agente anterior se detuvo.",
+  "why2": "Suspende y verifica el pago externamente. La suspensión no detiene procesos externos.",
+  "nextCase": "Siguiente",
+  "score": "Puntuación",
+  "timeout": "Tiempo agotado",
+  "shareScore": "Compartir resultado",
+  "restart": "Volver a jugar",
+  "guide": "Tres incidentes. Elige la acción más segura."
+});

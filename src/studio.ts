@@ -148,6 +148,19 @@ export class Studio {
     return tasks.map(t => byId.has(t.id) ? { ...t, resume: byId.get(t.id) } : t);
   }
 
+  // Workspace totals for a rolling seven-day window. Recovery is counted
+  // when progress resumes, including rescues initiated before the window.
+  week(now: Date) {
+    const from = new Date(now.getTime()-7*86400000).toISOString();
+    const until = now.toISOString();
+    const wakes = this.db.prepare(`SELECT count(*) AS blocked FROM wake_events
+      WHERE created_at>=? AND created_at<? AND status IN ('blocked_hop_limit','blocked_cooldown','blocked_budget')`).get(from,until);
+    const recovery = this.db.prepare(`SELECT count(*) AS recoveries, count(DISTINCT task) AS tasks,
+      round(avg((unixepoch(recovered)-unixepoch(stalled))/60.0),1) AS minutes
+      FROM rescue_events WHERE recovered>=? AND recovered<?`).get(from,until);
+    return {from,until,...wakes,...recovery};
+  }
+
   report(day: string, channel: string) {
     const start = day + 'T00:00:00.000Z';
     const end = new Date(Date.parse(start) + 86400000).toISOString();
