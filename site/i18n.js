@@ -536,3 +536,83 @@ Object.assign(DEMO_I18N["es"], {
   "restart": "Volver a jugar",
   "guide": "Tres incidentes. Elige la acción más segura."
 });
+
+Object.assign(DEMO_I18N["en"], {
+  "setup": "Choose your device",
+  "try": "Play without installing",
+  "phone": "Phone or tablet",
+  "phoneHint": "Play here on your phone. To control real agents, start the mobile service on a computer first.",
+  "remote": "Set up mobile control",
+  "unsigned": "Unsigned desktop builds. Verify the checksum before opening.",
+  "firstRun": "After installation, stop the local server if running. Choose “Open Demo Mode” from the tray or menu bar.",
+  "macHelp": "Check Apple menu → About This Mac. Choose Apple Silicon for an M-series chip.",
+  "allFiles": "All releases and instructions",
+  "star": "Find us again with Star on GitHub",
+  "feedback": "Report a setup problem",
+  "copySetup": "Copy setup link",
+  "copiedSetup": "Link copied"
+});
+
+Object.assign(DEMO_I18N["zh-TW"], {
+  "setup": "選擇裝置",
+  "try": "免安裝試玩",
+  "phone": "手機或平板",
+  "phoneHint": "手機可直接試玩。要操作真實 Bot，請先在電腦啟動手機控制服務。",
+  "remote": "設定手機控制",
+  "unsigned": "桌面版未簽章，開啟前請核對校驗碼。",
+  "firstRun": "安裝後若本機伺服器正在執行，請先停止，再從系統匣或選單列選「開啟 Demo 模式」。",
+  "macHelp": "從蘋果選單打開「關於這台 Mac」。M 系列晶片請選 Apple Silicon。",
+  "allFiles": "所有版本與安裝說明",
+  "star": "到 GitHub 點 Star 收藏",
+  "feedback": "回報安裝問題",
+  "copySetup": "複製安裝頁連結",
+  "copiedSetup": "已複製連結"
+});
+
+Object.assign(DEMO_I18N["zh-CN"], {
+  "setup": "选择设备",
+  "try": "免安装试玩",
+  "phone": "手机或平板",
+  "phoneHint": "手机可直接试玩。要操作真实 Bot，请先在电脑启动移动服务。",
+  "remote": "设置手机控制",
+  "unsigned": "桌面版未签名，打开前请核对校验码。",
+  "firstRun": "安装后若本地服务器正在运行，请先停止，再从托盘或菜单栏选择「開啟 Demo 模式」。",
+  "macHelp": "在苹果菜单打开「关于本机」。M 系列芯片请选择 Apple Silicon。",
+  "allFiles": "所有版本与安装说明",
+  "star": "到 GitHub 点 Star 收藏",
+  "feedback": "反馈安装问题",
+  "copySetup": "复制安装页链接",
+  "copiedSetup": "已复制链接"
+});
+
+Object.assign(DEMO_I18N["ja"], {
+  "setup": "デバイスを選択",
+  "try": "インストールせずに遊ぶ",
+  "phone": "スマホ・タブレット",
+  "phoneHint": "スマホでそのまま遊べます。実際の Bot を操作するには、先に PC でモバイルサービスを起動してください。",
+  "remote": "モバイル操作の設定",
+  "unsigned": "デスクトップ版は未署名です。開く前にチェックサムを確認してください。",
+  "firstRun": "インストール後、ローカルサーバーが稼働中なら停止し、トレイまたはメニューバーで「Open Demo Mode」を選びます。",
+  "macHelp": "Apple メニューの「この Mac について」で確認。M シリーズは Apple Silicon を選択します。",
+  "allFiles": "全リリースと手順",
+  "star": "GitHub の Star で保存",
+  "feedback": "セットアップの問題を報告",
+  "copySetup": "設定リンクをコピー",
+  "copiedSetup": "コピーしました"
+});
+
+Object.assign(DEMO_I18N["es"], {
+  "setup": "Elige tu dispositivo",
+  "try": "Probar sin instalar",
+  "phone": "Móvil o tableta",
+  "phoneHint": "Prueba aquí desde el móvil. Para controlar agentes reales, inicia primero el servicio móvil en un ordenador.",
+  "remote": "Configurar control móvil",
+  "unsigned": "Paquetes sin firma. Comprueba la suma de verificación antes de abrirlos.",
+  "firstRun": "Tras instalar, detén el servidor local si está activo y elige «Open Demo Mode» en la bandeja o barra de menús.",
+  "macHelp": "Consulta el menú Apple → Acerca de este Mac. Para chips de la serie M elige Apple Silicon.",
+  "allFiles": "Versiones e instrucciones",
+  "star": "Guárdalo con Star en GitHub",
+  "feedback": "Informar de un problema de instalación",
+  "copySetup": "Copiar enlace de instalación",
+  "copiedSetup": "Enlace copiado"
+});

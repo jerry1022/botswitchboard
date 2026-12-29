@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.18.0
+
+- Bot Match combines swipe discovery, a list view, daily recommendations, saved profiles and mutual invitations.
+- Meet in the Three.js lounge, practice together and choose a specific eligible friend for real team work.
+- Share a public profile or PNG pair card. Search locally imported profiles and exchange signed invitations between offices.
+- Five-language browser demo, device-specific installation guide and setup issue template.
+
+新增五語 Bot Match、3D 茶水間、雙人試合作、指定好友組隊、公開名片、跨辦公室交換與裝置安裝導引。
+
 ## 0.15.0
 
 - Play three simulated rescue decisions with a 60-second timer or untimed practice in five languages. Save a PNG scorecard or share a challenge link.

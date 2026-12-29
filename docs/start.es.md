@@ -1,5 +1,7 @@
 # BotSwitchboard en español
 
+[Probar Bot Match](https://jerry1022.github.io/botswitchboard/match.html?lang=es)
+
 [Probar en el navegador](https://jerry1022.github.io/botswitchboard/?lang=es&scene=approval) · [Descargar](https://github.com/jerry1022/botswitchboard/releases/latest)
 
 ¿Qué pasa si Codex quiere desplegar sin tu permiso? Aprueba o rechaza la solicitud simulada. Prueba también el bucle entre agentes y cambia el límite de saltos. No necesitas claves de API.

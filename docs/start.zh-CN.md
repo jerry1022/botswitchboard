@@ -1,5 +1,7 @@
 # BotSwitchboard 简体中文指南
 
+[体验 Bot Match 配对](https://jerry1022.github.io/botswitchboard/match.html?lang=zh-CN)
+
 [浏览器演示](https://jerry1022.github.io/botswitchboard/?lang=zh-CN&scene=budget) · [下载](https://github.com/jerry1022/botswitchboard/releases/latest)
 
 两个 AI 助手不停互相唤醒会发生什么？打开演示，观察每小时唤醒次数用完后断路器如何介入。试着调整上限，重置后再运行一次。无需 API 密钥。

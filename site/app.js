@@ -202,7 +202,56 @@
     });
   }
 
+  // Pin to a published build. The site can be deployed before a new tag is ready.
+  var release = '0.18.0';
+  var packages = {
+    mac: [['Apple Silicon', 'arm64.dmg'], ['Intel', 'x64.dmg']],
+    win: [['Windows x64', 'win-x64.exe']],
+    linux: [['AppImage', 'linux-x86_64.AppImage'], ['Debian / Ubuntu', 'linux-amd64.deb']]
+  };
+
+  function setupDevice() {
+    var ua = navigator.userAgent;
+    if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'phone';
+    if (/Macintosh/.test(ua)) return 'mac';
+    if (/Windows/.test(ua)) return 'win';
+    if (/Linux/.test(ua)) return 'linux';
+    return 'phone';
+  }
+
+  function refreshSetup() {
+    var device = $('device').value;
+    var mobile = device === 'phone';
+    $('mobile-path').hidden = !mobile;
+    $('desktop-path').hidden = mobile;
+    $('mac-help').hidden = device !== 'mac';
+    $('remote-guide').href = 'https://github.com/jerry1022/botswitchboard/blob/main/docs/' +
+      (state.lang.startsWith('zh') ? 'remote.zh-TW.md' : 'studio.md#remote--09');
+    $('setup-status').textContent = '';
+    $('installers').replaceChildren();
+    if (mobile) return;
+    var base = 'https://github.com/jerry1022/botswitchboard/releases/download/v' + release + '/';
+    packages[device].forEach(function (pkg) {
+      var link = document.createElement('a');
+      link.href = base + 'BotSwitchboard-' + release + '-' + pkg[1];
+      link.textContent = t('download') + ' · ' + pkg[0] + ' · v' + release;
+      $('installers').append(link);
+    });
+    var checksums = document.createElement('a');
+    checksums.href = base + 'SHA256SUMS.txt';
+    checksums.textContent = 'SHA256SUMS.txt';
+    $('installers').append(checksums);
+  }
+
+  function openSetup() {
+    if (location.hash !== '#setup') return;
+    $('setup').open = true;
+    $('setup').scrollIntoView();
+  }
+
   function applyI18n() {
+    $('play-match').href='./match.html?lang='+state.lang;
+    refreshSetup();
     showChallenge();
     document.documentElement.lang = state.lang === 'zh-TW' ? 'zh-Hant' : state.lang;
     document.title = 'BotSwitchboard — ' + t('tagline');
@@ -655,6 +704,19 @@
     window.requestAnimationFrame(loop);
   }
 
+  $('device').value = setupDevice();
+  $('device').addEventListener('change', refreshSetup);
+  $('copy-setup').addEventListener('click', async function () {
+    var url = 'https://jerry1022.github.io/botswitchboard/?lang=' + state.lang + '#setup';
+    try {
+      await navigator.clipboard.writeText(url);
+      $('setup-status').textContent = t('copiedSetup');
+    } catch {
+      $('setup-status').textContent = url;
+    }
+  });
+  window.addEventListener('hashchange', openSetup);
+  document.querySelector('a[href="#setup"]').addEventListener('click', function () { $('setup').open = true; });
   state.lang = detectLang();
   ['max-hops', 'cooldown', 'budget'].forEach(function (id) {
     var input = $(id);
@@ -666,6 +728,7 @@
   bind();
   applyI18n();
   if (scene) $(scenarios[scene]).click();
+  openSetup();
   if (!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
     window.requestAnimationFrame(loop);
   }

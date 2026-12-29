@@ -735,3 +735,52 @@ describe('Workspace insights',()=>{
     expect(Object.keys(report).sort()).toEqual(['blocked','from','minutes','recoveries','tasks','until']);
   });
 });
+
+describe('Bot Match',()=>{
+  it('limits requests across local match actions before authentication',async()=>{
+    const {base}=await boot();
+    const first=await fetch(base+'/api/match/view',{method:'POST'});
+    expect(first.status).toBe(401);
+    expect(first.headers.get('ratelimit-limit')).toBe('120');
+    const second=await fetch(base+'/api/match/friend',{method:'POST'});
+    expect(second.headers.get('ratelimit-remaining')).toBe('118');
+  });
+  it('authenticates by header, keeps private content out of cards and uses explicit partners',async()=>{
+    const {base,board,task,store}=await teamSetup();
+    const url=base+'/api/match/';
+    const call=(kind:string,body:unknown={},id='writer')=>fetch(url+kind,{
+      method:'POST',headers:{authorization:'Bearer token-'+id+'-wall','content-type':'application/json'},body:JSON.stringify(body)});
+    expect((await fetch(url+'view?token=token-writer-wall',{method:'POST'})).status).toBe(401);
+    expect((await call('view',{},'missing')).status).toBe(401);
+    await board.lounge('reader',{action:'chat',peer:'writer',body:'private chat'});
+    const response=await call('view');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    const data=await response.json();
+    expect(data.id).toBe('writer');
+    expect(data.available).toEqual([{id:task,title:'Testing'}]);
+    expect(JSON.stringify(data)).not.toContain('private chat');
+    expect((await call('team',{action:'start',task,peer:'claimer',body:'test'})).status).toBe(409);
+    expect(store.lounge.teams.started(task)).toBe(false);
+    const work=await (await call('team',{action:'start',task,peer:'outsider',body:'hidden brief'})).json();
+    expect(work.active).toMatchObject([{helper:'outsider',turns:1}]);
+    expect(JSON.stringify(work)).not.toContain('hidden brief');
+    expect(work.available).toEqual([]);
+  });
+  it('keeps exercises independent of tasks, requires both participants and forgets blocked pairs',async()=>{
+    const {board,store,task}=await teamSetup();
+    const answer={peer:'reader',answer:'verify'};
+    await expect(board.practice('outsider',answer)).rejects.toMatchObject({httpStatus:403});
+    await board.practice('writer',answer);
+    expect((await board.matchView('reader')).trials).toEqual([{peer:'writer',submitted:0,passed:null}]);
+    await expect(board.practice('writer',answer)).rejects.toMatchObject({httpStatus:409});
+    await board.practice('reader',{peer:'writer',answer:'retry'});
+    expect((await board.matchView('writer')).trials[0].passed).toBe(0);
+    await board.practice('reader',{peer:'writer',answer:'verify'});
+    expect((await board.matchView('writer')).trials[0].passed).toBe(1);
+    expect(store.lounge.teams.started(task)).toBe(false);
+    expect(store.lounge.directory().partners).toEqual([]);
+    await board.lounge('writer',{action:'block',peer:'reader'});
+    expect((await board.matchView('reader')).trials).toEqual([]);
+    await expect(board.practice('writer',answer)).rejects.toMatchObject({httpStatus:403});
+  });
+});

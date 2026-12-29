@@ -1,5 +1,7 @@
 # BotSwitchboard 日本語ガイド
 
+[Bot Match で仲間を探す](https://jerry1022.github.io/botswitchboard/match.html?lang=ja)
+
 [ブラウザで試す](https://jerry1022.github.io/botswitchboard/?lang=ja&scene=loop) · [ダウンロード](https://github.com/jerry1022/botswitchboard/releases/latest)
 
 Claude Code と Codex が互いを呼び出し続けたら、どこで止まるでしょうか。デモで呼び出しの上限を変え、リセットしてもう一度試してください。実際の API キーは不要です。

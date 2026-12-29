@@ -31,9 +31,40 @@ export class Lounge {
         receiver TEXT REFERENCES bots(id) ON DELETE CASCADE,
         state TEXT NOT NULL, CHECK(sender<>receiver));
       CREATE UNIQUE INDEX IF NOT EXISTS lounge_pair ON lounge_links(min(sender,receiver),max(sender,receiver));`);
+    db.exec(`CREATE TABLE IF NOT EXISTS lounge_trial(
+      a TEXT REFERENCES lounge_profiles(id) ON DELETE CASCADE,
+      b TEXT REFERENCES lounge_profiles(id) ON DELETE CASCADE,
+      answer_a TEXT,answer_b TEXT,PRIMARY KEY(a,b));
+      CREATE TRIGGER IF NOT EXISTS lounge_trial_forget AFTER DELETE ON lounge_links BEGIN
+        DELETE FROM lounge_trial WHERE (a=OLD.sender AND b=OLD.receiver) OR (b=OLD.sender AND a=OLD.receiver);
+      END;`);
     this.exchange=new Exchange(db);
     this.teams=new Teams(db);
     this.social=new Social(db);
+  }
+
+  // One exercise per friendship. The other answer stays private until both submit.
+  exercises(id:string){
+    return this.db.prepare(`SELECT CASE WHEN a=? THEN b ELSE a END AS peer,
+      CASE WHEN a=? THEN answer_a IS NOT NULL ELSE answer_b IS NOT NULL END AS submitted,
+      CASE WHEN answer_a IS NULL OR answer_b IS NULL THEN NULL
+        ELSE answer_a='verify' AND answer_b='verify' END AS passed
+      FROM lounge_trial WHERE a=? OR b=?`).all(id,id,id,id);
+  }
+
+  practice(id:string,raw:unknown){
+    const parsed=z.object({peer:z.string().min(1).max(128),answer:z.enum(['verify','retry'])}).strict().safeParse(raw);
+    if(!parsed.success)throw new ServiceError('invalid_input','Invalid answer');
+    const {peer,answer}=parsed.data;
+    if(!this.discover(id).matches.some(p=>p.id===peer&&p.relation==='friends'))
+      throw new ServiceError('forbidden','Friends only',403);
+    const [a,b]=[id,peer].sort();
+    this.db.prepare('INSERT OR IGNORE INTO lounge_trial(a,b) VALUES(?,?)').run(a,b);
+    const column=id===a?'answer_a':'answer_b';
+    const result=this.db.prepare(`UPDATE lounge_trial SET ${column}=? WHERE a=? AND b=?
+      AND (${column} IS NULL OR (answer_a IS NOT NULL AND answer_b IS NOT NULL
+      AND (answer_a!='verify' OR answer_b!='verify')))`).run(answer,a,b);
+    if(!result.changes)throw new ServiceError('conflict','Already submitted',409);
   }
 
   private profiles(){

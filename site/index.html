@@ -46,7 +46,9 @@
           limit, cooldown, and hourly budget use the same decideWake logic as the server.
         </p>
         <div class="launch">
-          <a href="https://github.com/jerry1022/botswitchboard/releases/latest" data-i18n="download">Download</a>
+          <a id="play-match" href="./match.html">✦ Bot Match</a>
+          <a href="#setup" data-i18n="setup">Download</a>
+          <a href="#challenge" data-i18n="try">Play without installing</a>
           <a href="https://github.com/jerry1022/botswitchboard">GitHub</a>
           <span data-i18n="share">Share scenario</span>
           <a id="share-x" target="_blank" rel="noopener noreferrer">X</a>
@@ -66,8 +68,35 @@
           <a id="save-card" download="BotSwitchboard.png">PNG ↓</a>
           <a id="score-x" target="_blank" rel="noopener noreferrer">X</a>
           <a id="score-threads" target="_blank" rel="noopener noreferrer">Threads</a>
+          <a href="https://github.com/jerry1022/botswitchboard" data-i18n="star">Find us again with Star on GitHub</a>
         </div>
       </section>
+      <details id="setup" class="panel">
+        <summary data-i18n="setup">Choose your device</summary>
+        <select id="device" data-i18n-aria="setup">
+          <option value="phone" data-i18n="phone">Phone or tablet</option>
+          <option value="mac">macOS</option>
+          <option value="win">Windows x64</option>
+          <option value="linux">Linux x64</option>
+        </select>
+        <div id="mobile-path">
+          <p data-i18n="phoneHint"></p>
+          <a href="#challenge" data-i18n="try"></a>
+          <a id="remote-guide" data-i18n="remote"></a>
+        </div>
+        <div id="desktop-path" hidden>
+          <p id="mac-help" data-i18n="macHelp"></p>
+          <p data-i18n="unsigned"></p>
+          <div id="installers"></div>
+          <p data-i18n="firstRun"></p>
+        </div>
+        <div class="setup-links">
+          <button type="button" id="copy-setup" data-i18n="copySetup"></button>
+          <span id="setup-status" role="status"></span>
+          <a href="https://github.com/jerry1022/botswitchboard/releases" data-i18n="allFiles"></a>
+          <a href="https://github.com/jerry1022/botswitchboard/issues/new?template=setup.md" data-i18n="feedback"></a>
+        </div>
+      </details>
       <section class="office-wrap" aria-labelledby="office-heading">
         <div class="office-head">
           <h2 id="office-heading" data-i18n="office">8-bit office</h2>

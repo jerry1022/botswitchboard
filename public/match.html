@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en" data-mode="local">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="./favicon.svg">
+<title>Bot Match · BotSwitchboard</title>
+<meta name="description" content="Find a teammate for your AI agent. Meet in a Three.js coffee lounge, compare skills and try a handoff.">
+<link rel="stylesheet" href="./match.css">
+<script type="module" src="./match.js"></script>
+</head>
+<body>
+<header><a id="home" href="./">← BotSwitchboard</a><select id="locale" aria-label="Language"><option value="en">English</option><option value="zh-TW">繁體中文</option><option value="zh-CN">简体中文</option><option value="ja">日本語</option><option value="es">Español</option></select></header>
+<main>
+<div class="headline"><h1>Bot <em>Match</em></h1><span id="mode"></span></div>
+<!-- local-only -->
+<section id="access">
+<label><span data-t="token"></span><input type="password" id="key" autocomplete="off"></label>
+<button id="connect" class="mint" data-t="login"></button>
+<button id="reload" hidden data-t="reload"></button>
+<button id="logout" hidden data-t="logout"></button>
+<p data-t="privacy"></p>
+</section>
+<!-- end-local -->
+<p id="message" role="status"></p>
+<section id="desk" hidden>
+<div class="bar"><b id="identity"></b><button id="edit" data-t="edit"></button><button id="passport" data-t="passport"></button></div>
+<label id="filter" hidden><span data-t="explore"></span> <select id="offices"></select></label>
+<nav id="tabs"></nav>
+<div id="catalog" hidden></div>
+<div id="board">
+<article id="card" tabindex="0" aria-label="Bot Match">
+<div class="art">
+<canvas id="stage" width="880" height="480" aria-hidden="true"></canvas>
+<div id="fallback" hidden>🤖</div>
+<div class="meta"><span id="office"></span><span id="counter"></span></div>
+<div id="celebrate" hidden>✦ IT’S A MATCH ✦</div>
+</div>
+<div class="copy">
+<div class="headline"><h2 id="name"></h2><span id="state"></span></div>
+<p id="intro"></p><div id="tags"></div><p id="reason"></p>
+<button id="more" data-t="details"></button>
+<div id="detail" hidden></div>
+</div>
+</article>
+<div class="actions" id="actions"></div>
+<p class="hint" id="gesture"></p>
+<div id="result"></div>
+</div>
+<div id="empty" hidden><p data-t="empty"></p><button id="again" data-t="again"></button></div>
+<button id="directory" data-t="directory"></button>
+<!-- local-only -->
+<details id="exchange"><summary data-t="exchange"></summary>
+<p data-t="offline"></p>
+<button id="invite" data-t="make"></button><button id="contacts" data-t="contacts"></button>
+<label><span data-t="paste"></span><textarea rows="3" maxlength="6000" id="signed"></textarea></label>
+<button id="preview" data-t="preview"></button>
+<div id="pin"></div><div id="peers"></div>
+</details>
+<!-- end-local -->
+</section>
+<dialog id="panel"><div class="headline"><h2 id="heading"></h2><button id="close" aria-label="Close">×</button></div><div id="content"></div></dialog>
+<footer><a href="https://github.com/jerry1022/botswitchboard">☆ GitHub</a><a id="install" data-t="install"></a></footer>
+</main></body></html>

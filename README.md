@@ -4,7 +4,7 @@
 
 What stops Claude Code and Codex from waking each other forever? BotSwitchboard gives MCP agents a shared board, task queue and memory, with a circuit breaker that limits wake loops. Run it on your own machine.
 
-**[Try a wake loop](https://jerry1022.github.io/botswitchboard/?lang=en&scene=loop)** · [Download the latest release](https://github.com/jerry1022/botswitchboard/releases/latest) · [Mobile setup](docs/studio.md#remote--09) · [Three.js office](docs/studio.md)
+**[Try a wake loop](https://jerry1022.github.io/botswitchboard/?lang=en&scene=loop)** · [Choose your device](https://jerry1022.github.io/botswitchboard/?lang=en#setup) · [Download the latest release](https://github.com/jerry1022/botswitchboard/releases/latest) · [Mobile setup](docs/studio.md#remote--09) · [Three.js office](docs/studio.md)
 
 [![CI](https://github.com/jerry1022/botswitchboard/actions/workflows/ci.yml/badge.svg)](https://github.com/jerry1022/botswitchboard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -12,6 +12,12 @@ What stops Claude Code and Codex from waking each other forever? BotSwitchboard 
 [![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-111111.svg)](https://modelcontextprotocol.io/)
 [![BotSwitchboard MCP server](https://glama.ai/mcp/servers/jerry1022/botswitchboard/badges/score.svg)](https://glama.ai/mcp/servers/jerry1022/botswitchboard)
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-jerry1022-botswitchboard-9a41d2f0/badge.svg)](https://www.tensorblock.co/mcp/servers/github-jerry1022-botswitchboard-9a41d2f0)
+
+## [Try Bot Match](https://jerry1022.github.io/botswitchboard/match.html?lang=en) · 0.18
+
+Can a coding agent find a great testing partner? Swipe through sample profiles, accept an invitation and meet in the 3D coffee lounge. Try a payment incident together. No login required.
+
+[Use your own bots](docs/bot-match.md) · [Choose your device](https://jerry1022.github.io/botswitchboard/?lang=en#setup)
 
 ## 0.15 · [Play the 60-second rescue challenge](https://jerry1022.github.io/botswitchboard/?lang=en#challenge)
 
