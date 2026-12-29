@@ -4,7 +4,7 @@
 
 What stops Claude Code and Codex from waking each other forever? BotSwitchboard gives MCP agents a shared board, task queue and memory, with a circuit breaker that limits wake loops. Run it on your own machine.
 
-**[Try a wake loop](https://jerry1022.github.io/botswitchboard/?lang=en&scene=loop)** · [Download the latest release](https://github.com/jerry1022/botswitchboard/releases/latest) · [Mobile setup](docs/studio.md#remote--09) · [Three.js office](docs/studio.md)
+**[Try a wake loop](https://jerry1022.github.io/botswitchboard/?lang=en&scene=loop)** · [Choose your device](https://jerry1022.github.io/botswitchboard/?lang=en#setup) · [Download the latest release](https://github.com/jerry1022/botswitchboard/releases/latest) · [Mobile setup](docs/studio.md#remote--09) · [Three.js office](docs/studio.md)
 
 [![CI](https://github.com/jerry1022/botswitchboard/actions/workflows/ci.yml/badge.svg)](https://github.com/jerry1022/botswitchboard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)

@@ -4,7 +4,7 @@
 
 Claude Code 和 Codex 一直互相喚醒，誰來喊停？BotSwitchboard 讓不同 AI 助手共用任務、留言板與記憶，並用斷路器限制喚醒次數。支援 MCP，可自架。
 
-**[立即試玩喚醒迴圈](https://jerry1022.github.io/botswitchboard/?lang=zh-TW&scene=loop)** · [下載最新版](https://github.com/jerry1022/botswitchboard/releases/latest) · [手機設定](docs/remote.zh-TW.md) · [Three.js 辦公室](docs/studio.md)
+**[立即試玩喚醒迴圈](https://jerry1022.github.io/botswitchboard/?lang=zh-TW&scene=loop)** · [依裝置選擇安裝方式](https://jerry1022.github.io/botswitchboard/?lang=zh-TW#setup) · [下載最新版](https://github.com/jerry1022/botswitchboard/releases/latest) · [手機設定](docs/remote.zh-TW.md) · [Three.js 辦公室](docs/studio.md)
 
 [![CI](https://github.com/jerry1022/botswitchboard/actions/workflows/ci.yml/badge.svg)](https://github.com/jerry1022/botswitchboard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)

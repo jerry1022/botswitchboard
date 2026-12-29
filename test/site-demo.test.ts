@@ -262,6 +262,34 @@ describe('browser demo preview server', () => {
     }finally{await browser.close();}
   });
 
+  it.skipIf(!existsSync(chrome))('guides phone visitors to the demo and offers the five published desktop files', {timeout:45000}, async()=>{
+    const port=await listen();
+    const browser=await chromium.launch({executablePath:chrome,args:['--no-sandbox']});
+    try {
+      const page=await browser.newPage({userAgent:'Mozilla/5.0 (Linux; Android 14) Mobile',viewport:{width:360,height:800},reducedMotion:'reduce'});
+      await page.goto('http://127.0.0.1:'+port+'/?lang=zh-TW&secret=omit#setup');
+      expect(await page.isVisible('#mobile-path')).toBe(true);
+      expect(await page.inputValue('#device')).toBe('phone');
+      expect(await page.getAttribute('#remote-guide','href')).toContain('remote.zh-TW.md');
+      await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}));
+      await page.click('#copy-setup');
+      expect(await page.innerText('#setup-status')).toBe('https://jerry1022.github.io/botswitchboard/?lang=zh-TW#setup');
+      for (const [os,files] of Object.entries({mac:['arm64.dmg','x64.dmg'],win:['win-x64.exe'],linux:['linux-x86_64.AppImage','linux-amd64.deb']})){
+        await page.selectOption('#device',os);
+        expect(await page.isVisible('#mobile-path')).toBe(false);
+        expect(await page.isVisible('#mac-help')).toBe(os==='mac');
+        const base='https://github.com/jerry1022/botswitchboard/releases/download/v0.15.0/';
+        expect(await page.locator('#installers a').evaluateAll(links=>links.map(link=>link.getAttribute('href'))))
+          .toEqual([...files.map(file=>base+'BotSwitchboard-0.15.0-'+file),base+'SHA256SUMS.txt']);
+      }
+      for(const lang of ['es','zh-CN','ja','en','zh-TW']){
+        await page.click('[data-lang="'+lang+'"]');
+        expect(await page.inputValue('#device')).toBe('linux');
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(360);
+      }
+    }finally{await browser.close();}
+  });
+
   it('serves only the allowlisted built files', async () => {
     const port = await listen();
     expect((await get(port, '/')).status).toBe(200);
