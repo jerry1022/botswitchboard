@@ -203,7 +203,7 @@
   }
 
   // Pin to a published build. The site can be deployed before a new tag is ready.
-  var release = '0.20.0';
+  var release = '0.21.0';
   var packages = {
     mac: [['Apple Silicon', 'arm64.dmg'], ['Intel', 'x64.dmg']],
     win: [['Windows x64', 'win-x64.exe']],

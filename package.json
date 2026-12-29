@@ -1,6 +1,6 @@
 {
   "name": "botswitchboard",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "description": "Self-hosted Remote MCP switchboard for multi-vendor AI agents.",
   "license": "MIT",
   "type": "module",
@@ -18,6 +18,9 @@
     "public/",
     "README.md",
     "README.zh-TW.md",
+    "README.zh-CN.md",
+    "README.ja.md",
+    "README.es.md",
     "LICENSE",
     "CHANGELOG.md",
     "glama.json"
