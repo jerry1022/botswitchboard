@@ -203,7 +203,7 @@
   }
 
   // Pin to a published build. The site can be deployed before a new tag is ready.
-  var release = '0.15.0';
+  var release = '0.18.0';
   var packages = {
     mac: [['Apple Silicon', 'arm64.dmg'], ['Intel', 'x64.dmg']],
     win: [['Windows x64', 'win-x64.exe']],
@@ -250,6 +250,7 @@
   }
 
   function applyI18n() {
+    $('play-match').href='./match.html?lang='+state.lang;
     refreshSetup();
     showChallenge();
     document.documentElement.lang = state.lang === 'zh-TW' ? 'zh-Hant' : state.lang;

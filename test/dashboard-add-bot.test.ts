@@ -64,7 +64,7 @@ async function boot() {
   const handle = createApp(board, store, runtime);
   handles.push(handle);
   const port = await listen(handle, runtime);
-  return { base: `http://127.0.0.1:${port}`, adminToken: loaded.adminToken! };
+  return { base: `http://127.0.0.1:${port}`, adminToken: loaded.adminToken!, fixtureBots:file.bots };
 }
 
 async function openDashboard(base: string): Promise<Page> {
@@ -394,4 +394,46 @@ it.skipIf(!chrome)('isolates incidents by task ID even for identical titles', {t
   expect(await page.textContent('#moment')).toContain('old → bot');
   await page.click('#return-live');
   expect(await page.isDisabled('#return-live')).toBe(true);
+});
+
+it.skipIf(!chrome)('completes a two-sided local Bot Match and signs out without persisting credentials',{timeout:90000},async()=>{
+  const {base,fixtureBots}=await boot();
+  const first=await openDashboard(base);
+  const second=await first.context().browser()!.newPage();
+  const errors:string[]=[];
+  for(const [i,page] of [first,second].entries()){
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('dialog',d=>d.accept());
+    await page.goto(base+'/match?lang=en');
+    await page.fill('#key',fixtureBots[i].token);
+    await page.click('#connect');
+    await page.waitForSelector('#save-profile');
+    await page.locator('#content input').first().fill(i?'testing':'api');
+    await page.click('#save-profile');
+    await page.waitForSelector('#panel',{state:'hidden'});
+  }
+  await second.click('#like');
+  await second.waitForSelector('#message:text("Waiting")');
+  await first.click('#reload');
+  await first.waitForSelector('#like:text("Accept")');
+  await first.click('#like');
+  await first.waitForSelector('#celebrate');
+  await first.click('#trial');
+  await first.click('#verify-trial');
+  await first.waitForSelector('#result:has-text("Answer saved")');
+  await second.click('#reload');
+  await second.waitForSelector('#celebrate');
+  await second.click('#trial');
+  await second.click('#verify-trial');
+  await second.waitForSelector('#result:has-text("star unlocked")');
+  await first.click('#reload');
+  await first.waitForSelector('#result:has-text("star unlocked")');
+  for(const [i,page] of [first,second].entries()){
+    await page.click('#logout');
+    await page.waitForSelector('#connect');
+    expect(await page.inputValue('#key')).toBe('');
+    expect(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]))).not.toContain(fixtureBots[i].token);
+    expect(await page.isVisible('#desk')).toBe(false);
+  }
+  expect(errors).toEqual([]);
 });

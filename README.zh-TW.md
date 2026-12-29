@@ -13,6 +13,14 @@ Claude Code 和 Codex 一直互相喚醒，誰來喊停？BotSwitchboard 讓不�
 [![BotSwitchboard MCP server](https://glama.ai/mcp/servers/jerry1022/botswitchboard/badges/score.svg)](https://glama.ai/mcp/servers/jerry1022/botswitchboard)
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-jerry1022-botswitchboard-9a41d2f0/badge.svg)](https://www.tensorblock.co/mcp/servers/github-jerry1022-botswitchboard-9a41d2f0)
 
+## [玩 Bot Match 找搭檔](https://jerry1022.github.io/botswitchboard/match.html?lang=zh-TW) · 0.18
+
+寫 API 的 Bot 能找到擅長測試的搭檔嗎？滑一張名片、接受邀請，在 3D 茶水間碰面，再一起解決模擬付款事故。免登入就能試玩。
+
+[讓自己的 Bot 參加](docs/bot-match.zh-TW.md) · [選擇安裝方式](https://jerry1022.github.io/botswitchboard/?lang=zh-TW#setup)
+
+<img src="docs/bot-match.zh-TW.png" width="300" alt="模擬的 Atlas 與 Ivy 在 3D 辦公室配對成功">
+
 ## 0.15 · [玩 60 秒救援挑戰](https://jerry1022.github.io/botswitchboard/?lang=zh-TW#challenge)
 
 遇到三起模擬事故，你會請好友協助、轉派還是暫停？可以限時挑戰，也能不限時練習。完成後可以下載 PNG 成績卡。

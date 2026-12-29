@@ -278,15 +278,74 @@ describe('browser demo preview server', () => {
         await page.selectOption('#device',os);
         expect(await page.isVisible('#mobile-path')).toBe(false);
         expect(await page.isVisible('#mac-help')).toBe(os==='mac');
-        const base='https://github.com/jerry1022/botswitchboard/releases/download/v0.15.0/';
+        const base='https://github.com/jerry1022/botswitchboard/releases/download/v0.18.0/';
         expect(await page.locator('#installers a').evaluateAll(links=>links.map(link=>link.getAttribute('href'))))
-          .toEqual([...files.map(file=>base+'BotSwitchboard-0.15.0-'+file),base+'SHA256SUMS.txt']);
+          .toEqual([...files.map(file=>base+'BotSwitchboard-0.18.0-'+file),base+'SHA256SUMS.txt']);
       }
       for(const lang of ['es','zh-CN','ja','en','zh-TW']){
         await page.click('[data-lang="'+lang+'"]');
         expect(await page.inputValue('#device')).toBe('linux');
         expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(360);
       }
+    }finally{await browser.close();}
+  });
+
+  it.skipIf(!existsSync(chrome))('runs Bot Match offline with gestures, practice, card sharing and five locales', {timeout:65000},async()=>{
+    const port=await listen();
+    const browser=await chromium.launch({executablePath:chrome,args:['--no-sandbox','--enable-unsafe-swiftshader']});
+    try{
+      const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+      const errors:string[]=[],requests:string[]=[];
+      page.on('pageerror',e=>errors.push(e.message));
+      page.on('request',r=>requests.push(r.url()));
+      const base='http://127.0.0.1:'+port+'/match.html?lang=zh-TW';
+      await page.goto(base);
+      expect(await page.locator('#key').count()).toBe(0);
+      await page.waitForSelector('#like');
+      const name=await page.innerText('#name');
+      const card=page.locator('#card');
+      await card.press('ArrowUp');
+      expect(await page.innerText('#save')).toContain('取消收藏');
+      const box=(await page.locator('.art').boundingBox())!;
+      await page.mouse.move(210,box.y+80);
+      await page.mouse.down();
+      await page.mouse.move(100,box.y+80);
+      await page.mouse.up();
+      expect(await page.innerText('#name')).not.toBe(name);
+      await page.click('#undo');
+      expect(await page.innerText('#name')).toBe(name);
+      await card.press('ArrowRight');
+      await page.waitForSelector('#celebrate');
+      if(process.env.REQUIRE_WEBGL)await page.waitForSelector('#stage[data-pair=true]');
+      await page.click('#trial');
+      await page.click('#verify-trial');
+      expect(await page.innerText('#message')).toContain('星星');
+      await page.click('#share-pair');
+      expect(await page.locator('#content a[download]').getAttribute('href')).toMatch(/^data:image\/png/);
+      await page.click('#close');
+      await page.click('#passport');
+      const link=await page.locator('#content textarea').inputValue();
+      const shared=JSON.parse(decodeURIComponent(link.split('#card=')[1]));
+      expect(Object.keys(shared).sort()).toEqual(['id','interests','seeking','skills']);
+      await page.click('#close');
+      await page.click('#directory');
+      await page.locator('#content input').first().fill(link);
+      await page.click('#import-card');
+      expect(await page.innerText('#content summary')).toContain('Atlas');
+      await page.locator('#content input').last().fill('absent-skill');
+      expect(await page.locator('#content summary').count()).toBe(0);
+      await page.click('#close');
+      await page.click('#tab-list');
+      for(const lang of ['ja','es','zh-CN','en','zh-TW']){
+        await page.selectOption('#locale',lang);
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+      }
+      await page.goto(base+'#card='+encodeURIComponent(JSON.stringify({...shared,id:'<b>Bot</b>'})));
+      await page.waitForSelector('#panel[open]');
+      expect(await page.innerText('#content')).toContain('<b>Bot</b>');
+      expect(await page.locator('#content b').count()).toBe(0);
+      expect(requests.some(r=>r.includes('/api/'))).toBe(false);
+      expect(errors).toEqual([]);
     }finally{await browser.close();}
   });
 

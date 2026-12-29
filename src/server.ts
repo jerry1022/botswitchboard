@@ -257,6 +257,40 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     streams.add(res);
     res.once('close', () => streams.delete(res));
   });
+  // Only on the local dashboard. Derive the actor from the bearer, never the card.
+  app.post('/api/match/:kind', async (req,res,next)=>{
+    res.set('Cache-Control','no-store');
+    const actor=req.get('authorization') && authenticate(req);
+    if(!actor){res.status(401).json({error:'unauthorized'});return;}
+    const {id}=actor;
+    try {
+      switch(req.params.kind){
+        case 'exchange':
+          res.json(await switchboard.exchange(id,req.body));
+          return;
+        case 'friend':
+          await switchboard.lounge(id,req.body);
+          break;
+        case 'trial':
+          await switchboard.practice(id,req.body);
+          break;
+        case 'team':
+          await switchboard.team(id,req.body);
+          break;
+        case 'view': break;
+        default: res.status(404).json({error:'not_found'});return;
+      }
+      const view=await switchboard.matchView(id);
+      const tasks=view.self?.autoTeam ? await switchboard.listBoardTasks(id,{claimedBy:'me',limit:100}) : [];
+      const available=tasks.filter(t=>['claimed','in_progress'].includes(t.status)&&!store.lounge.teams.started(t.id))
+        .map(({id,title})=>({id,title}));
+      // Exclude chat, coffee, private work messages and checkpoints from card data.
+      res.json({id,...view,available});
+    } catch(error){
+      if(error instanceof Error && error.name==='ZodError'){res.status(400).json({error:'invalid_input'});return;}
+      next(error);
+    }
+  });
   app.get('/api/admin/checkup', (req, res) => {
     if (!requireAdmin(req,res)) return;
     const channel = String(req.query.channel ?? 'general');
@@ -1268,7 +1302,9 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   app.get('/dashboard.css', (_req, res) => sendAsset(res, 'dashboard.css', 'text/css; charset=utf-8'));
   app.get('/studio', (_req, res) => sendAsset(res, 'studio.html', 'text/html; charset=utf-8'));
   app.get('/studio.css', (_req, res) => sendAsset(res, 'studio.css', 'text/css; charset=utf-8'));
-  for (const file of ['studio.js', 'loft.js', 'relations.js']) {
+  app.get('/match', (_req,res)=>sendAsset(res,'match.html','text/html; charset=utf-8'));
+  app.get('/match.css', (_req,res)=>sendAsset(res,'match.css','text/css; charset=utf-8'));
+  for (const file of ['match.js','match-stage.js','match-copy.js','studio.js', 'loft.js', 'relations.js']) {
     app.get('/' + file, (_req, res) => sendAsset(res, file, 'text/javascript; charset=utf-8'));
   }
   for (const file of ['three.module.min.js', 'three.core.min.js']) {

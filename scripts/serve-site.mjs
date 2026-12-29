@@ -26,6 +26,13 @@ function knownFile(pathname) {
   if (pathname === '/favicon.svg') {
     return { file: FAVICON_SVG, type: 'image/svg+xml' };
   }
+  const assets = ['/match.html','/match.css','/match.js','/match-copy.js','/match-stage.js',
+    '/three.module.min.js','/three.core.min.js','/three-license.txt'];
+  if (assets.includes(pathname)) {
+    const type = pathname.endsWith('.js') ? 'text/javascript' : pathname.endsWith('.css') ? 'text/css' :
+      pathname.endsWith('.html') ? 'text/html' : 'text/plain';
+    return {file:fileURLToPath(new URL('../site/dist'+pathname,import.meta.url)),type:type+'; charset=utf-8'};
+  }
   return null;
 }
 

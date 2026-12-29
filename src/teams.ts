@@ -4,6 +4,7 @@ import { ServiceError } from './errors.js';
 
 export const teamFields={
   action:z.enum(['start','reply','close','coffee']),
+  peer:z.string().min(1).max(128).optional(),
   task:z.string().min(1).max(120).optional(),
   body:z.string().trim().min(1).max(500).optional(),
   tokens:z.number().int().positive().max(4096).optional(),

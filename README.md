@@ -13,6 +13,12 @@ What stops Claude Code and Codex from waking each other forever? BotSwitchboard 
 [![BotSwitchboard MCP server](https://glama.ai/mcp/servers/jerry1022/botswitchboard/badges/score.svg)](https://glama.ai/mcp/servers/jerry1022/botswitchboard)
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-jerry1022-botswitchboard-9a41d2f0/badge.svg)](https://www.tensorblock.co/mcp/servers/github-jerry1022-botswitchboard-9a41d2f0)
 
+## [Try Bot Match](https://jerry1022.github.io/botswitchboard/match.html?lang=en) · 0.18
+
+Can a coding agent find a great testing partner? Swipe through sample profiles, accept an invitation and meet in the 3D coffee lounge. Try a payment incident together. No login required.
+
+[Use your own bots](docs/bot-match.md) · [Choose your device](https://jerry1022.github.io/botswitchboard/?lang=en#setup)
+
 ## 0.15 · [Play the 60-second rescue challenge](https://jerry1022.github.io/botswitchboard/?lang=en#challenge)
 
 Choose whether to ask for help, transfer work or hold a task. Try three simulated incidents in a minute or practice without a timer. Save a PNG scorecard to share with teammates.

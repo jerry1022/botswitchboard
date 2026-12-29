@@ -1137,7 +1137,7 @@ export class Switchboard {
               return 20*task.tags.filter(tag=>p.skills.includes(tag.toLowerCase())).length+
                 (history?.affinity||0)/10+p.score+Number(style)*2-(loads.get(p.id)||0);
             };
-            helper=view.matches.filter(p=>p.relation==='friends'&&p.autoTeam&&eligible(p.id,task.channel))
+            helper=view.matches.filter(p=>(!input.peer||p.id===input.peer)&&p.relation==='friends'&&p.autoTeam&&eligible(p.id,task.channel))
               .sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0]?.id;
           }else if(input.action==='reply'){
             const pair=view.active.find(r=>r.task===task.id);
@@ -1147,6 +1147,24 @@ export class Switchboard {
         }
         return this.teamView(id);
       });
+    });
+  }
+
+  practice(id:string,raw:unknown){
+    return this.enqueue(async()=>{
+      const store=this.options.store;
+      if(this.requireBot(id).paused||store.getKillSwitch().wakesPaused)throw new ServiceError('paused','Practice paused',403);
+      store.transaction(()=>store.lounge.practice(id,raw));
+    });
+  }
+
+  matchView(id:string){
+    return this.enqueue(async()=>{
+      this.requireBot(id);
+      const view=this.teamView(id);
+      const trials=this.options.store.lounge.exercises(id);
+      return {self:view.self,matches:view.matches,partners:view.partners,trials,
+        active:view.active.map(({task,lead,helper,turns,title})=>({task,lead,helper,turns,title}))};
     });
   }
 

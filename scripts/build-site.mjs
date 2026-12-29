@@ -53,4 +53,19 @@ for (const file of ['index.html', 'styles.css', 'favicon.svg']) {
   cpSync(resolve(site, file), resolve(dist, file));
 }
 
+// Deploy only the simulated variant. No workspace credentials or API connections.
+const publicDir = resolve(root,'public');
+const matchPage = readFileSync(resolve(publicDir,'match.html'),'utf8')
+  .replace('data-mode="local"','data-mode="demo"')
+  .replace(/<!-- local-only -->[\s\S]*?<!-- end-local -->/g,'')
+  .replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">`);
+writeFileSync(resolve(dist,'match.html'), matchPage);
+for (const file of ['match.css','match.js','match-copy.js','match-stage.js']) {
+  cpSync(resolve(publicDir,file),resolve(dist,file));
+}
+for (const file of ['three.module.min.js','three.core.min.js']) {
+  cpSync(resolve(root,'node_modules/three/build',file),resolve(dist,file));
+}
+cpSync(resolve(root,'node_modules/three/LICENSE'),resolve(dist,'three-license.txt'));
+
 process.stdout.write(`built ${resolve(dist, 'index.html')}\n`);
