@@ -268,3 +268,7 @@ button:focus-visible, input:focus-visible, a:focus-visible, canvas:focus-visible
 @media (max-width: 860px) {
   .sliders, .panels { grid-template-columns: 1fr; }
 }
+
+.topbar, .lang { flex-wrap: wrap; }
+.launch { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-top:16px; }
+.launch a { color:#84f5ce; padding:8px 4px; text-underline-offset:4px; }

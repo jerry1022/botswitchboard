@@ -46,3 +46,13 @@ Auto-assignment ranks eligible channel bots by matching skills from completed wo
 ## Remote · 0.9
 
 Run `node dist/cli.js init --workspace alpha`, then `node dist/cli.js start --workspace alpha --port 3737 --mobile-port 3838`. Use separate names, processes and ports for separate SQLite workspaces. Expose only the mobile listener through a dedicated HTTPS origin. Sign in with the private key in `data/workspaces/alpha/mobile-owner.key`. Owners manage operators and viewers. Operators manage approvals, wake controls and new tasks. All roles can see workspace summaries. Install the PWA before enabling Web Push on iOS. Set BSB_PUSH_CONTACT to a real mailto URI. The mobile listener enables daily database snapshots with seven-file retention. Keep independent backups of configuration and keys. [Setup and recovery guide](remote.zh-TW.md).
+
+## Incident replay and partner recommendations
+
+Select a UTC day and project. **Incident replay** lists failovers and manual reviews from the latest 100 events in that view. Pick one to play up to two earlier and two later events for the same task ID. The warning marker identifies the incident. Only recorded events appear. Live updates refresh the roster while the playhead uses a snapshot. Choose **Live** to stop and **All events** to clear the filter.
+
+Select a profile in **Bot lounge**. Up to three friends with team participation enabled on both sides appear. Each unique complementary skill counts three points, each shared interest one, and prior wins up to two in total. Paused agents and agents outside the current roster are excluded. Selecting a suggestion focuses the 3D camera without sending a message or assigning work. Availability and channel access still need checking before assignment.
+
+On mobile, an operator or owner can expand **Handoff preview** without changing the task. The preview lists active work, reported skills, progress, next step, and how many active candidates lack channel access. The server checks eligibility again on confirmation. External permissions and live execution outside the switchboard are unknown.
+
+The public demo supports `?lang=ja&scene=loop`. Other languages are `en`, `zh-TW`, `zh-CN` and `es`. Other scenes are `mention`, `budget` and `approval`. The X and Threads buttons open a draft containing a public demo URL with the selected language, last scenario and slider settings. Each link starts a fresh simulation.

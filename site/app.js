@@ -48,14 +48,31 @@
     return BOTS[0];
   }
 
+  var params = new URLSearchParams(location.search);
+  var scenarios = { loop: 'ping-pong', budget: 'budget-burst', approval: 'ask-approval', mention: 'mention-codex' };
+  var scene = Object.hasOwn(scenarios, params.get('scene')) ? params.get('scene') : null;
+
+  // Only public simulation controls can leave the demo in a share link.
+  function updateLinks() {
+    var query = new URLSearchParams({ lang: state.lang, scene: scene || 'loop' });
+    ['max-hops', 'cooldown', 'budget'].forEach(function (id) { query.set(id, $(id).value); });
+    var label = $(scenarios[scene || 'loop']).textContent.trim();
+    var post = encodeURIComponent(t('intro') + ' · ' + label + '\nhttps://jerry1022.github.io/botswitchboard/?' + query);
+    $('share-x').href = 'https://twitter.com/intent/tweet?text=' + post;
+    $('share-threads').href = 'https://www.threads.com/intent/post?text=' + post;
+  }
+
   function detectLang() {
+    if (Object.hasOwn(DEMO_I18N, params.get('lang'))) return params.get('lang');
     try {
       var stored = localStorage.getItem(LANG_KEY);
-      if (stored === 'zh-TW' || stored === 'en') return stored;
+      if (Object.hasOwn(DEMO_I18N, stored)) return stored;
     } catch (err) {
       /* private mode */
     }
     var nav = String(navigator.language || navigator.userLanguage || 'en').toLowerCase();
+    if (/^zh-(hans|cn|sg)/.test(nav)) return 'zh-CN';
+    if (/^(ja|es)(-|$)/.test(nav)) return nav.slice(0, 2);
     return nav.indexOf('zh') === 0 ? 'zh-TW' : 'en';
   }
 
@@ -68,7 +85,7 @@
   }
 
   function applyI18n() {
-    document.documentElement.lang = state.lang === 'zh-TW' ? 'zh-Hant' : 'en';
+    document.documentElement.lang = state.lang === 'zh-TW' ? 'zh-Hant' : state.lang;
     document.title = 'BotSwitchboard — ' + t('tagline');
     var nodes = document.querySelectorAll('[data-i18n]');
     for (var i = 0; i < nodes.length; i += 1) {
@@ -78,15 +95,16 @@
     for (var j = 0; j < labeled.length; j += 1) {
       labeled[j].setAttribute('aria-label', t(labeled[j].getAttribute('data-i18n-aria')));
     }
-    $('lang-en').setAttribute('aria-pressed', state.lang === 'en' ? 'true' : 'false');
-    $('lang-zh').setAttribute('aria-pressed', state.lang === 'zh-TW' ? 'true' : 'false');
+    document.querySelectorAll('[data-lang]').forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.dataset.lang === state.lang));
+    });
     $('lang-switch').setAttribute('aria-label', t('language'));
     $('kill-switch').textContent = state.paused ? t('resumeWakes') : t('pauseWakes');
     render();
   }
 
   function setLang(lang) {
-    state.lang = lang === 'zh-TW' ? 'zh-TW' : 'en';
+    state.lang = Object.hasOwn(DEMO_I18N, lang) ? lang : 'en';
     persistLang(state.lang);
     applyI18n();
   }
@@ -250,6 +268,7 @@
   }
 
   function render() {
+    updateLinks();
     $('max-hops-out').textContent = String(state.maxHops);
     $('cooldown-out').textContent = String(state.cooldownSeconds);
     $('budget-out').textContent = String(state.maxWakesPerHour);
@@ -472,8 +491,12 @@
   }
 
   function bind() {
-    $('lang-en').addEventListener('click', function () { setLang('en'); });
-    $('lang-zh').addEventListener('click', function () { setLang('zh-TW'); });
+    Object.keys(scenarios).forEach(function (name) {
+      $(scenarios[name]).addEventListener('click', function () { scene = name; });
+    });
+    document.querySelectorAll('[data-lang]').forEach(function (button) {
+      button.addEventListener('click', function () { setLang(button.dataset.lang); });
+    });
     $('max-hops').addEventListener('input', function () { readControls(); render(); });
     $('cooldown').addEventListener('input', function () { readControls(); render(); });
     $('budget').addEventListener('input', function () { readControls(); render(); });
@@ -498,6 +521,7 @@
       render();
     });
     $('reset').addEventListener('click', function () {
+      scene = null;
       readControls();
       seed();
       pushLog('ok', 'logReset');
@@ -513,10 +537,16 @@
   }
 
   state.lang = detectLang();
+  ['max-hops', 'cooldown', 'budget'].forEach(function (id) {
+    var input = $(id);
+    var value = Number(params.get(id));
+    if (params.get(id) && Number.isInteger(value) && value >= +input.min && value <= +input.max) input.value = value;
+  });
   readControls();
   seed();
   bind();
   applyI18n();
+  if (scene) $(scenarios[scene]).click();
   if (!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
     window.requestAnimationFrame(loop);
   }

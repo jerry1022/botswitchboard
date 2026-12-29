@@ -157,7 +157,7 @@ export class Studio {
       count(*)-count(micros) AS unpriced
       FROM usage_events u JOIN board_tasks t ON t.id=u.task
       WHERE at>=? AND at<? AND (?='' OR t.channel=?) GROUP BY bot`).all(start,end,channel,channel);
-    const events = this.db.prepare(`SELECT h.seq,h.at,h.owner,h.status,h.reason,t.title,t.channel,
+    const events = this.db.prepare(`SELECT h.seq,h.task_id AS taskId,h.at,h.owner,h.status,h.reason,t.title,t.channel,
       CASE WHEN h.status IN ('claimed','in_progress') AND h.owner IS NOT NULL THEN
         (SELECT CASE WHEN prior.status IN ('claimed','in_progress') THEN prior.owner END FROM task_history prior
           WHERE prior.task_id=h.task_id AND prior.seq<h.seq

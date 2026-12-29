@@ -586,7 +586,7 @@
   function clock(iso) {
     var date = new Date(iso);
     if (Number.isNaN(date.getTime())) return '';
-    return date.toLocaleString(state.lang === 'zh-TW' ? 'zh-TW' : 'en-GB', {
+    return date.toLocaleString(state.lang === 'en' ? 'en-GB' : state.lang, {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',

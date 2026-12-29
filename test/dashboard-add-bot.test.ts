@@ -297,7 +297,20 @@ it.skipIf(!chrome)('opens Studio, switches floors, builds a flow and exports a d
     data.lounge.partners=[{a:'agent-0',b:'agent-1',wins:1,affinity:10,recent:['Design review']}];
     await route.fulfill({response:res,json:data});
   });
+  await page.click('#lang-ja');
+  expect(await page.getAttribute('html','lang')).toBe('ja');
   await page.click('#view-studio');
+  await page.waitForSelector('#matches button');
+  expect(await page.textContent('#matches')).toContain('agent-1');
+  expect(await page.textContent('#matches')).not.toContain('agent-8');
+  const draft = page.locator('#steps .step:last-child input').first();
+  await draft.fill('Keep my notes');
+  await page.selectOption('#lang','es');
+  await page.waitForSelector('#matches button:has-text("Completadas juntos")');
+  await page.selectOption('#lang','en');
+  await page.waitForSelector('#matches button:has-text("Completed together")');
+  expect(await draft.inputValue()).toBe('Keep my notes');
+  expect(await page.locator('#steps input').first().inputValue()).toBe('Plan');
   await page.waitForSelector('#team .member');
   await page.waitForSelector('#network svg');
   await page.waitForSelector('#pair-list .paired');
@@ -356,4 +369,24 @@ it.skipIf(!chrome)('opens Studio, switches floors, builds a flow and exports a d
     expect(readFileSync(await download.path(), 'utf8')).toBe(report);
   }
   expect(errors).toEqual([]);
+});
+
+it.skipIf(!chrome)('isolates incidents by task ID even for identical titles', {timeout:45000}, async()=>{
+  const {base}=await boot();
+  const page=await openDashboard(base);
+  await page.route('**/api/studio?*', async route=>{
+    const res=await route.fetch(), data=await res.json();
+    data.events=['updated','failover','updated','created'].map((reason,i)=>({
+      seq:4-i,taskId:i===2?'other':'same',reason,title:'Build',channel:'general',
+      at:'2026-01-01T00:00:00Z',owner:'bot',status:'claimed',previous:i===1?'old':null
+    }));
+    await route.fulfill({response:res,json:data});
+  });
+  await page.goto(base+'/studio?lang=en');
+  await page.selectOption('#incident','3');
+  await page.waitForFunction(()=>document.querySelector('#moment')?.textContent?.includes('⚠'));
+  expect(await page.textContent('#moment')).toContain('2/3');
+  expect(await page.textContent('#moment')).toContain('old → bot');
+  await page.click('#return-live');
+  expect(await page.isDisabled('#return-live')).toBe(true);
 });

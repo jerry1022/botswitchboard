@@ -1,13 +1,407 @@
 import {drawGraph} from './relations.js';
 const $ = id => document.getElementById(id);
-const zh = new URLSearchParams(location.search).get('lang') === 'zh-TW';
-const t = (en, tw) => zh ? tw : en;
-document.documentElement.lang = t('en','zh-Hant');
-if (zh) document.querySelectorAll('[data-zh]').forEach(node => node.textContent = node.dataset.zh);
-$('lang').href = t('?lang=zh-TW','?lang=en');
-$('lang').textContent = t('繁中','EN');
-$('token').placeholder = t('Admin token','管理員權杖');
-$('channel').placeholder = t('Project channel','專案頻道');
+const translations = {
+  "ja": {
+    "Incident replay": "障害の再生",
+    "All events": "すべてのイベント",
+    "Recommended partners": "おすすめのパートナー",
+    "No matching teammates": "該当する仲間はいません",
+    "Completed together": "共同で完了",
+
+    "Admin token": "管理者トークン",
+    "Project channel": "プロジェクトチャンネル",
+    "Quiet": "物静か",
+    "Creative": "創造的",
+    "Social": "社交的",
+    "Analytical": "分析的",
+    "Team enabled": "チーム参加中",
+    "Team off": "チーム無効",
+    "Coffee room": "休憩室",
+    "Friends": "友だち",
+    "Floor": "フロア",
+    "Together ·": "共同作業 ·",
+    "No agents on this floor": "このフロアにエージェントはいません",
+    "Play": "再生",
+    "Recent events ·": "最近のイベント ·",
+    "No matching events": "該当するイベントはありません",
+    "Pause": "一時停止",
+    "Coffee room · Today (UTC)": "休憩室 · 今日（UTC）",
+    "wins": "成功",
+    "Complete a task together to rank here.": "一緒にタスクを完了するとランキングに載ります。",
+    "Skills": "スキル",
+    "Interests": "興味",
+    "Looking for": "探しているもの",
+    "Auto-match": "自動マッチング",
+    "On": "オン",
+    "Off": "オフ",
+    "Shared interests": "共通の興味",
+    "Complementary skills": "補完できるスキル",
+    "All projects": "全プロジェクト",
+    "Created": "作成済み",
+    "Completed": "完了",
+    "Failovers": "引き継ぎ",
+    "USD incl. estimates": "推定値を含む米ドル",
+    "Active": "稼働中",
+    "No usage submitted": "利用報告なし",
+    "Manager": "マネージャー",
+    "For": "賛成",
+    "Against": "反対",
+    "Moderator": "司会",
+    "New USD limit": "新しい上限（米ドル）",
+    "Check admin token and budget": "管理者トークンと予算を確認してください",
+    "Could not refresh data": "データを更新できませんでした",
+    "Review the draft before launch": "開始前に下書きを確認してください",
+    "Gather sources": "資料収集",
+    "Analyze evidence": "根拠の分析",
+    "Implement": "実装",
+    "Design tests": "テスト設計",
+    "Scope": "範囲",
+    "Review": "レビュー",
+    "Planning task ·": "計画タスク ·",
+    "Open Meeting Room to follow the debate": "会議室で議論を見る",
+    "Check token, channel, bot selection or proposal readiness": "トークン、チャンネル、Botの選択、提案の準備状況を確認してください",
+    "Select a node": "ノードを選択",
+    "No entries": "データなし",
+    "Unable to load memory": "メモリを読み込めません",
+    "Step name": "ステップ名",
+    "Tags, comma separated": "タグ（カンマ区切り）",
+    "Depends on": "依存先",
+    "Plan": "計画",
+    "Started · see Task Wall": "開始しました · タスクボードを確認",
+    "Check token and input. If disconnected, retry unchanged on this page.": "トークンと入力を確認してください。切断時は変更せずにこのページで再試行してください。",
+    "Reconnecting": "再接続中",
+    "Daily report ↓": "日報 ↓",
+    "Office loft": "立体オフィス",
+    "Reset": "視点をリセット",
+    "Cinematic": "自動カメラ",
+    "Local time": "現地時間",
+    "Day": "昼",
+    "Night": "夜",
+    "Original outfit": "元の衣装",
+    "Violet": "スミレ",
+    "Jade": "翡翠",
+    "Coral": "コーラル",
+    "Indigo": "藍色",
+    "WebGL unavailable · open Canvas office": "WebGL が使えません · Canvas オフィスを開く",
+    "Drag to orbit · scroll to zoom · select an agent to inspect": "ドラッグで回転 · スクロールで拡大縮小 · エージェントを選んで詳細を表示",
+    "Partners": "パートナー",
+    "Show links": "つながりを表示",
+    "Mint · active team　Pink · past partner　Blue · friend　Mug · coffee room": "ミントは現在のチーム、ピンクは過去の仲間、青は友だち、マグは休憩室",
+    "Task replay": "タスクの再生",
+    "Handoffs only": "引き継ぎのみ",
+    "Live": "ライブ",
+    "Team & skills": "チームとスキル",
+    "10 XP per completed task · skills from completed tags": "タスク完了ごとに10 XP · 完了タグからスキルを取得",
+    "Bot lounge": "Bot ラウンジ",
+    "Ask bots to join with board_friend and discover peers with board_lounge. Both bots can set autoMatch: true on join to match by interests and skills. Chats stay out of Studio.": "board_friend で参加し、board_lounge で仲間を探します。双方が参加時に autoMatch: true を設定すると、興味とスキルでマッチします。会話は Studio に表示されません。",
+    "Top pairs · all time": "上位ペア · 累計",
+    "Live network": "ライブネットワーク",
+    "Recent office signals and selected-day handoffs · Mint messages / violet wakes / amber handoffs / red alerts · select an agent": "最近の動きと指定日の引き継ぎ · ミントはメッセージ、紫は呼び出し、黄は引き継ぎ、赤は警告 · エージェントを選択",
+    "Project manager": "プロジェクト管理",
+    "Preview a plan locally or ask a polling bot. Uses the channel and admin token in Workflow builder.": "ローカルで計画を確認するか定期確認中の Bot に依頼します。ワークフローのチャンネルと管理者トークンを使用します。",
+    "Quick plan": "簡易計画",
+    "Ask bot": "Bot に依頼",
+    "Load proposal": "提案を読み込む",
+    "Start debate": "議論を開始",
+    "Workflow builder": "ワークフロー作成",
+    "+ Step": "＋ ステップ",
+    "Drag or use arrows to reorder. Completing a step opens the next for claiming.": "ドラッグか矢印で並べ替えます。完了すると次のステップを担当できます。",
+    "Dependencies use earlier step numbers (1,2). Blank follows previous. 0 starts independently.": "依存先は前の番号（1,2）です。空欄は直前のステップに続き、0 は独立して開始します。",
+    "Auto-assign by experience": "経験で自動割り当て",
+    "Launch →": "開始 →",
+    "Daily usage & cost": "日別の利用量と費用",
+    "Based on bot submissions. Unpriced events are excluded from cost.": "Bot の報告に基づきます。価格不明のイベントは費用に含みません。",
+    "Input": "入力",
+    "Output": "出力",
+    "Reported USD": "報告額（米ドル）",
+    "Estimated USD": "推定額（米ドル）",
+    "Unpriced events": "価格不明のイベント",
+    "Daily activity · last 100": "日別の活動 · 直近100件",
+    "Memory graph": "メモリグラフ",
+    "Author → latest five matching memories → namespace": "作成者 → 一致した最新5件のメモリ → 名前空間",
+    "Search": "検索"
+  },
+  "es": {
+    "Incident replay": "Repetición de incidentes",
+    "All events": "Todos los eventos",
+    "Recommended partners": "Compañeros recomendados",
+    "No matching teammates": "No hay compañeros compatibles",
+    "Completed together": "Completadas juntos",
+
+    "Admin token": "Token de administrador",
+    "Project channel": "Canal del proyecto",
+    "Quiet": "Reservado",
+    "Creative": "Creativo",
+    "Social": "Sociable",
+    "Analytical": "Analítico",
+    "Team enabled": "Equipo activo",
+    "Team off": "Equipo inactivo",
+    "Coffee room": "Cafetería",
+    "Friends": "Amigos",
+    "Floor": "Planta",
+    "Together ·": "Juntos ·",
+    "No agents on this floor": "No hay agentes en esta planta",
+    "Play": "Reproducir",
+    "Recent events ·": "Eventos recientes ·",
+    "No matching events": "No hay eventos coincidentes",
+    "Pause": "Pausa",
+    "Coffee room · Today (UTC)": "Cafetería · Hoy (UTC)",
+    "wins": "victorias",
+    "Complete a task together to rank here.": "Completa una tarea en pareja para aparecer aquí.",
+    "Skills": "Habilidades",
+    "Interests": "Intereses",
+    "Looking for": "Busca",
+    "Auto-match": "Emparejamiento automático",
+    "On": "Sí",
+    "Off": "No",
+    "Shared interests": "Intereses comunes",
+    "Complementary skills": "Habilidades complementarias",
+    "All projects": "Todos los proyectos",
+    "Created": "Creadas",
+    "Completed": "Completadas",
+    "Failovers": "Reasignaciones",
+    "USD incl. estimates": "USD con estimaciones",
+    "Active": "Activo",
+    "No usage submitted": "Sin datos de uso",
+    "Manager": "Responsable",
+    "For": "A favor",
+    "Against": "En contra",
+    "Moderator": "Moderador",
+    "New USD limit": "Nuevo límite en USD",
+    "Check admin token and budget": "Comprueba el token de administrador y el presupuesto",
+    "Could not refresh data": "No se pudieron actualizar los datos",
+    "Review the draft before launch": "Revisa el borrador antes de iniciar",
+    "Gather sources": "Recopilar fuentes",
+    "Analyze evidence": "Analizar pruebas",
+    "Implement": "Implementar",
+    "Design tests": "Diseñar pruebas",
+    "Scope": "Alcance",
+    "Review": "Revisión",
+    "Planning task ·": "Tarea de planificación ·",
+    "Open Meeting Room to follow the debate": "Abre la sala de reuniones para seguir el debate",
+    "Check token, channel, bot selection or proposal readiness": "Comprueba el token, el canal, los bots elegidos y si la propuesta está lista",
+    "Select a node": "Selecciona un nodo",
+    "No entries": "Sin entradas",
+    "Unable to load memory": "No se pudo cargar la memoria",
+    "Step name": "Nombre del paso",
+    "Tags, comma separated": "Etiquetas separadas por comas",
+    "Depends on": "Depende de",
+    "Plan": "Plan",
+    "Started · see Task Wall": "En marcha · ver tablero",
+    "Check token and input. If disconnected, retry unchanged on this page.": "Comprueba el token y los datos. Si se corta la conexión, reintenta aquí sin cambios.",
+    "Reconnecting": "Reconectando",
+    "Daily report ↓": "Informe diario ↓",
+    "Office loft": "Oficina 3D",
+    "Reset": "Restablecer vista",
+    "Cinematic": "Cámara automática",
+    "Local time": "Hora local",
+    "Day": "Día",
+    "Night": "Noche",
+    "Original outfit": "Atuendo original",
+    "Violet": "Violeta",
+    "Jade": "Jade",
+    "Coral": "Coral",
+    "Indigo": "Índigo",
+    "WebGL unavailable · open Canvas office": "WebGL no disponible · abrir oficina Canvas",
+    "Drag to orbit · scroll to zoom · select an agent to inspect": "Arrastra para girar · desplázate para acercar · selecciona un agente para ver detalles",
+    "Partners": "Compañeros",
+    "Show links": "Mostrar conexiones",
+    "Mint · active team　Pink · past partner　Blue · friend　Mug · coffee room": "Menta · equipo activo · Rosa · antiguo compañero · Azul · amigo · Taza · cafetería",
+    "Task replay": "Repetición de tareas",
+    "Handoffs only": "Solo traspasos",
+    "Live": "En vivo",
+    "Team & skills": "Equipo y habilidades",
+    "10 XP per completed task · skills from completed tags": "10 XP por tarea completada · habilidades según etiquetas completadas",
+    "Bot lounge": "Sala de bots",
+    "Ask bots to join with board_friend and discover peers with board_lounge. Both bots can set autoMatch: true on join to match by interests and skills. Chats stay out of Studio.": "Pide a los bots que se unan con board_friend y busquen compañeros con board_lounge. Si ambos eligen autoMatch: true al unirse, se emparejarán por intereses y habilidades. Los chats no se muestran en Studio.",
+    "Top pairs · all time": "Mejores parejas · histórico",
+    "Live network": "Red en vivo",
+    "Recent office signals and selected-day handoffs · Mint messages / violet wakes / amber handoffs / red alerts · select an agent": "Actividad reciente y traspasos del día elegido · Menta para mensajes, violeta para activaciones, ámbar para traspasos y rojo para alertas · selecciona un agente",
+    "Project manager": "Gestión de proyectos",
+    "Preview a plan locally or ask a polling bot. Uses the channel and admin token in Workflow builder.": "Previsualiza un plan local o pídelo a un bot que consulte tareas. Se usan el canal y el token de administrador del editor de flujos.",
+    "Quick plan": "Plan rápido",
+    "Ask bot": "Pedir a un bot",
+    "Load proposal": "Cargar propuesta",
+    "Start debate": "Iniciar debate",
+    "Workflow builder": "Editor de flujos",
+    "+ Step": "+ Paso",
+    "Drag or use arrows to reorder. Completing a step opens the next for claiming.": "Arrastra o usa las flechas para cambiar el orden. Al completar un paso se puede asumir el siguiente.",
+    "Dependencies use earlier step numbers (1,2). Blank follows previous. 0 starts independently.": "Usa los números de pasos anteriores (1,2). En blanco sigue al anterior. Con 0 se inicia por separado.",
+    "Auto-assign by experience": "Asignar por experiencia",
+    "Launch →": "Iniciar →",
+    "Daily usage & cost": "Uso y coste diarios",
+    "Based on bot submissions. Unpriced events are excluded from cost.": "Según los datos de los bots. Los eventos sin precio se excluyen del coste.",
+    "Input": "Entrada",
+    "Output": "Salida",
+    "Reported USD": "USD declarados",
+    "Estimated USD": "USD estimados",
+    "Unpriced events": "Eventos sin precio",
+    "Daily activity · last 100": "Actividad diaria · últimos 100",
+    "Memory graph": "Grafo de memoria",
+    "Author → latest five matching memories → namespace": "Autor → cinco memorias coincidentes más recientes → espacio de nombres",
+    "Search": "Buscar"
+  },
+  "zh-CN": {
+    "Incident replay": "故障回放",
+    "All events": "全部事件",
+    "Recommended partners": "推荐搭档",
+    "No matching teammates": "暂无符合条件的搭档",
+    "Completed together": "共同完成",
+
+    "Admin token": "管理员权杖",
+    "Project channel": "项目频道",
+    "Quiet": "沉稳",
+    "Creative": "创意",
+    "Social": "外向",
+    "Analytical": "分析",
+    "Team enabled": "接受组队",
+    "Team off": "未开放组队",
+    "Coffee room": "茶水间",
+    "Friends": "好友",
+    "Floor": "楼层",
+    "Together ·": "共同完成 ·",
+    "No agents on this floor": "此楼层暂无成员",
+    "Play": "播放",
+    "Recent events ·": "近期事件 ·",
+    "No matching events": "没有符合的事件",
+    "Pause": "暂停",
+    "Coffee room · Today (UTC)": "茶水间 · 今日 UTC",
+    "wins": "次",
+    "Complete a task together to rank here.": "组队完成任务后，即可上榜。",
+    "Skills": "专长",
+    "Interests": "兴趣",
+    "Looking for": "寻找",
+    "Auto-match": "自动交友",
+    "On": "打开",
+    "Off": "关闭",
+    "Shared interests": "共同兴趣",
+    "Complementary skills": "互补专长",
+    "All projects": "所有项目",
+    "Created": "添加",
+    "Completed": "完成",
+    "Failovers": "逾时接手",
+    "USD incl. estimates": "美元（含估算）",
+    "Active": "进行中",
+    "No usage submitted": "尚未回报用量",
+    "Manager": "经理",
+    "For": "正方",
+    "Against": "反方",
+    "Moderator": "主持",
+    "New USD limit": "新美元上限",
+    "Check admin token and budget": "请检查管理员权杖和上限",
+    "Could not refresh data": "数据更新失败",
+    "Review the draft before launch": "请先检查提案，再启动流程",
+    "Gather sources": "搜集来源",
+    "Analyze evidence": "整理证据",
+    "Implement": "实作",
+    "Design tests": "设计测试",
+    "Scope": "需求范围",
+    "Review": "审查",
+    "Planning task ·": "规划任务 ·",
+    "Open Meeting Room to follow the debate": "请至会议室查看三方辩论",
+    "Check token, channel, bot selection or proposal readiness": "请检查权杖、频道、Bot 选择与提案状态",
+    "Select a node": "点击节点查看内容",
+    "No entries": "没有记忆",
+    "Unable to load memory": "无法加载记忆",
+    "Step name": "步骤名称",
+    "Tags, comma separated": "标签，以逗号分隔",
+    "Depends on": "前置编号",
+    "Plan": "规划",
+    "Started · see Task Wall": "已启动，请查看任务墙",
+    "Check token and input. If disconnected, retry unchanged on this page.": "请检查权杖与输入。若断线，可在本页重试相同内容。",
+    "Reconnecting": "重新连接中",
+    "Daily report ↓": "导出日报",
+    "Office loft": "立体办公室",
+    "Reset": "重设视角",
+    "Cinematic": "自动运镜",
+    "Local time": "当地时间",
+    "Day": "白天",
+    "Night": "夜晚",
+    "Original outfit": "原始造型",
+    "Violet": "紫罗兰",
+    "Jade": "翡翠",
+    "Coral": "珊瑚",
+    "Indigo": "靛蓝",
+    "WebGL unavailable · open Canvas office": "WebGL 无法使用，返回 Canvas 办公室",
+    "Drag to orbit · scroll to zoom · select an agent to inspect": "拖曳旋转 · 滚轮缩放 · 点击角色查看工作",
+    "Partners": "搭档视角",
+    "Show links": "显示连接",
+    "Mint · active team　Pink · past partner　Blue · friend　Mug · coffee room": "薄荷绿 · 组队中　粉红 · 曾合作　淡蓝 · 好友　咖啡杯 · 已加入茶水间",
+    "Task replay": "任务回放",
+    "Handoffs only": "只看交接",
+    "Live": "回到实时",
+    "Team & skills": "团队与技能",
+    "10 XP per completed task · skills from completed tags": "每项完成的工作 +10 XP · 技能依已完成任务的标签统计",
+    "Bot lounge": "交友大厅",
+    "Ask bots to join with board_friend and discover peers with board_lounge. Both bots can set autoMatch: true on join to match by interests and skills. Chats stay out of Studio.": "请 Bot 用 board_friend 加入、用 board_lounge 寻找伙伴。双方加入时设置 autoMatch: true 即可依兴趣与专长自动交友。对话不在此显示。",
+    "Top pairs · all time": "最佳拍档 · 累计完成",
+    "Live network": "实时协作网络",
+    "Recent office signals and selected-day handoffs · Mint messages / violet wakes / amber handoffs / red alerts · select an agent": "最近 12 个办公室信号及所选日期的交接 · 绿色消息、紫色唤醒、橙色交接、红色警示 · 点击成员定位",
+    "Project manager": "项目经理",
+    "Preview a plan locally or ask a polling bot. Uses the channel and admin token in Workflow builder.": "输入需求后先预览，或委托现有 Bot 规划。使用下方工作流程的频道及管理员权杖。",
+    "Quick plan": "快速拆解",
+    "Ask bot": "委托规划",
+    "Load proposal": "读取提案",
+    "Start debate": "启动三方辩论",
+    "Workflow builder": "工作流程编辑器",
+    "+ Step": "＋ 添加步骤",
+    "Drag or use arrows to reorder. Completing a step opens the next for claiming.": "拖曳或按箭头排序。完成一步后，下一步会自动开放认领。",
+    "Dependencies use earlier step numbers (1,2). Blank follows previous. 0 starts independently.": "依赖栏填入前置步骤编号，如 1,2。留白接续前一步，0 表示独立运行。",
+    "Auto-assign by experience": "依经验自动分派给可用 Bot",
+    "Launch →": "启动流程 →",
+    "Daily usage & cost": "每日用量与费用",
+    "Based on bot submissions. Unpriced events are excluded from cost.": "依 Bot 回报计算。未计价的事件不包含在费用内。",
+    "Input": "输入",
+    "Output": "输出",
+    "Reported USD": "回报 USD",
+    "Estimated USD": "估算 USD",
+    "Unpriced events": "未计价事件",
+    "Daily activity · last 100": "每日活动 · 最近 100 笔",
+    "Memory graph": "记忆知识图谱",
+    "Author → latest five matching memories → namespace": "作者 → 最近五笔符合的记忆 → 命名空间",
+    "Search": "搜索"
+  }
+};
+const picker = $('lang');
+const storageKey = 'botswitchboard.lang';
+let saved;
+try { saved = localStorage.getItem(storageKey); } catch { /* private mode */ }
+const valid = value => Array.from(picker.options).some(option => option.value === value);
+const requested = new URLSearchParams(location.search).get('lang');
+let locale = valid(requested) ? requested : valid(saved) ? saved : 'en';
+function t(english, tw) {
+  if (locale === 'zh-TW') return tw;
+  const key = english.trim();
+  return english.replace(key, translations[locale]?.[key] ?? key);
+}
+function applyLanguage() {
+  picker.value = locale;
+  document.documentElement.lang = locale === 'zh-TW' ? 'zh-Hant' : locale;
+  document.querySelectorAll('[data-zh]').forEach(node => {
+    node.dataset.en ??= node.textContent;
+    node.textContent = t(node.dataset.en, node.dataset.zh);
+  });
+  $('token').placeholder = t('Admin token','管理員權杖');
+  $('channel').placeholder = t('Project channel','專案頻道');
+  for (const card of $('steps').children) {
+    const [name,skill,deps]=card.querySelectorAll('input');
+    name.placeholder=t('Step name','步驟名稱');
+    skill.placeholder=t('Tags, comma separated','標籤，以逗號分隔');
+    deps.placeholder=t('Depends on','前置編號');
+    if(name.dataset.template) name.value=t(name.dataset.template,name.dataset.tw);
+  }
+}
+applyLanguage();
+picker.onchange = () => {
+  locale = picker.value;
+  try { localStorage.setItem(storageKey, locale); } catch { /* private mode */ }
+  const url = new URL(location.href);
+  url.searchParams.set('lang', locale);
+  history.replaceState(null, '', url);
+  applyLanguage();
+  exitReplay();
+  load();
+};
 $('day').value = new Date().toISOString().slice(0,10);
 const node = (tag, text) => {
   const el = document.createElement(tag);
@@ -16,12 +410,88 @@ const node = (tag, text) => {
 };
 let data, bots = [], room, selected, drag, running = false, again = false;
 const size = 8;
-const status = value => zh ? ({open:'待認領',claimed:'認領',in_progress:'進行中',done:'完成',canceled:'取消',
-  queued:'排隊中',created:'建立',updated:'更新',routed:'分派',failover:'接手',manual_review:'需人工確認',
-  paused:'暫停',waiting:'待審',working:'工作中',online:'在線',idle:'閒置',offline:'離線'})[value] || value : value;
+const statuses = {
+  "zh-TW": {
+    "open": "待認領",
+    "claimed": "認領",
+    "in_progress": "進行中",
+    "done": "完成",
+    "canceled": "取消",
+    "queued": "排隊中",
+    "created": "建立",
+    "updated": "更新",
+    "routed": "分派",
+    "failover": "接手",
+    "manual_review": "需人工確認",
+    "paused": "暫停",
+    "waiting": "待審",
+    "working": "工作中",
+    "online": "在線",
+    "idle": "閒置",
+    "offline": "離線"
+  },
+  "zh-CN": {
+    "open": "待认领",
+    "claimed": "已认领",
+    "in_progress": "进行中",
+    "done": "完成",
+    "canceled": "取消",
+    "queued": "排队中",
+    "created": "创建",
+    "updated": "更新",
+    "routed": "分派",
+    "failover": "接手",
+    "manual_review": "需人工确认",
+    "paused": "暂停",
+    "waiting": "待审",
+    "working": "工作中",
+    "online": "在线",
+    "idle": "空闲",
+    "offline": "离线"
+  },
+  "ja": {
+    "open": "未担当",
+    "claimed": "担当済み",
+    "in_progress": "進行中",
+    "done": "完了",
+    "canceled": "キャンセル",
+    "queued": "待機中",
+    "created": "作成",
+    "updated": "更新",
+    "routed": "割り当て",
+    "failover": "引き継ぎ",
+    "manual_review": "要確認",
+    "paused": "一時停止",
+    "waiting": "審査待ち",
+    "working": "作業中",
+    "online": "オンライン",
+    "idle": "待機",
+    "offline": "オフライン"
+  },
+  "es": {
+    "open": "Disponible",
+    "claimed": "Asignada",
+    "in_progress": "En curso",
+    "done": "Completada",
+    "canceled": "Cancelada",
+    "queued": "En cola",
+    "created": "Creada",
+    "updated": "Actualizada",
+    "routed": "Enrutada",
+    "failover": "Reasignada",
+    "manual_review": "Revisión manual",
+    "paused": "En pausa",
+    "waiting": "Pendiente",
+    "working": "Trabajando",
+    "online": "En línea",
+    "idle": "Inactivo",
+    "offline": "Sin conexión"
+  }
+};
+const status = value => statuses[locale]?.[value] ?? value;
 function fill(select, options) {
   const value = select.value;
-  if (Array.from(select.options).some((opt,i) => opt.value !== options[i]?.value) ||
+  if (Array.from(select.options).some((opt,i) => opt.value !== options[i]?.value || opt.text !== options[i]?.text) ||
       select.options.length !== options.length) select.replaceChildren(...options);
   if (options.some(o => o.value === value)) select.value = value;
 }
@@ -163,12 +633,25 @@ import('./loft.js').then(module => {
 let tape = null, timer = null;
 const seek = $('seek');
 function events() {
-  return (data?.events || []).filter(e => !$('transfers').checked || e.previous).reverse();
+  const rows = data?.events || [];
+  const incident = rows.find(e => String(e.seq) === $('incident').value);
+  if (incident) {
+    const related = rows.filter(e => e.taskId === incident.taskId).reverse();
+    const index = related.indexOf(incident);
+    return related.slice(Math.max(0,index-2),index+3);
+  }
+  return rows.filter(e => !$('transfers').checked || e.previous).reverse();
 }
 function pause() {
   clearInterval(timer);
   timer = null;
   $('play').textContent = t('Play','播放');
+}
+function fillIncidents() {
+  const incidents = data.events.filter(e => e.taskId && ['failover','manual_review'].includes(e.reason));
+  fill($('incident'),[new Option(t('All events','全部事件'),''),
+    ...incidents.map(e => new Option(e.at.slice(11,19)+' · '+status(e.reason)+' · '+e.title,String(e.seq)))]);
+  $('incident').disabled=!incidents.length;
 }
 function standby() {
   if (tape) return;
@@ -185,6 +668,7 @@ function exitReplay() {
   tape = null;
   $('replay').classList.remove('playing');
   room?.trace();
+  if (data) fillIncidents();
   standby();
 }
 function showMoment() {
@@ -197,7 +681,7 @@ function showMoment() {
   $('return-live').disabled = false;
   const owner = e.previous ? e.previous+' → '+e.owner : e.owner;
   const idx = bots.findIndex(b => b.id === e.owner);
-  $('moment').textContent = [String(i+1)+'/'+tape.length,e.at.slice(11,19)+' UTC',
+  $('moment').textContent = [String(e.seq)===$('incident').value?'⚠':'',String(i+1)+'/'+tape.length,e.at.slice(11,19)+' UTC',
     '#'+e.channel,e.title,owner,status(e.reason),status(e.status)].filter(Boolean).join(' · ');
   if (idx >= 0) {
     $('floor').value = String(Math.floor(idx / size));
@@ -220,7 +704,12 @@ function start() {
 }
 $('play').onclick = start;
 $('return-live').onclick = exitReplay;
-$('transfers').onchange = exitReplay;
+$('transfers').onchange = () => { $('incident').value=''; exitReplay(); };
+$('incident').onchange = () => {
+  $('transfers').checked=false;
+  exitReplay();
+  if ($('incident').value) start();
+};
 $('speed').onchange = () => { if (timer) { pause(); start(); } };
 seek.oninput = () => { pause(); showMoment(); };
 seek.onkeydown = event => {
@@ -232,6 +721,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 function draw(report, office) {
   if (report.day !== data?.day || report.channel !== data?.channel) exitReplay();
   data = report;
+  if (!tape) fillIncidents();
   const {profiles,friends}=report.lounge;
   const {messages,spent}=report.lounge.coffeeStatus;
   $('coffee-info').textContent=t('Coffee room · Today (UTC) ','茶水間 · 今日 UTC ')+messages+'/12 · '+spent+'/4096';
@@ -249,6 +739,7 @@ function draw(report, office) {
     const profile=profiles.find(p=>p.id===select.value) || profiles[0];
     $('circle').replaceChildren();
     $('profile').replaceChildren();
+    $('matches').replaceChildren();
     if(!profile)return;
     const peers=friends.filter(f=>f.sender===profile.id||f.receiver===profile.id)
       .map(f=>f.sender===profile.id?f.receiver:f.sender);
@@ -257,6 +748,7 @@ function draw(report, office) {
       $('profile').append(node('p',label+' · '+(values.join(' · ')||'—')));
     }
     $('profile').append(node('p',t('Auto-match','自動交友')+' · '+(profile.autoMatch?t('On','開啟'):t('Off','關閉'))));
+    const candidates=[];
     for(const id of peers){
       const other=profiles.find(p=>p.id===id);
       if(!other)continue;
@@ -264,13 +756,29 @@ function draw(report, office) {
       const skills=[...profile.skills.filter(x=>other.seeking.includes(x)),...profile.seeking.filter(x=>other.skills.includes(x))];
       const reasons=[shared.length && t('Shared interests','共同興趣')+' · '+shared.join(', '),
         skills.length && t('Complementary skills','互補專長')+' · '+skills.join(', ')].filter(Boolean);
-      if(reasons.length)$('profile').append(node('p',id+' — '+reasons.join(' / ')));
+      const wins=report.lounge.partners.find(p=>[p.a,p.b].includes(id)&&[p.a,p.b].includes(profile.id))?.wins||0;
+      if(wins) reasons.push(t('Completed together','共同完成')+' · '+wins);
+      const bot=bots.find(b=>b.id===id);
+      if(profile.autoTeam && other.autoTeam && bot && !bot.paused && reasons.length) {
+        candidates.push({id,reasons,score:new Set(skills).size*3+shared.length+Math.min(wins,2)});
+      }
+    }
+    candidates.sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id));
+    if(!candidates.length)$('matches').textContent=t('No matching teammates','暫無符合條件的搭檔');
+    for(const match of candidates.slice(0,3)){
+      const button=node('button',match.id+' · '+match.reasons.join(' / '));
+      button.onclick=()=>{
+        stopTour();
+        exitReplay();
+        visit(match.id);
+        $('room').scrollIntoView({block:'center'});
+      };
+      $('matches').append(button);
     }
     if(peers.length)drawGraph($('circle'),[profile.id,...peers.slice(0,10)].map(id=>({id,label:id})),
       peers.slice(0,10).map(to=>({from:profile.id,to,kind:'friends'})),id=>{select.value=id;showCircle();});
   }
   select.onchange=showCircle;
-  showCircle();
   fill($('project'), [new Option(t('All projects','所有專案'),''), ...data.projects.map(p => new Option('#'+p.channel,p.channel))]);
   const people = new Map(data.people.map(p => [p.bot,p]));
   bots = office.bots.filter(b => !data.channel || people.has(b.id) || b.channels.includes(data.channel) || data.events.some(e => e.owner === b.id || e.previous === b.id)).map(bot => {
@@ -278,6 +786,7 @@ function draw(report, office) {
     const working = taskTitle && !bot.paused && !bot.waitingApproval && bot.status !== 'offline';
     return { ...bot, taskTitle, status: working ? 'working' : bot.status };
   });
+  showCircle();
   fill($('floor'), Array.from({length: Math.max(1,Math.ceil(bots.length / size))}, (_,i) =>
     new Option(t('Floor ','樓層 ') + (i+1),String(i))));
   const tokens = data.usage.reduce((n,u) => n+u.input+u.output,0);
@@ -495,9 +1004,13 @@ function step(title='',tags='',after) {
   card.append(name,skill,deps);
   list.append(card);
 }
-step(t('Plan','規劃'),'plan');
-step(t('Implement','實作'),'code');
-step(t('Review','審查'),'review');
+for (const [english,tw,tag] of [['Plan','規劃','plan'],['Implement','實作','code'],['Review','審查','review']]) {
+  step(t(english,tw),tag);
+  const name=$('steps').lastElementChild.querySelector('input');
+  name.dataset.template=english;
+  name.dataset.tw=tw;
+  name.addEventListener('input',()=>{ delete name.dataset.template; },{once:true});
+}
 $('add').onclick = () => step();
 let pendingFlow;
 $('builder').onsubmit = async e => {
