@@ -10,7 +10,7 @@ const browserLang=/^zh-(CN|SG|Hans)/i.test(navigator.language)?'zh-CN':
   /^zh/i.test(navigator.language)?'zh-TW':navigator.language.slice(0,2);
 let lang=[params.get('lang'),stored(langKey),browserLang,'en'].find(l=>languages.includes(l));
 const t=k=>copy[k]?.[languages.indexOf(lang)]||k;
-const publicPage=()=> 'https://jerry1022.github.io/botswitchboard/match.html?lang='+lang;
+const publicPage=()=> 'https://jerry1022.github.io/botswitchboard/match.html?lang='+encodeURIComponent(lang);
 const text=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;return e;};
 function button(parent,label,fn,id){
   const el=text('button',label);
@@ -85,8 +85,9 @@ function localize(){
   $('locale').value=lang;
   document.querySelectorAll('[data-t]').forEach(n=>n.textContent=t(n.dataset.t));
   $('mode').textContent=t(demo?'demo':'local');
-  $('home').href=demo?'./?lang='+lang:'/studio?lang='+lang;
-  $('install').href='https://jerry1022.github.io/botswitchboard/?lang='+lang+'#setup';
+  const query=encodeURIComponent(lang);
+  $('home').href=(demo?'./?lang=':'/studio?lang=')+query;
+  $('install').href='https://jerry1022.github.io/botswitchboard/?lang='+query+'#setup';
   if(demo){
     $('offices').replaceChildren(...['','Garden','Harbor','Orbit'].map(x=>new Option(x||t('all'),x)));
     $('offices').value=office;

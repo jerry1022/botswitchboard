@@ -435,7 +435,7 @@ function t(english, tw) {
   return english.replace(key, translations[locale]?.[key] ?? key);
 }
 function applyLanguage() {
-  $('match-link').href='/match?lang='+locale;
+  $('match-link').href='/match?lang='+encodeURIComponent(locale);
   picker.value = locale;
   document.documentElement.lang = locale === 'zh-TW' ? 'zh-Hant' : locale;
   document.querySelectorAll('[data-zh]').forEach(node => {

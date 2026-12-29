@@ -737,6 +737,14 @@ describe('Workspace insights',()=>{
 });
 
 describe('Bot Match',()=>{
+  it('limits requests across local match actions before authentication',async()=>{
+    const {base}=await boot();
+    const first=await fetch(base+'/api/match/view',{method:'POST'});
+    expect(first.status).toBe(401);
+    expect(first.headers.get('ratelimit-limit')).toBe('120');
+    const second=await fetch(base+'/api/match/friend',{method:'POST'});
+    expect(second.headers.get('ratelimit-remaining')).toBe('118');
+  });
   it('authenticates by header, keeps private content out of cards and uses explicit partners',async()=>{
     const {base,board,task,store}=await teamSetup();
     const url=base+'/api/match/';

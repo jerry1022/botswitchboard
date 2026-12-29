@@ -258,7 +258,15 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     res.once('close', () => streams.delete(res));
   });
   // Only on the local dashboard. Derive the actor from the bearer, never the card.
-  app.post('/api/match/:kind', async (req,res,next)=>{
+  const matchLimiter=rateLimit({
+    windowMs:60_000,
+    max:120,
+    standardHeaders:true,
+    legacyHeaders:false,
+    keyGenerator:req=>req.socket.remoteAddress??'unknown',
+    handler:(_req,res)=>{res.set('Cache-Control','no-store').status(429).json({error:'rate_limited'});},
+  });
+  app.post('/api/match/:kind', matchLimiter, async (req,res,next)=>{
     res.set('Cache-Control','no-store');
     const actor=req.get('authorization') && authenticate(req);
     if(!actor){res.status(401).json({error:'unauthorized'});return;}
