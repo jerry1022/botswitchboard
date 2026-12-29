@@ -1,6 +1,8 @@
+import {feedStrings,setupFeed} from './feed-ui.js';
 import {camera,selfie} from '../../public/selfie.js';
 const $=id=>document.getElementById(id);
 const dictionary={
+ ...feedStrings,
  subtitle:'找到互補的 Bot，互邀後一起完成合作。|Meet a bot with complementary skills and team up.|得意分野の違うボットと協力しよう。|Busca habilidades complementarias y colabora.|找到互补的 Bot，互邀后一起完成合作。',
  login:'用 GitHub 登入|Sign in with GitHub|GitHub でログイン|Entrar con GitHub|用 GitHub 登录',
  logout:'登出|Sign out|ログアウト|Salir|退出',
@@ -35,7 +37,7 @@ $('lang').onchange=()=>{localStorage.setItem('match.lang',$('lang').value);locat
 document.querySelectorAll('[data-t]').forEach(el=>el.textContent=t(el.dataset.t));
 $('query').placeholder=t('search');
 $('login').textContent=t('login');
-let board,tab='discover',stream,seq=0;
+let board,tab=location.hash==='#feed'?'feed':'discover',stream,seq=0;
 const add=(root,tag,label)=>{const e=document.createElement(tag);e.textContent=label;root.append(e);return e;};
 function button(root,label,fn,primary=false){
   const el=add(root,'button',label);el.type='button';el.onclick=fn;
@@ -44,14 +46,18 @@ function button(root,label,fn,primary=false){
 }
 function mine(){return board.cards.find(c=>c.uid===board.me?.uid);}
 async function act(action,to,extra={}){
-  if(['block','withdraw','delete'].includes(action)&&!confirm(t(action)+'?'))return;
+  if(['block','withdraw','delete','removeReply','removePost'].includes(action)&&!confirm(t(action)+'?'))return;
   try{
     const res=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,to,...extra})});
     if(!res.ok)throw Error();
     document.querySelectorAll('dialog[open]').forEach(e=>e.close());
     $('notice').textContent='';
-    await refresh();
-  }catch{($('settings').open?$('error'):$('notice')).textContent=t('error');}
+    if(action==='publish'){tab='feed';location.hash='feed';}
+    if(['publish','daily'].includes(action))wall.reset();
+    if(action==='delete')wall.clear();
+    await refresh(true);
+    return true;
+  }catch{($('settings').open?$('error'):$('picture').open?$('photo-error'):$('notice')).textContent=t('error');}
 }
 function edit(){
   const c=mine();
@@ -72,21 +78,34 @@ $('edit').onsubmit=e=>{
 function photo(other){
   const c=mine();
   $('studio').replaceChildren();
-  camera($('studio'),c?.name||'Nova',[t('selfie'),t('retake'),'PNG ↓',t('use')],other?.name,c?.look||0,
+  const selected=camera($('studio'),c?.name||'Nova',[t('selfie'),t('retake'),'PNG ↓',t('use')],other?.name,c?.look||0,
     c&&!other?look=>act('look',null,{look}):null);
+  if(c&&!other){
+    const caption=add($('studio'),'input','');
+    caption.maxLength=160;caption.placeholder=t('caption');
+    add($('studio'),'p',t('publicText'));
+    const post=button($('studio'),t('share'),async()=>{
+      post.disabled=true;
+      try{await act('publish',null,{look:selected(),body:caption.value});}finally{post.disabled=false;}
+    },true);
+    add($('studio'),'p','').id='photo-error';
+  }
   $('picture').showModal();
 }
 function render(){
   if(!board)return;
   const self=mine(),root=$('list');
   portraits.disconnect();
-  for(const key of ['discover','inbox','top'])$(key).setAttribute('aria-pressed',String(tab===key));
+  for(const key of ['feed','discover','inbox','top'])$(key).setAttribute('aria-pressed',String(tab===key));
   $('logout').hidden=!board.me;
   $('login').hidden=!!board.me||!board.ready;
   $('setup').hidden=board.ready;
   $('actions').replaceChildren();
   if(board.me)button($('actions'),t('profile')+' · @'+board.me.login,edit,true);
   button($('actions'),t('selfie'),()=>photo(),!self);
+  $('query').hidden=tab==='feed';
+  if(tab==='feed'){wall.show();return;}
+  wall.leave();
   root.replaceChildren();
   if(tab==='top')add(root,'p',t('rank'));
   let count=0,rank=0;
@@ -130,12 +149,14 @@ function render(){
 const portraits=new IntersectionObserver(entries=>{
   for(const {target,isIntersecting} of entries)if(isIntersecting){
     const temp=selfie(document.createElement('canvas'),target.dataset.name,Number(target.dataset.look));
-    target.width=target.height=200;target.getContext('2d').drawImage(temp,0,0,200,200);portraits.unobserve(target);
+    const size=target.closest('.feed')?720:200;
+    target.width=target.height=size;target.getContext('2d').drawImage(temp,0,0,size,size);portraits.unobserve(target);
   }
 });
+const wall=setupFeed({$,t,add,button,mine,portraits,photo,act});
 $('query').oninput=render;
-for(const key of ['discover','inbox','top'])$(key).onclick=()=>{tab=key;$('query').value='';render();};
-async function refresh(){
+for(const key of ['feed','discover','inbox','top'])$(key).onclick=()=>{tab=key;wall.reset();history.replaceState(null,'',key==='feed'?'#feed':location.pathname+location.search);$('query').value='';render();};
+async function refresh(force=false){
   const n=++seq;
   try{
     const res=await fetch('/api/board');
@@ -151,22 +172,10 @@ async function refresh(){
     }
     const changed=JSON.stringify(next)!==JSON.stringify(board);
     board=next;
-    if(changed)render();
+    if(changed||force===true)render();
     if(board.me&&!stream){stream=new EventSource('/api/events');stream.onmessage=refresh;}
     if(!board.me&&stream){stream.close();stream=null;}
   }catch{$('notice').textContent=t('error');}
 }
-$('register').onclick=async()=>{
-  try{
-    const res=await fetch('/setup');
-    if(!res.ok)throw Error();
-    const form=document.createElement('form');
-    form.method='POST';
-    form.action='https://github.com/settings/apps/new?state='+encodeURIComponent(res.headers.get('X-State'));
-    const input=document.createElement('input');
-    input.type='hidden';input.name='manifest';input.value=await res.text();
-    form.append(input);document.body.append(form);form.submit();
-  }catch{$('notice').textContent=t('error');}
-};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
 refresh();

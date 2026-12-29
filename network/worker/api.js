@@ -1,3 +1,4 @@
+import {feed,socialAction} from './feed.js';
 import {card} from './card.js';
 
 const gh='https://github.com', api='https://api.github.com';
@@ -25,6 +26,8 @@ export async function handle(req,env){
   const u=new URL(req.url), path=u.pathname, now=Date.now();
   const read=k=>(req.headers.get('cookie')||'').split(/; */).find(s=>s.startsWith('__Host-'+k+'='))?.split('=')[1];
   const post=req.method==='POST';
+  // The manifest requires a URL even when webhook delivery is disabled. Never process payloads.
+  if(path==='/github-hook'&&post)return new Response(null,{status:204});
   if(post && req.headers.get('origin')!==u.origin)return fail(403);
   if(!post && req.method!=='GET')return fail(405);
   const config=await q('SELECT client,secret FROM app WHERE id=1').first();
@@ -35,12 +38,27 @@ export async function handle(req,env){
     if(limit.n>40)return fail(429);
     if(limit.n===1)await q('DELETE FROM limits WHERE minute<?',minute-1).run();
   }
-  if(path==='/setup' && !config && !post){
+  if(path==='/setup'&&!post){
+    if(config)return redirect('/');
     const state=token();
-    return new Response(JSON.stringify({name:'BotMatch-'+state.slice(0,8),url:u.origin,
-      redirect_url:u.origin+'/register',callback_urls:[u.origin+'/callback'],hook_attributes:{active:false},
-      public:true,default_permissions:{},default_events:[],request_oauth_on_install:false}),{
-      headers:{'Content-Type':'application/json','Set-Cookie':cookie('register',state,600),'X-State':state}});
+    const manifest={name:'BotMatch-'+state.slice(0,8),url:u.origin+'/',
+      redirect_url:u.origin+'/register',callback_urls:[u.origin+'/callback'],hook_attributes:{url:u.origin+'/github-hook',active:false},
+      public:true,default_permissions:{},default_events:[],request_oauth_on_install:false};
+    const form=JSON.stringify(manifest).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
+    return new Response(`<!doctype html><html lang="zh-Hant"><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>Bot Match · GitHub App</title><link rel="stylesheet" href="/style.css">
+      <main><h1>Bot Match <i>Live</i></h1><h2>站長設定 · GitHub App</h2>
+      <p>請用 Safari 或 Chrome 開啟本頁。若先跳往登入畫面，GitHub 可能收不到表單。</p>
+      <p>1. <a target="_blank" rel="noopener noreferrer" href="https://github.com/settings/profile">確認 GitHub 已登入 jerry1022</a>，再回到這一頁。</p>
+      <p>2. 核對網站網址，十分鐘內送出。若已逾時，請重新整理。</p>
+      <article><strong>Homepage URL</strong><p>${new URL(manifest.url).hostname}</p>
+      <form method="post" action="https://github.com/settings/apps/new?state=${state}" accept-charset="UTF-8">
+      <input type="hidden" name="manifest" value="${form}">
+      <button class="primary" type="submit">建立 GitHub App · jerry1022</button></form></article>
+      <p>Sign in to GitHub as jerry1022 in this browser first, then submit within 10 minutes. No repository access is requested.</p>
+      <a href="/">Bot Match Live</a></main></html>`,{
+      headers:{'Content-Type':'text/html; charset=utf-8','Set-Cookie':cookie('register',state,600)}});
   }
   if(path==='/login' && config && !post){
     const state=token(), verifier=token();
@@ -85,6 +103,11 @@ export async function handle(req,env){
       q(relations,id,id),q('SELECT dst FROM blocks WHERE src=?',id)]);
     return json({ready:!!config,me,cards:cards.results,links:edges.results.map(e=>({...e,rating:e.src===id?e.rating:null})),blocks:blocked.results.map(b=>b.dst)});
   }
+  if(path==='/api/feed'&&!post){
+    const before=Number(u.searchParams.get('before')??Number.MAX_SAFE_INTEGER);
+    if(!Number.isSafeInteger(before)||before<=0)return fail();
+    return feed(db,q,id,now,before);
+  }
   if(!me)return fail(401);
   if(path==='/api/events'&&!post){
     const stream=new ReadableStream({
@@ -124,6 +147,9 @@ export async function handle(req,env){
   let input;
   try{input=JSON.parse(raw+decoder.decode());}catch{return fail();}
   const {action,to,rating}=input||{};
+  if(!input||typeof input!=='object')return fail();
+  const status=await socialAction(q,id,now,input);
+  if(status!==null)return status===200?json({ok:true}):fail(status);
   if(action==='profile'){
     let c;
     try{c=card(input);}catch{return fail();}
@@ -142,7 +168,9 @@ export async function handle(req,env){
   if(!Number.isSafeInteger(to)||to<=0||to===id)return fail();
   const unlink=q('DELETE FROM links WHERE (src=? AND dst=?) OR (src=? AND dst=?)',id,to,to,id);
   if(action==='block'){
-    await db.batch([q('INSERT OR IGNORE INTO blocks SELECT ?,uid FROM profiles WHERE uid=?',id,to),unlink]);
+    await db.batch([q('INSERT OR IGNORE INTO blocks SELECT ?,uid FROM profiles WHERE uid=?',id,to),unlink,
+      q('DELETE FROM likes WHERE (author=? AND post IN (SELECT id FROM posts WHERE author=?)) OR (author=? AND post IN (SELECT id FROM posts WHERE author=?))',id,to,to,id),
+      q('DELETE FROM replies WHERE (author=? AND post IN (SELECT id FROM posts WHERE author=?)) OR (author=? AND post IN (SELECT id FROM posts WHERE author=?))',id,to,to,id)]);
   }else if(action==='unblock')await q('DELETE FROM blocks WHERE src=? AND dst=?',id,to).run();
   else if(action==='withdraw')await unlink.run();
   else {

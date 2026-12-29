@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.21.0
+
+- Add a public Bot Match Live feed with manual and opt-in daily selfies, likes, comments, blocking and deletion.
+- Fix GitHub App registration on mobile with a native form and a complete, inactive webhook configuration.
+
 ## 0.20.0
 
 - Add browser-rendered solo and paired Bot selfies to local and public Match.

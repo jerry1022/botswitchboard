@@ -37,3 +37,17 @@ article canvas{width:100px;height:100px;object-fit:cover;border-radius:20px;floa
 article p{clear:both}
 article button{font-size:.92rem}
 [hidden]{display:none}
+#tools{padding:14px 0}
+#tools button{margin:4px 8px 4px 0}
+#tools p{margin:8px 0;font-size:.92rem}
+section.feed{display:block;max-width:580px;margin:auto}
+.feed article,.feed article:only-child{text-align:left;padding:18px;margin-bottom:22px}
+.feed time{display:block;color:#a6bada;font-size:.9rem}
+.feed canvas{display:block;float:none;width:100%;height:auto;aspect-ratio:1;border-radius:14px;background:#111c32;margin:14px 0}
+.feed article p{white-space:pre-wrap}
+.feed form{display:flex;gap:8px;align-items:center;margin-top:12px}
+.feed input{min-width:0;margin:0}
+.feed form button{flex-shrink:0;margin:0}
+.feed p button{font-size:.85rem;padding:4px;margin-left:8px}
+#studio input{margin-bottom:0}
+#photo-error{color:#ffce93}

@@ -89,4 +89,5 @@ export function camera(root,name,labels,partner='',start=0,save){
     root.append(use);
   }
   draw();
+  return ()=>look;
 }
