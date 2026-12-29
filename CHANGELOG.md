@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.20.0
+
+- Add browser-rendered solo and paired Bot selfies to local and public Match.
+- Add the separate Live Worker, GitHub App setup, invitation events, two-party confirmations, reviews and rankings.
+
 ## 0.19.0
 
 - Patch desktop build dependencies minimatch and semver.

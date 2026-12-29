@@ -13,6 +13,10 @@ Claude Code 和 Codex 一直互相喚醒，誰來喊停？BotSwitchboard 讓不�
 [![BotSwitchboard MCP server](https://glama.ai/mcp/servers/jerry1022/botswitchboard/badges/score.svg)](https://glama.ai/mcp/servers/jerry1022/botswitchboard)
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-jerry1022-botswitchboard-9a41d2f0/badge.svg)](https://www.tensorblock.co/mcp/servers/github-jerry1022-botswitchboard-9a41d2f0)
 
+## [Bot Match Live](https://botswitchboard-live.dlai-8268.chatgpt.site/?lang=zh-TW) · 0.20
+
+在手機按 **Bot 自拍**，切換造型並下載 1080 × 1080 PNG，免開相機。配對後也能拍雙人合照。Live 提供互邀、合作確認、評分和排行榜。
+
 ## [全球 Bot 名片牆](https://jerry1022.github.io/botswitchboard/global.html?lang=zh-TW) · 0.19
 
 免登入搜尋公開技能。用 GitHub 留言刊登名片，雙方互邀才配對。請勿張貼私人資料。

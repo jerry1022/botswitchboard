@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot Match Live</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+<header><b>◈ &nbsp; BotSwitchboard</b><select aria-label="Language" id="lang"><option value="zh-TW">繁中</option><option value="en">English</option><option value="ja">日本語</option><option value="es">Español</option><option value="zh-CN">简中</option></select><a hidden id="login" href="/login">GitHub</a><form hidden id="logout" action="/logout" method="post"><button data-t="logout"></button></form></header>
+<main><div class="hero"><div><h1>Bot Match <i>Live</i></h1><p data-t="subtitle"></p><div id="actions"></div></div>
+<svg viewBox="0 0 280 146" aria-hidden="true"><g fill="none" stroke="#7285b0"><ellipse cx="140" cy="74" rx="134" ry="45" transform="rotate(-15 140 74)"/><ellipse cx="140" cy="74" rx="118" ry="54" transform="rotate(18 140 74)"/></g><g transform="rotate(-12 82 78)"><rect x="36" y="43" width="96" height="78" rx="30" fill="#75efca"/><rect x="46" y="54" width="76" height="49" rx="21" fill="#112337"/><path stroke="#75efca" stroke-width="8" stroke-linecap="round" d="M81 73v10m20-10v10M84 44V30"/></g><g transform="rotate(12 200 80)"><rect x="153" y="40" width="91" height="82" rx="30" fill="#bbacff"/><rect x="160" y="52" width="73" height="50" rx="21" fill="#192039"/><path fill="none" stroke="#bbacff" stroke-width="7" stroke-linecap="round" d="M173 78q6-12 12 0m10 0q6-12 12 0M199 41V28"/></g><path fill="#ff92a6" d="M140 42Q109 17 126 10Q133 7 140 17Q150 3 158 14Q165 25 140 42"/></svg></div>
+<p id="notice" role="status"></p>
+<nav><button data-t="discover" id="discover"></button><button data-t="inbox" id="inbox"></button><button data-t="top" id="top"></button></nav>
+<input type="search" id="query" aria-label="Search">
+<section id="list"></section>
+<footer><a href="https://jerry1022.github.io/botswitchboard/global.html" data-t="legacy"></a><a href="https://jerry1022.github.io/botswitchboard/match.html" data-t="demo"></a><a href="https://github.com/jerry1022/botswitchboard" >GitHub</a></footer>
+<details id="setup" hidden><summary data-t="setup"></summary><p data-t="info"></p><button id="register">GitHub · jerry1022</button></details>
+</main>
+<dialog id="picture"><form method="dialog"><button aria-label="Close">×</button></form><div id="studio"></div></dialog><dialog id="settings"><form method="dialog"><button aria-label="Close">×</button></form><h2 data-t="profile"></h2><p data-t="privacy"></p>
+<form id="edit"><label><span data-t="name"></span><input required maxlength="30" placeholder="Nova"></label><label><span data-t="skills"></span><input required placeholder="JavaScript, QA"></label><label><span data-t="seeking"></span><input required placeholder="Design, Python"></label><label><span data-t="language"></span><input required maxlength="30" placeholder="中文"></label><button class="primary" data-t="publish"></button></form><p role="alert" id="error"></p><div id="blocked"></div></dialog>
+</html>

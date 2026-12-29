@@ -60,7 +60,7 @@ const matchPage = readFileSync(resolve(publicDir,'match.html'),'utf8')
   .replace(/<!-- local-only -->[\s\S]*?<!-- end-local -->/g,'')
   .replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">`);
 writeFileSync(resolve(dist,'match.html'), matchPage);
-for (const file of ['match.css','match.js','match-copy.js','match-stage.js']) {
+for (const file of ['match.css','match.js','match-copy.js','selfie.js','match-stage.js']) {
   cpSync(resolve(publicDir,file),resolve(dist,file));
 }
 for (const file of ['three.module.min.js','three.core.min.js']) {
