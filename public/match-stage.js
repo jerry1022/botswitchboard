@@ -1,4 +1,4 @@
-import * as T from './three.module.min.js';
+import * as T from './three.module.js';
 
 export function lounge(canvas) {
   const renderer=new T.WebGLRenderer({canvas,antialias:true});

@@ -63,7 +63,7 @@ writeFileSync(resolve(dist,'match.html'), matchPage);
 for (const file of ['match.css','match.js','match-copy.js','selfie.js','match-stage.js']) {
   cpSync(resolve(publicDir,file),resolve(dist,file));
 }
-for (const file of ['three.module.min.js','three.core.min.js']) {
+for (const file of ['three.module.js','three.core.js']) {
   cpSync(resolve(root,'node_modules/three/build',file),resolve(dist,file));
 }
 cpSync(resolve(root,'node_modules/three/LICENSE'),resolve(dist,'three-license.txt'));
