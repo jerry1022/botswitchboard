@@ -265,7 +265,7 @@ describe('3D office camera math', () => {
 });
 
 describe('3D office dashboard serving', () => {
-  it('serves /api/office3d and the canvas scripts under the existing CSP', async () => {
+  it('serves /api/office3d and the canvas scripts under the existing CSP', { timeout: 45000 }, async () => {
     const store = new Store(':memory:');
     stores.push(store);
     store.upsertBot({
@@ -309,6 +309,18 @@ describe('3D office dashboard serving', () => {
     expect(html).not.toContain('<script>');
     expect((await fetch(`http://127.0.0.1:${port}/office3d.js`)).status).toBe(200);
     expect((await fetch(`http://127.0.0.1:${port}/office3d-math.js`)).status).toBe(200);
+    const three = await fetch(`http://127.0.0.1:${port}/three.module.js`);
+    const core = await fetch(`http://127.0.0.1:${port}/three.core.js`);
+    expect(three.status).toBe(200);
+    expect(core.status).toBe(200);
+    expect(await three.text()).toContain("from './three.core.js'");
+    expect(await core.text()).toContain("const REVISION = '188'");
+    const legacyModule = await fetch(`http://127.0.0.1:${port}/three.module.min.js`);
+    const legacyCore = await fetch(`http://127.0.0.1:${port}/three.core.min.js`);
+    expect(legacyModule.status).toBe(200);
+    expect(legacyCore.status).toBe(200);
+    await legacyModule.arrayBuffer();
+    await legacyCore.arrayBuffer();
   });
 
   it('keeps 3D office scripts free of HTML injection sinks', () => {

@@ -27,7 +27,7 @@ function knownFile(pathname) {
     return { file: FAVICON_SVG, type: 'image/svg+xml' };
   }
   const assets = ['/global.html','/global.css','/global.js','/global-model.js','/match.html','/match.css','/match.js','/match-copy.js','/selfie.js','/match-stage.js',
-    '/three.module.min.js','/three.core.min.js','/three-license.txt'];
+    '/three.module.js','/three.core.js','/three-license.txt'];
   if (assets.includes(pathname)) {
     const type = pathname.endsWith('.js') ? 'text/javascript' : pathname.endsWith('.css') ? 'text/css' :
       pathname.endsWith('.html') ? 'text/html' : 'text/plain';

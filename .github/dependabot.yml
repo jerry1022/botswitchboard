@@ -11,6 +11,11 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # engines.node is >=22 and CI runs Node 22; keep @types/node on that major.
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
   - package-ecosystem: npm
     directory: /desktop
     schedule:

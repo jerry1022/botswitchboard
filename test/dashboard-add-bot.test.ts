@@ -15,11 +15,32 @@ const dirs: string[] = [];
 const browsers: Browser[] = [];
 
 afterEach(async () => {
-  while (browsers.length) await browsers.pop()?.close().catch(() => undefined);
+  while (browsers.length) {
+    const browser = browsers.pop();
+    if (!browser) continue;
+    for (const context of browser.contexts()) {
+      for (const page of context.pages()) {
+        await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined);
+      }
+    }
+    await browser.close().catch(() => undefined);
+  }
   while (handles.length) await handles.pop()?.close().catch(() => undefined);
   while (stores.length) stores.pop()?.close();
   while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
 });
+
+async function fulfillMock(route: { fetch: () => Promise<{ json: () => Promise<any> }>; fulfill: (opts: { response: unknown; json: unknown }) => Promise<void> }, mutate: (data: any) => void) {
+  try {
+    const res = await route.fetch();
+    const data = await res.json();
+    mutate(data);
+    await route.fulfill({ response: res, json: data });
+  } catch (error) {
+    if (String(error).includes('Request context disposed')) return;
+    throw error;
+  }
+}
 
 function chromePath(): string | null {
   for (const candidate of [
@@ -284,18 +305,17 @@ it.skipIf(!chrome)('opens Studio, switches floors, builds a flow and exports a d
   const errors:string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**/api/office3d',async route => {
-    const res = await route.fetch();
-    const data = await res.json();
-    data.bots = Array.from({length:10},(_,i)=>({...data.bots[0],id:'agent-'+i,name:'Agent '+i}));
-    await route.fulfill({response:res,json:data});
+    await fulfillMock(route, data => {
+      data.bots = Array.from({length:10},(_,i)=>({...data.bots[0],id:'agent-'+i,name:'Agent '+i}));
+    });
   });
   await page.route('**/api/studio?*',async route=>{
-    const res=await route.fetch(),data=await res.json();
-    data.lounge.profiles=['agent-0','agent-1','agent-8'].map(id=>({id,skills:[],interests:[],seeking:[],autoTeam:true,coffee:true}));
-    data.lounge.friends=['agent-1','agent-8'].map(receiver=>({sender:'agent-0',receiver}));
-    data.lounge.active=[{lead:'agent-0',helper:'agent-1',title:'Check mobile',turns:2,spent:150}];
-    data.lounge.partners=[{a:'agent-0',b:'agent-1',wins:1,affinity:10,recent:['Design review']}];
-    await route.fulfill({response:res,json:data});
+    await fulfillMock(route, data => {
+      data.lounge.profiles=['agent-0','agent-1','agent-8'].map(id=>({id,skills:[],interests:[],seeking:[],autoTeam:true,coffee:true}));
+      data.lounge.friends=['agent-1','agent-8'].map(receiver=>({sender:'agent-0',receiver}));
+      data.lounge.active=[{lead:'agent-0',helper:'agent-1',title:'Check mobile',turns:2,spent:150}];
+      data.lounge.partners=[{a:'agent-0',b:'agent-1',wins:1,affinity:10,recent:['Design review']}];
+    });
   });
   await page.click('#lang-ja');
   expect(await page.getAttribute('html','lang')).toBe('ja');
@@ -380,12 +400,12 @@ it.skipIf(!chrome)('isolates incidents by task ID even for identical titles', {t
   const {base}=await boot();
   const page=await openDashboard(base);
   await page.route('**/api/studio?*', async route=>{
-    const res=await route.fetch(), data=await res.json();
-    data.events=['updated','failover','updated','created'].map((reason,i)=>({
-      seq:4-i,taskId:i===2?'other':'same',reason,title:'Build',channel:'general',
-      at:'2026-01-01T00:00:00Z',owner:'bot',status:'claimed',previous:i===1?'old':null
-    }));
-    await route.fulfill({response:res,json:data});
+    await fulfillMock(route, data => {
+      data.events=['updated','failover','updated','created'].map((reason,i)=>({
+        seq:4-i,taskId:i===2?'other':'same',reason,title:'Build',channel:'general',
+        at:'2026-01-01T00:00:00Z',owner:'bot',status:'claimed',previous:i===1?'old':null
+      }));
+    });
   });
   await page.goto(base+'/studio?lang=en');
   await page.selectOption('#incident','3');

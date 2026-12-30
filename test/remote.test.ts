@@ -202,6 +202,79 @@ it('holds one task until resumed and blocks outdated assistance',async()=>{
   await a.board.updateBoardTask(a.bot,{taskId:a.id,status:'done'});
 });
 
+it('rejects private, loopback and non-allowlisted push endpoints',async()=>{
+  const a=await fixture();
+  const keys={auth:'x'.repeat(22),p256dh:'y'.repeat(87)};
+  for(const endpoint of [
+    'https://127.0.0.1/push',
+    'https://localhost/push',
+    'https://169.254.169.254/latest/meta-data',
+    'https://[::1]/push',
+    'http://fcm.googleapis.com/example',
+    'https://evil.example/push',
+    'https://fcm.googleapis.com:8443/example',
+  ]){
+    expect((await a.api('push',a.owner,{endpoint,keys})).status).toBe(400);
+  }
+  expect(a.db.prepare('SELECT count(*) AS n FROM mobile_push').get()?.n).toBe(0);
+});
+
+it('sends only generic flags, a 5s timeout, and keeps the VAPID private key off the API',async()=>{
+  const a=await fixture();
+  const sub={endpoint:'https://fcm.googleapis.com/example',keys:{auth:'x'.repeat(22),p256dh:'y'.repeat(87)}};
+  await a.api('push',a.owner,sub);
+  const approval=await a.board.requestApproval(a.bot,{action:'release',summary:'secret task title'});
+  await a.svc.notify();
+  expect(a.send).toHaveBeenCalledTimes(1);
+  const [sentSub,payload,options]=a.send.mock.calls[0]!;
+  expect(sentSub).toMatchObject(sub);
+  expect(JSON.parse(String(payload))).toEqual({alert:true,rescue:false});
+  expect(String(payload)).not.toContain('secret task title');
+  expect(String(payload)).not.toContain(approval.id);
+  expect(options).toMatchObject({timeout:5000,TTL:300});
+  const home=await (await a.api('home')).json();
+  const stored=JSON.parse(readFileSync(join(a.dir,'push-keys.json'),'utf8'));
+  expect(home.publicKey).toBe(stored.publicKey);
+  expect(JSON.stringify(home)).not.toContain(stored.privateKey);
+  expect(JSON.stringify(home)).not.toContain(a.owner);
+});
+
+it('drops gone push endpoints and keeps the subscription after other failures or timeouts',async()=>{
+  const a=await fixture();
+  const sub={endpoint:'https://fcm.googleapis.com/example',keys:{auth:'x'.repeat(22),p256dh:'y'.repeat(87)}};
+  await a.api('push',a.owner,sub);
+  await a.board.requestApproval(a.bot,{action:'release',summary:'keep private'});
+  a.send.mockRejectedValueOnce(Object.assign(new Error('gone'),{statusCode:410}));
+  await a.svc.notify();
+  expect(a.db.prepare('SELECT count(*) AS n FROM mobile_push').get()?.n).toBe(0);
+
+  await a.api('push',a.owner,sub);
+  a.send.mockRejectedValueOnce(Object.assign(new Error('missing'),{statusCode:404}));
+  await a.svc.notify();
+  expect(a.db.prepare('SELECT count(*) AS n FROM mobile_push').get()?.n).toBe(0);
+
+  await a.api('push',a.owner,sub);
+  a.send.mockRejectedValueOnce(Object.assign(new Error('upstream'),{statusCode:500}));
+  await a.svc.notify();
+  expect(a.db.prepare('SELECT count(*) AS n FROM mobile_push').get()?.n).toBe(1);
+  a.send.mockRejectedValueOnce(new Error('Socket timeout'));
+  await a.svc.notify();
+  expect(a.db.prepare('SELECT count(*) AS n FROM mobile_push').get()?.n).toBe(1);
+  expect(a.send.mock.calls.at(-1)?.[2]).toMatchObject({timeout:5000,TTL:300});
+});
+
+it('does not send a stored subscription that fails the push allow-list',async()=>{
+  const a=await fixture();
+  const sub={endpoint:'https://fcm.googleapis.com/example',keys:{auth:'x'.repeat(22),p256dh:'y'.repeat(87)}};
+  await a.api('push',a.owner,sub);
+  a.db.prepare('UPDATE mobile_push SET subscription=? WHERE endpoint=?')
+    .run(JSON.stringify({endpoint:'https://127.0.0.1/steal',keys:sub.keys}),sub.endpoint);
+  await a.board.requestApproval(a.bot,{action:'release',summary:'blocked endpoint'});
+  await a.svc.notify();
+  expect(a.send).not.toHaveBeenCalled();
+  expect(a.db.prepare('SELECT count(*) AS n FROM mobile_push').get()?.n).toBe(1);
+});
+
 it('deduplicates generic rescue notifications and pairs without transferring ownership',async()=>{
   const a=await stuck();
   const sub={endpoint:'https://fcm.googleapis.com/example',keys:{auth:'x'.repeat(22),p256dh:'y'.repeat(87)}};

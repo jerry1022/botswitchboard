@@ -1315,8 +1315,16 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   for (const file of ['match.js','selfie.js','match-stage.js','match-copy.js','studio.js', 'loft.js', 'relations.js']) {
     app.get('/' + file, (_req, res) => sendAsset(res, file, 'text/javascript; charset=utf-8'));
   }
-  for (const file of ['three.module.min.js', 'three.core.min.js']) {
-    app.get('/' + file, (_req, res) => res.sendFile(join(dirname(fileURLToPath(import.meta.resolve('three'))), file)));
+  // three r186+ dropped the minified builds; serve the remaining ESM files and keep the old URLs.
+  const threeDir = dirname(fileURLToPath(import.meta.resolve('three')));
+  const threeFiles: Record<string, string> = {
+    'three.module.js': 'three.module.js',
+    'three.core.js': 'three.core.js',
+    'three.module.min.js': 'three.module.js',
+    'three.core.min.js': 'three.core.js',
+  };
+  for (const [route, file] of Object.entries(threeFiles)) {
+    app.get('/' + route, (_req, res) => res.sendFile(join(threeDir, file)));
   }
   app.get('/dashboard.js', (_req, res) => sendAsset(res, 'dashboard.js', 'text/javascript; charset=utf-8'));
   app.get('/office.js', (_req, res) => sendAsset(res, 'office.js', 'text/javascript; charset=utf-8'));

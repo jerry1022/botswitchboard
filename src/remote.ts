@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import express, { type Response, type NextFunction, type Request } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import webpush from 'web-push';
+import { generateVAPIDKeys, sendNotification } from 'web-push';
 import { createToken, hashToken } from './crypto.js';
 import { ensurePrivateDirectory, ensurePrivateFile, writePrivateFile } from './permissions.js';
 import { ServiceError } from './errors.js';
@@ -39,7 +39,7 @@ const subscription=z.object({
 const account=z.object({name:z.string().regex(namePattern).refine(n=>n!=='owner'),role:z.enum(['operator','viewer'])});
 
 export function mobileService(db:DatabaseSync, board:Switchboard,dir:string,workspace:string,
-  send:typeof webpush.sendNotification=webpush.sendNotification) {
+  send:typeof sendNotification=sendNotification) {
   const app=express();
   app.disable('x-powered-by');
   app.enable('case sensitive routing');
@@ -59,7 +59,7 @@ export function mobileService(db:DatabaseSync, board:Switchboard,dir:string,work
   if(owner.length<32) throw new Error('Invalid mobile owner key');
   db.prepare("INSERT INTO mobile_users VALUES('owner','owner',?) ON CONFLICT(name) DO UPDATE SET digest=excluded.digest").run(hashToken(owner));
   const vapidPath=join(dir,'push-keys.json');
-  if(!existsSync(vapidPath)) writePrivateFile(vapidPath,JSON.stringify(webpush.generateVAPIDKeys()));
+  if(!existsSync(vapidPath)) writePrivateFile(vapidPath,JSON.stringify(generateVAPIDKeys()));
   const keys=JSON.parse(readFileSync(vapidPath,'utf8'));
   const assets=fileURLToPath(new URL('../public/mobile/',import.meta.url));
   app.use((_req,res,next)=>{
