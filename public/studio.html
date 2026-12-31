@@ -14,6 +14,7 @@
 <a id="download" data-zh="匯出日報" hidden>Daily report ↓</a></div>
 <p role="alert" id="error"></p>
 <section id="stats"></section>
+<article><button id="town-toggle" aria-expanded="false">Bot Town · 3D</button><div id="local-town" hidden></div></article>
 <article id="insights">
   <div class="bar">
     <h2 data-zh="工作區最近 7 天">Workspace · last 7 days</h2>
@@ -91,6 +92,9 @@
 <p class="hint" data-zh="依 Bot 回報計算。未計價的事件不包含在費用內。">Based on bot submissions. Unpriced events are excluded from cost.</p>
 <div class="scroll"><table><thead><tr><th>Agent</th><th data-zh="輸入">Input</th><th data-zh="輸出">Output</th><th data-zh="回報 USD">Reported USD</th><th data-zh="估算 USD">Estimated USD</th><th data-zh="未計價事件">Unpriced events</th></tr></thead><tbody id="usage"></tbody></table></div>
 </article>
+<article><h2 data-zh="模型成本與健康檢查">Models &amp; health</h2>
+<p class="hint" data-zh="依已計價的用量估算每百萬 Token 成本。標記逾時、同名工作及超過七日活躍日均值兩倍的費用。">USD per million priced tokens. Flags stalled tasks, duplicate titles and spend above twice the recent active-day average.</p>
+<div id="model-health"></div></article>
 <article><h2 data-zh="每日活動 · 最近 100 筆">Daily activity · last 100</h2><div id="events"></div></article>
 <article><h2 data-zh="記憶知識圖譜">Memory graph</h2><p data-zh="作者 → 最近五筆符合的記憶 → 命名空間" class="hint">Author → latest five matching memories → namespace</p>
 <div class="bar"><input id="memory-filter" placeholder="Search / 搜尋"><button id="memory-search" data-zh="搜尋">Search</button></div>

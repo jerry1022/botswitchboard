@@ -2527,6 +2527,11 @@ export class Store {
       { id: string; minutes: number | null; remaining: number | null }[];
   }
 
+  remainingRoute(taskId: string) {
+    return this.db.prepare('SELECT minutes,pool FROM task_routes WHERE task_id=?').get(taskId) as
+      {minutes:number;pool:string}|undefined;
+  }
+
   expiredRoutes(now: string) {
     return this.db.prepare(`SELECT r.task_id AS id,r.minutes,r.pool FROM task_routes r
       JOIN board_tasks t ON r.task_id=t.id

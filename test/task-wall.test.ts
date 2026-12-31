@@ -375,6 +375,24 @@ describe('Task Wall routing', () => {
 
   const pool = [{ id: 'reader', skills: [] }, { id: 'writer', skills: ['API'] }];
 
+  it('moves a checkpoint on reported quota only inside the configured route and records model spend', async()=>{
+    const {board,store}=fixture();
+    const {id}=await board.createBoardTask('writer',{title:'Model routing',tags:['api']});
+    const progress={taskId:id,unavailable:'quota' as const,checkpoint:{progress:'Saved',next:'Run tests'}};
+    await board.routeBoardTask(id,{minutes:4,pool});
+    await expect(board.updateBoardTask('writer',{taskId:id,unavailable:'quota'})).rejects.toMatchObject({code:'invalid_input'});
+    store.setKillSwitch(true,'hold',null);
+    await expect(board.updateBoardTask('writer',progress)).rejects.toMatchObject({code:'paused'});
+    store.setKillSwitch(false,null,null);
+    const next=await board.updateBoardTask('writer',{...progress,usage:{event_id:'e',model:'a/one',input_tokens:900,output_tokens:100,estimated:false,usd:0.005}});
+    expect(next.claimedBy).toBe('reader');
+    expect((await board.listBoardTasks('reader',{claimedBy:'me'}))[0].resume?.next).toBe('Run tests');
+    expect(store.studio.report('2026-01-01','').models[0]).toMatchObject({bot:'writer',model:'a/one',tokens:1000,perMillion:5});
+    expect(store.studio.report('2026-01-01','other').models).toHaveLength(0);
+    await board.updateBoardTask('reader',{...progress,unavailable:'outage'});
+    expect(store.taskHistory(id).at(-1)?.reason).toBe('manual_review');
+  });
+
   it('renews on progress, honors pause, transfers once and rejects stale writes', async () => {
     const { board, store, tick } = fixture();
     const { id } = await board.createBoardTask('writer', { title: 'Review', tags: ['api'] });

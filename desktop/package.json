@@ -1,6 +1,6 @@
 {
   "name": "botswitchboard-desktop",
-  "version": "0.22.0",
+  "version": "0.26.0",
   "private": true,
   "description": "Desktop tray shell for the local BotSwitchboard server.",
   "license": "MIT",
@@ -27,10 +27,10 @@
     "typescript": "^7.1.2"
   },
   "overrides": {
-    "tar": "8.1.9",
+    "tar": "8.2.3",
     "plist": "5.2.2",
-    "minimatch@^9": "11.0.10",
-    "minimatch@^10": "11.0.10",
+    "minimatch@^9": "11.0.31",
+    "minimatch@^10": "11.0.31",
     "semver@7.7.x": "7.8.6"
   },
   "build": {

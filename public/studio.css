@@ -72,3 +72,4 @@ td:first-child,th:first-child{text-align:left}
 #matches button{white-space:normal;overflow-wrap:anywhere;text-align:left;border-left:3px solid var(--mint)}
 #incident{max-width:min(300px,65vw)}
 #replay label{max-width:100%}
+#local-town canvas{display:block;width:100%;height:clamp(300px,54vw,580px);border-radius:16px;margin:12px auto}#local-town button{margin:4px}

@@ -1009,6 +1009,13 @@ export class Switchboard {
         throw new ServiceError('invalid_status', 'Status must be in_progress, done, or open');
       }
       const summary = input.resultSummary !== undefined ? normalizeResultSummary(input.resultSummary) : undefined;
+      const fallback=input.unavailable?this.options.store.remainingRoute(id):undefined;
+      if(input.unavailable){
+        if(!['quota','outage'].includes(input.unavailable)||!input.checkpoint||status)
+          throw new ServiceError('invalid_input','Report an outage or quota with a checkpoint and no status',400);
+        if(!fallback)throw new ServiceError('conflict','No approved route',409);
+        if(this.options.store.getKillSwitch().wakesPaused)throw new ServiceError('paused','Paused',403);
+      }
       if (!status && summary === undefined && !input.usage && !input.checkpoint) {
         throw new ServiceError('invalid_input', 'Provide a status or a result summary');
       }
@@ -1035,6 +1042,11 @@ export class Switchboard {
         outcome: 'ok',
         detail: { taskId: saved.id, status: saved.status, channel: saved.channel },
       });
+      if(fallback){
+        // Preserve the last usage event even when it exhausts the workflow budget.
+        if(this.options.store.studio.exhausted(id))return saved;
+        return this.dispatchRoute(saved,{minutes:fallback.minutes,pool:JSON.parse(fallback.pool)},true);
+      }
       if (nextStatus === 'done') this.routeReady();
       return saved;
     });

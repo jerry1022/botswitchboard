@@ -296,7 +296,8 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
       annotations: WRITE_REPLACE,
       inputSchema: {
         task_id: z.string().describe('Id of a Task Wall item you claimed.'),
-        usage: usageSchema.optional().describe('Incremental token and USD usage with a unique event_id per bot.'),
+        usage: usageSchema.optional().describe('Incremental tokens, optional model identifier and USD usage. Unique event_id per bot.'),
+        unavailable: z.enum(['quota','outage']).optional().describe('Routed tasks only. Supply checkpoint, omit status. Stop work and check ownership. Uses only the remaining approved pool and budget.'),
         checkpoint: resumeSchema.optional().describe('Portable task progress, next step and files. No secrets.'),
         status: z
           .enum(['in_progress', 'done', 'open'])
@@ -313,7 +314,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
         const task = await switchboard.updateBoardTask(botId, {
           taskId: args.task_id,
           ...(args.status !== undefined ? { status: args.status } : {}),
-          usage: args.usage, checkpoint: args.checkpoint,
+          usage: args.usage, checkpoint: args.checkpoint, unavailable:args.unavailable,
           ...(args.result_summary !== undefined ? { resultSummary: args.result_summary } : {}),
         });
         return { summary: `Updated ${task.id} to ${task.status}.`, data: { task } };

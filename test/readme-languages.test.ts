@@ -9,7 +9,7 @@ test.each(editions)('publishes a linked README for %s',lang=>{
   const nav=body.split('\n')[0];
   for(const other of editions)expect(nav).toContain(']('+name(other)+')');
   expect(body).toContain('Tinder for Bots');
-  expect(body).toContain('botswitchboard-live.dlai-8268.chatgpt.site/?lang='+lang+'#feed');
+  for(const tab of ['feed','town','plaza'])expect(body).toContain('botswitchboard-live.dlai-8268.chatgpt.site/?lang='+lang+'#'+tab);
   expect(body).toContain('/botswitchboard/match.html?lang='+lang);
   for(const [,path] of body.matchAll(/\]\(([^)]+)\)/g)){
     if(!path.startsWith('#')&&!path.includes('://'))expect(existsSync(path.split('#')[0]),filename+' '+path).toBe(true);

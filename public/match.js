@@ -89,6 +89,7 @@ function localize(){
   const query=encodeURIComponent(lang);
   $('global').href='https://jerry1022.github.io/botswitchboard/global.html?lang='+query;
   $('live').href='https://botswitchboard-live.dlai-8268.chatgpt.site/?lang='+query;
+  $('town').href=$('live').href+'#town';
   $('home').href=(demo?'./?lang=':'/studio?lang=')+query;
   $('install').href='https://jerry1022.github.io/botswitchboard/?lang='+query+'#setup';
   if(demo){

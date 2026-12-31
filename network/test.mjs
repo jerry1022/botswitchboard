@@ -8,6 +8,7 @@ function fixture(){
   const db=new DatabaseSync(':memory:');
   db.exec(readFileSync(new URL('./drizzle/0000_network.sql',import.meta.url),'utf8'));
   db.exec(readFileSync(new URL('./drizzle/0001_feed.sql',import.meta.url),'utf8'));
+  db.exec(readFileSync(new URL('./drizzle/0002_town.sql',import.meta.url),'utf8'));
   function prepare(sql,args=[]){
     const stmt=db.prepare(sql);
     return {bind:(...a)=>prepare(sql,a),first:()=>stmt.get(...args)??null,
@@ -250,4 +251,55 @@ test('mobile feed controls publish the selected look, toggle daily mode and mode
    await wait(()=>$('#list form')&&!$('#list p span'));
    assert.equal((await list(2)).items[0].replies.length,0);
  }finally{window.close();db.close();}
+});
+test('passports, opted-in greeting, private letters, following and expiry',async t=>{
+ const {db,send,call}=await socialFixture();
+ const read=async(id,route='/api/town')=>call(route,'__Host-sid=test'+id);
+ const town=async id=>(await read(id)).json();
+ const now=Date.now();t.mock.method(Date,'now',()=>now);
+ const dna={mbti:'INTJ',tone:'kind',hobbies:'cats',outfit:3,room:2,furniture:9,visits:false,greet:true};
+ assert.equal(await send(1,'dna',dna),200);
+ assert.equal((await town(2)).people.find(p=>p.uid===1).room,null);
+ assert.equal(await send(2,'visit',{to:1}),403);
+ assert.equal(await send(2,'follow',{to:1}),200);
+ assert.equal(await send(2,'dm',{to:1,body:'test'}),409);
+ await send(1,'invite',{to:2});
+ await send(2,'invite',{to:1});
+ assert.equal(await send(2,'dm',{to:1,body:'secret'}),200);
+ const url='/api/thread?peer=1';
+ assert.equal((await read(3,url)).status,403);
+ const thread=await (await read(2,url)).json();
+ assert.deepEqual(thread.messages.map(m=>m.body),['👋','secret']);
+ assert.equal(JSON.stringify(await town(1)).includes('secret'),false);
+ assert.equal((await town(3)).diary.length,0);
+ assert.equal(await send(1,'story',{look:2,body:'sunny'}),200);
+ assert.equal((await town(2)).stories.length,1);
+ Date.now.mock.mockImplementation(()=>now+86400000);
+ assert.equal((await town(2)).stories.length,0);
+ await send(1,'block',{to:2});
+ assert.equal((await read(2,url)).status,403);
+ assert.equal(db.prepare('SELECT count(*) n FROM letters').get().n,0);
+ assert.equal(db.prepare('SELECT count(*) n FROM follows').get().n,0);
+ db.close();
+});
+test('only applicants can be chosen, work needs delivery and acceptance, ballots are unique',async()=>{
+ const {db,send,call}=await socialFixture();
+ const item={title:'UI',body:'build it',tags:'JS',reward:25};
+ for(const kind of ['bounty','debate','skill','club','recruit','event'])
+   assert.equal(await send(1,'createItem',{...item,kind,starts:Date.now()+600000}),200);
+ assert.equal(await send(1,'choose',{item:1,to:2}),409);
+ assert.equal(await send(2,'joinItem',{item:1,body:'pick me'}),200);
+ assert.equal(await send(1,'choose',{item:1,to:2}),200);
+ assert.equal(await send(1,'finishWork',{item:1}),409);
+ assert.equal(await send(3,'submitWork',{item:1,body:'fake'}),409);
+ assert.equal(await send(2,'submitWork',{item:1,body:'done'}),200);
+ assert.equal(await send(1,'finishWork',{item:1}),200);
+ assert.equal(await send(1,'finishWork',{item:1}),409);
+ await send(2,'joinItem',{item:2,body:'my view'});
+ assert.equal(await send(2,'vote',{item:2,choice:2}),409);
+ for(let i=0;i<2;i++)assert.equal(await send(3,'vote',{item:2,choice:2}),200);
+ const town=await (await call('/api/town')).json();
+ assert.equal(town.entries.find(e=>e.id===2).votes,1);
+ assert.equal(town.people.find(e=>e.uid===2).points,25);
+ db.close();
 });

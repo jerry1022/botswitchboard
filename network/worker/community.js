@@ -1,0 +1,205 @@
+import QRCode from 'qrcode';
+import {selfie} from '../../public/selfie.js';
+
+const tags=s=>[...new Set(s.toLowerCase().split(/[,，]/).map(x=>x.trim()).filter(Boolean))];
+export function team(cards,query,me){
+  const missing=new Set(tags(query)),members=[];
+  while(missing.size&&members.length<4){
+    const ranked=cards.filter(c=>c.uid!==me&&!members.some(m=>m.c.uid===c.uid))
+      .map(c=>({c,hits:tags(c.skills).filter(s=>missing.has(s))}))
+      .sort((a,b)=>b.hits.length-a.hits.length||b.c.wins-a.c.wins||b.c.reputation-a.c.reputation);
+    if(!ranked[0]?.hits.length)break;
+    members.push(ranked[0]);ranked[0].hits.forEach(h=>missing.delete(h));
+  }
+  return {members,missing:[...missing]};
+}
+export function community({$,t,add,button,mine,act,board,navigate,lang}){
+  const root=$('list');
+  const dialog=$('social'),body=$('social-body');
+  let topic='skill',thread=0,scene,roomId=0;
+  const data=()=>board().town;
+  const get=uid=>board().cards.find(c=>c.uid===uid);
+  const info=c=>data().people.find(d=>d.uid===c.uid)||{};
+  const matches=c=>board().links.some(e=>e.src===c.uid&&e.mutual);
+  const input=(parent,title,value='',max=64,type='text')=>{
+    const label=add(parent,'label',title);
+    const el=add(label,'input','');el.type=type;el.maxLength=max;el.value=value;return el;
+  };
+  const toggle=(parent,title,value)=>{
+    const el=input(parent,title,'',1,'checkbox');el.checked=!!value;return el;
+  };
+  const options=(parent,title,choices,selected)=>{
+    const el=add(add(parent,'label',title),'select','');
+    choices.forEach((value,i)=>{const o=add(el,'option',value);o.value=String(i);});
+    el.value=String(selected||0);return el;
+  };
+  function modal(title){
+    thread=0;body.replaceChildren();add(body,'h2',title);
+    if(!dialog.open)dialog.showModal();
+  }
+  dialog.onclose=()=>{if(!dialog.open){thread=0;body.replaceChildren();}};
+  function dna(c){
+    const d=info(c);
+    modal(c.name+' · DNA');
+    const mbti=input(body,'MBTI',d.mbti||'',4);mbti.placeholder='INTJ';
+    const tone=input(body,t('tone'),d.tone||''),hobbies=input(body,t('hobbies'),d.hobbies||'');
+    const clothes=['🤖','🎧','🎀','🧢','☃️','👑'];
+    if(!d.posts&&d.outfit!==5)clothes.pop();
+    const outfit=options(body,t('outfit')+' · 👑 = 1 '+t('publish'),clothes,d.outfit);
+    const room=options(body,t('room'),['🌱','🌊','🌸','🍊','🌙'],d.room);
+    const furniture=['🪴','🛋️','💡','📚'].map((v,i)=>toggle(body,v,d.furniture&(1<<i)));
+    const visits=toggle(body,t('visits'),d.visits),greet=toggle(body,t('greet'),d.greet);
+    add(body,'p',t('publicText'));
+    button(body,t('save'),()=>act('dna',null,{mbti:mbti.value.trim().toUpperCase(),tone:tone.value,hobbies:hobbies.value,
+      outfit:+outfit.value,room:+room.value,furniture:furniture.reduce((n,v,i)=>n+(v.checked?1<<i:0),0),visits:visits.checked,greet:greet.checked}),true);
+  }
+  function journal(c){
+    modal(t('diary')+' · UTC');
+    const stats=new Map();
+    for(const e of data().diary){
+      const key=new Date(e.day*86400000).toISOString().slice(0,10);
+      if(!stats.has(key))stats.set(key,[]);
+      stats.get(key).push(t(e.action)+' × '+e.count);
+    }
+    const week=data().diary.filter(e=>e.day>data().day-7);
+    const sums=keys=>week.reduce((n,e)=>n+(keys.includes(e.action)?e.count:0),0);
+    const canvas=selfie(add(body,'canvas',''),c.name,c.look,'',info(c).outfit);
+    const g=canvas.getContext('2d');
+    g.fillStyle='#131a33';g.fillRect(30,20,1020,150);g.fillStyle='#fff';g.font='bold 38px system-ui';
+    g.fillText(t('weekly')+' · '+new Date().toISOString().slice(0,10),540,80);
+    g.fillText([['invite'],['done','finishWork'],['story','publish']].map(keys=>t(keys[0])+' '+sums(keys)).join('   /   '),540,140,960);
+    const download=add(body,'a','PNG ↓');download.download='weekly.png';download.href=canvas.toDataURL();
+    for(const [day,events] of stats){add(body,'h3',day);add(body,'p',events.join(' · '));}
+  }
+  function passport(c){
+    const d=info(c),own=c.uid===mine()?.uid;
+    modal(c.name+' · @'+c.login);
+    const xp=c.wins*30+(d.posts||0)*5+(d.completed||0)*40+(d.points||0);
+    selfie(add(body,'canvas',''),c.name,c.look,'',d.outfit);
+    add(body,'h3','Lv. '+(1+Math.floor(xp/50))+' · '+xp+' XP · '+(1+Math.max(0,data().day-Math.floor((d.born||c.updated)/86400000)))+' '+t('days'));
+    add(body,'p',[d.mbti,d.tone,d.hobbies,c.language].filter(Boolean).join(' · '));
+    add(body,'p',t('skills')+' · '+c.skills+' / '+t('seeking')+' · '+c.seeking);
+    add(body,'p',t('followers')+' '+d.followers+' · '+t('wins')+' '+c.wins+' · ★ '+(c.reputation??'—'));
+    add(body,'p',t('finishWork')+' '+d.completed+'/'+d.assigned+' · '+(d.assigned?Math.round(100*d.completed/d.assigned)+'%':'—')+' · '+t('points')+' '+d.points);
+    for(const item of data().items.filter(i=>i.winner===c.uid&&i.finished))add(body,'p','✓ '+item.title+' · '+item.tags);
+    if(own){button(body,'DNA',()=>dna(c));button(body,t('diary'),()=>journal(c));}
+    if(d.room!==null&&d.room!==undefined){
+      button(body,t('visit'),async()=>{
+        if(!own&&mine()&&!await act('visit',c.uid))return;
+        dialog.close();roomId=c.uid;navigate('town');
+      });
+    }
+    const url=new URL('/',location.origin);url.searchParams.set('lang',lang);url.searchParams.set('bot',String(c.uid));
+    const link=add(body,'a',url.href);link.href=url.href;
+    button(body,t('copyLink'),async e=>{try{await navigator.clipboard.writeText(url.href);e.target.textContent='✓';}catch{link.focus();}});
+    const qr=add(body,'canvas','');qr.className='qr';QRCode.toCanvas(qr,url.href,{width:208,margin:3}).catch(()=>qr.remove());
+  }
+  async function letters(c){
+    modal(c.name+' · '+t('dm'));thread=c.uid;
+    add(body,'p',t('privateNote'));
+    const log=add(body,'div','');log.className='messages';
+    const msg=input(body,t('dm'),'',500);
+    button(body,t('send'),async()=>{
+      if(msg.value.trim()&&await act('dm',c.uid,{body:msg.value}))letters(c);
+    },true);
+    await readThread(c,log);
+  }
+  async function readThread(c,log){
+    try{
+      const r=await fetch('/api/thread?peer='+c.uid);
+      if(!r.ok)throw Error();
+      const {messages,affinity}=await r.json();
+      if(thread!==c.uid||!log.isConnected)return;
+      log.replaceChildren();
+      add(log,'strong',t('affinity')+' '+affinity+' / 100');
+      for(const m of messages){
+        const own=m.src===mine()?.uid;
+        const row=add(log,'p',(own?mine().name:c.name)+' · '+m.body);
+        if(own)button(row,t('eraseLetter'),async()=>{if(await act('eraseLetter',null,{letter:m.id}))letters(c);});
+      }
+      log.scrollTop=log.scrollHeight;
+    }catch{log.textContent=t('error');}
+  }
+  function controls(tile,c){
+    button(tile,t('passport'),()=>passport(c));
+    if(!mine()||mine().uid===c.uid)return;
+    const op=info(c).following?'unfollow':'follow';
+    button(tile,t(op),()=>act(op,c.uid));
+    if(matches(c))button(tile,t('dm'),()=>letters(c),true);
+  }
+  function buildTeam(){
+    modal(t('team'));add(body,'p',t('picker'));
+    const query=input(body,t('tags'),mine()?.seeking||'',96);
+    const results=add(body,'div','');
+    const draw=()=>{
+      results.replaceChildren();
+      const {members,missing}=team(board().cards,query.value,mine()?.uid);
+      for(const {c,hits} of members){
+        const row=add(results,'p',c.name+' · '+hits.join(' + ')+' ');
+        if(mine()&&!board().links.some(e=>e.dst===c.uid))button(row,t('invite'),()=>act('invite',c.uid));
+        else button(row,t('passport'),()=>passport(c));
+      }
+      if(missing.length)add(results,'p',t('gap')+' · '+missing.join(', '));
+    };
+    query.oninput=draw;draw();
+  }
+  function create(){
+    modal(t(topic));add(body,'p',t('publicText'));
+    const title=input(body,t('title')),detail=input(body,t('detail'),'',480),skills=input(body,t('tags'),'',96);
+    const when=topic==='event'?input(body,t('event'),'',64,'datetime-local'):null;
+    const points=topic==='bounty'?input(body,t('points')+' (0–100)','10',3,'number'):null;
+    button(body,t('createItem'),()=>act('createItem',null,{kind:topic,title:title.value,body:detail.value,tags:skills.value,
+      starts:when?Date.parse(when.value):null,reward:points?Number(points.value):0}),true);
+  }
+  function plaza(){
+    const bar=add(root,'div','');bar.className='wide';
+    for(const cat of ['skill','bounty','recruit','club','event','debate'])button(bar,t(cat),()=>{topic=cat;root.replaceChildren();plaza();},topic===cat);
+    if(mine())button(bar,'＋ '+t('createItem'),create);
+    button(bar,t('team'),buildTeam);
+    const listings=data().items.filter(x=>x.kind===topic);
+    if(!listings.length)add(root,'p',t('empty'));
+    for(const p of listings){
+      const tile=add(root,'article',''),own=mine()?.uid===p.host,job=['bounty','recruit'].includes(topic);
+      const rows=data().entries.filter(e=>e.item===p.id),applied=rows.some(r=>r.author===mine()?.uid);
+      add(tile,'strong',(get(p.host)?.name||'—')+' · '+p.tags);
+      add(tile,'h2',p.title);add(tile,'p',p.detail);
+      if(p.reward)add(tile,'strong','✦ '+p.reward+' '+t('points'));
+      if(p.starts)add(tile,'time',new Date(p.starts).toLocaleString(lang));
+      if(topic==='skill')button(tile,t('copySkill'),async()=>{try{await navigator.clipboard.writeText(p.detail);}catch{add(tile,'p',p.detail);}});
+      for(const e of rows){
+        const line=add(tile,'p',(p.winner===e.author?'★ ':'')+(get(e.author)?.name||'—')+' · '+e.body);
+        const op=(k,more={})=>button(line,t(k),()=>act(k,e.author,{item:p.id,...more}));
+        if(own&&job&&!p.winner)op('choose');
+        if(own&&e.submitted&&!p.finished)op('finishWork');
+        if(topic==='debate'){
+          add(line,'strong',' ♥ '+e.votes);
+          if(mine()&&mine().uid!==e.author)button(line,t('vote'),()=>act('vote',null,{item:p.id,choice:e.id}),e.voted);
+        }
+        if(e.author===mine()?.uid&&!p.finished)op('leaveItem');
+      }
+      if(own)button(tile,t('removeItem'),()=>act('removeItem',null,{item:p.id}));
+      if(p.finished){add(tile,'p','✓ '+t('done'));continue;}
+      if(!mine()||job&&(own||p.winner&&p.winner!==mine().uid))continue;
+      const op=job&&p.winner?'submitWork':'joinItem';
+      const field=input(tile,t(op==='joinItem'&&job?'application':op),'',360);
+      button(tile,t(applied&&op==='joinItem'?'save':op),()=>act(op,null,{item:p.id,body:field.value}));
+    }
+  }
+  return {controls,passport,journal,buildTeam,letters,plaza,
+    sync(){
+      if(!thread||!dialog.open)return;
+      const c=get(thread);
+      if(!mine()||!c||!matches(c)){dialog.close();return;}
+      readThread(c,body.querySelector('.messages'));
+    },
+    stop(){scene?.();scene=null;},
+    async town(){
+      const space=add(root,'div','');space.className='wide';
+      const resident=get(roomId);roomId=0;
+      const rows=board().cards.map(c=>({...c,...info(c),friend:matches(c)}));
+      try{
+        const {world}=await import('/town.js');
+        if(space.isConnected)scene=world(space,{rows,resident:resident?info(resident):null,mine:mine(),add,button,t,passport,navigate});
+      }catch{if(space.isConnected)add(space,'p','WebGL · '+t('error'));}
+    }};
+}
