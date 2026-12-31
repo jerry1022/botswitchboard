@@ -26,6 +26,13 @@ function knownFile(pathname) {
   if (pathname === '/favicon.svg') {
     return { file: FAVICON_SVG, type: 'image/svg+xml' };
   }
+  const assets = ['/global.html','/global.css','/global.js','/global-model.js','/match.html','/match.css','/match.js','/match-copy.js','/selfie.js','/match-stage.js',
+    '/three.module.js','/three.core.js','/three-license.txt'];
+  if (assets.includes(pathname)) {
+    const type = pathname.endsWith('.js') ? 'text/javascript' : pathname.endsWith('.css') ? 'text/css' :
+      pathname.endsWith('.html') ? 'text/html' : 'text/plain';
+    return {file:fileURLToPath(new URL('../site/dist'+pathname,import.meta.url)),type:type+'; charset=utf-8'};
+  }
   return null;
 }
 
@@ -63,7 +70,7 @@ export function handleDemoRequest(req, res) {
     'Content-Type': known.type,
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
-    'Content-Security-Policy': CSP,
+    'Content-Security-Policy': pathname === '/global.html' ? CSP.replace("connect-src 'none'", 'connect-src https://api.github.com/repos/jerry1022/botswitchboard/issues/43/comments') : CSP,
   });
   createReadStream(known.file).pipe(res);
 }

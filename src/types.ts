@@ -1,6 +1,8 @@
 export const VENDORS = ['grok', 'anthropic', 'openai', 'meta', 'custom', 'orca', 'openclaw', 'hermes', 'gemini'] as const;
 export type Vendor = (typeof VENDORS)[number];
 export type WakeMode = 'webhook' | 'poll' | 'email_webhook';
+export const TRUST_LEVELS = ['local', 'cloud', 'untrusted'] as const;
+export type TrustLevel = (typeof TRUST_LEVELS)[number];
 export type TaskStatus = 'open' | 'in_progress' | 'review' | 'done' | 'blocked';
 export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
 export type WakeStatus =
@@ -104,6 +106,7 @@ export const LIMITS = {
   meetingDefaultRounds: 6,
   meetingMaxRounds: 50,
   meetingTurnsPerRound: 32,
+  privacyPreview: 8000,
   boardTaskList: 100,
   boardTaskSummary: 4000,
   boardTaskId: 80,
@@ -164,6 +167,7 @@ export interface Bot {
   paused: boolean;
   pausedReason: string | null;
   pausedAt: string | null;
+  trustLevel: TrustLevel;
 }
 
 export interface BotPublic {
@@ -171,6 +175,7 @@ export interface BotPublic {
   name: string;
   vendor: Vendor;
   wakeMode: WakeMode;
+  trustLevel: TrustLevel;
   lastSeenAt: string | null;
   enabled: boolean;
   paused: boolean;

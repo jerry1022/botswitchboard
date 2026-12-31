@@ -48,14 +48,31 @@
     return BOTS[0];
   }
 
+  var params = new URLSearchParams(location.search);
+  var scenarios = { loop: 'ping-pong', budget: 'budget-burst', approval: 'ask-approval', mention: 'mention-codex' };
+  var scene = Object.hasOwn(scenarios, params.get('scene')) ? params.get('scene') : null;
+
+  // Only public simulation controls can leave the demo in a share link.
+  function updateLinks() {
+    var query = new URLSearchParams({ lang: state.lang, scene: scene || 'loop' });
+    ['max-hops', 'cooldown', 'budget'].forEach(function (id) { query.set(id, $(id).value); });
+    var label = $(scenarios[scene || 'loop']).textContent.trim();
+    var post = encodeURIComponent(t('intro') + ' · ' + label + '\nhttps://jerry1022.github.io/botswitchboard/?' + query);
+    $('share-x').href = 'https://twitter.com/intent/tweet?text=' + post;
+    $('share-threads').href = 'https://www.threads.com/intent/post?text=' + post;
+  }
+
   function detectLang() {
+    if (Object.hasOwn(DEMO_I18N, params.get('lang'))) return params.get('lang');
     try {
       var stored = localStorage.getItem(LANG_KEY);
-      if (stored === 'zh-TW' || stored === 'en') return stored;
+      if (Object.hasOwn(DEMO_I18N, stored)) return stored;
     } catch (err) {
       /* private mode */
     }
     var nav = String(navigator.language || navigator.userLanguage || 'en').toLowerCase();
+    if (/^zh-(hans|cn|sg)/.test(nav)) return 'zh-CN';
+    if (/^(ja|es)(-|$)/.test(nav)) return nav.slice(0, 2);
     return nav.indexOf('zh') === 0 ? 'zh-TW' : 'en';
   }
 
@@ -67,8 +84,176 @@
     }
   }
 
+  // Independent simulation. Never include a workspace URL or task data in a score.
+  var round = {phase:'ready', score:0};
+  var ticker;
+  function begin(timed) {
+    clearInterval(ticker);
+    round = {phase:'question', score:0, index:0, deadline:timed ? Date.now()+60000 : null, order:[0,1,2]};
+    for (var i=2;i>0;i--) {
+      var j=Math.floor(Math.random()*(i+1));
+      var tmp=round.order[i];
+      round.order[i]=round.order[j];
+      round.order[j]=tmp;
+    }
+    if (timed) ticker=setInterval(tickRescue,250);
+    showChallenge();
+  }
+  function tickRescue() {
+    if (!round.deadline || round.phase==='done') return false;
+    var left=Math.max(0,Math.ceil((round.deadline-Date.now())/1000));
+    $('clock').textContent=left+' s';
+    if (left) return false;
+    finishRescue(true);
+    return true;
+  }
+  function finishRescue(timeout) {
+    clearInterval(ticker);
+    round.phase='done';
+    round.timeout=timeout;
+    showChallenge();
+  }
+  function drawScore() {
+    var canvas=$('score-card');
+    var ctx=canvas.getContext('2d');
+    var gradient=ctx.createLinearGradient(0,0,960,480);
+    gradient.addColorStop(0,'#123b3a');
+    gradient.addColorStop(1,'#11162c');
+    ctx.fillStyle=gradient;
+    ctx.fillRect(0,0,960,480);
+    ctx.fillStyle='#83f9cc';
+    ctx.font='bold 26px monospace';
+    ctx.fillText('BOTSWITCHBOARD  /  '+t('score'),56,76,850);
+    ctx.fillStyle='#fff';
+    ctx.font='bold 66px sans-serif';
+    ctx.fillText(t(round.deadline?'challenge':'practice'),56,176,845);
+    ctx.font='bold 124px monospace';
+    ctx.fillText(round.score+'/3',56,332);
+    for(var i=0;i<3;i++){
+      var x=465+i*142;
+      ctx.fillStyle=i<round.score?'#83f9cc':'#41536a';
+      ctx.fillRect(x,247,112,84);
+      ctx.fillRect(x+48,227,16,22);
+      ctx.fillStyle='#101d2e';
+      ctx.fillRect(x+24,277,16,22);
+      ctx.fillRect(x+72,277,16,22);
+    }
+    ctx.font='24px monospace';
+    ctx.fillStyle='#c8d7ec';
+    ctx.fillText('jerry1022.github.io/botswitchboard/#challenge',56,422);
+    $('save-card').href=canvas.toDataURL('image/png');
+  }
+
+  function showChallenge() {
+    var choices=$('choices');
+    var question=$('case');
+    var id=round.order && round.order[round.index];
+    var actions=['assist','transfer','hold'];
+    function button(key,fn) {
+      var b=document.createElement('button');
+      b.type='button';
+      b.textContent=t(key);
+      b.addEventListener('click',fn);
+      choices.appendChild(b);
+    }
+    choices.replaceChildren();
+    $('score-links').hidden=round.phase!=='done';
+    $('clock').textContent='';
+    if (round.phase==='ready' || round.phase==='done') {
+      question.textContent=t('guide');
+      if (round.phase==='done') {
+        drawScore();
+        var score=t('score')+' · '+round.score+'/3 · '+t(round.deadline?'challenge':'practice');
+        question.textContent=(round.timeout?t('timeout')+' · ':'')+score;
+        if (round.feedback) question.textContent+=' — '+t('why'+id);
+        var text=encodeURIComponent('BotSwitchboard · '+score+'\nhttps://jerry1022.github.io/botswitchboard/?lang='+state.lang+'#challenge');
+        $('score-x').href='https://twitter.com/intent/tweet?text='+text;
+        $('score-threads').href='https://www.threads.com/intent/post?text='+text;
+      }
+      button(round.phase==='ready'?'startRescue':'restart',function(){begin(true);});
+      button('practice',function(){begin(false);});
+      return;
+    }
+    if (tickRescue()) return;
+    if (round.phase==='feedback') {
+      question.textContent=(round.correct?'✓ ':'✗ ')+t('why'+id);
+      button('nextCase',function(){
+        if (tickRescue()) return;
+        round.index++;
+        round.phase='question';
+        showChallenge();
+      });
+      return;
+    }
+    question.textContent=(round.index+1)+'/3 · '+t('case'+id);
+    actions.forEach(function(key,index){
+      button(key,function(){
+        if (round.phase!=='question' || tickRescue()) return;
+        round.correct=index===id;
+        if (round.correct) round.score++;
+        if (round.index===2) {
+          round.feedback=true;
+          finishRescue(false);
+        } else {
+          round.phase='feedback';
+          showChallenge();
+        }
+      });
+    });
+  }
+
+  // Pin to a published build. The site can be deployed before a new tag is ready.
+  var release = '0.22.0';
+  var packages = {
+    mac: [['Apple Silicon', 'arm64.dmg'], ['Intel', 'x64.dmg']],
+    win: [['Windows x64', 'win-x64.exe']],
+    linux: [['AppImage', 'linux-x86_64.AppImage'], ['Debian / Ubuntu', 'linux-amd64.deb']]
+  };
+
+  function setupDevice() {
+    var ua = navigator.userAgent;
+    if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'phone';
+    if (/Macintosh/.test(ua)) return 'mac';
+    if (/Windows/.test(ua)) return 'win';
+    if (/Linux/.test(ua)) return 'linux';
+    return 'phone';
+  }
+
+  function refreshSetup() {
+    var device = $('device').value;
+    var mobile = device === 'phone';
+    $('mobile-path').hidden = !mobile;
+    $('desktop-path').hidden = mobile;
+    $('mac-help').hidden = device !== 'mac';
+    $('remote-guide').href = 'https://github.com/jerry1022/botswitchboard/blob/main/docs/' +
+      (state.lang.startsWith('zh') ? 'remote.zh-TW.md' : 'studio.md#remote--09');
+    $('setup-status').textContent = '';
+    $('installers').replaceChildren();
+    if (mobile) return;
+    var base = 'https://github.com/jerry1022/botswitchboard/releases/download/v' + release + '/';
+    packages[device].forEach(function (pkg) {
+      var link = document.createElement('a');
+      link.href = base + 'BotSwitchboard-' + release + '-' + pkg[1];
+      link.textContent = t('download') + ' · ' + pkg[0] + ' · v' + release;
+      $('installers').append(link);
+    });
+    var checksums = document.createElement('a');
+    checksums.href = base + 'SHA256SUMS.txt';
+    checksums.textContent = 'SHA256SUMS.txt';
+    $('installers').append(checksums);
+  }
+
+  function openSetup() {
+    if (location.hash !== '#setup') return;
+    $('setup').open = true;
+    $('setup').scrollIntoView();
+  }
+
   function applyI18n() {
-    document.documentElement.lang = state.lang === 'zh-TW' ? 'zh-Hant' : 'en';
+    $('play-match').href='./match.html?lang='+state.lang;
+    refreshSetup();
+    showChallenge();
+    document.documentElement.lang = state.lang === 'zh-TW' ? 'zh-Hant' : state.lang;
     document.title = 'BotSwitchboard — ' + t('tagline');
     var nodes = document.querySelectorAll('[data-i18n]');
     for (var i = 0; i < nodes.length; i += 1) {
@@ -78,15 +263,16 @@
     for (var j = 0; j < labeled.length; j += 1) {
       labeled[j].setAttribute('aria-label', t(labeled[j].getAttribute('data-i18n-aria')));
     }
-    $('lang-en').setAttribute('aria-pressed', state.lang === 'en' ? 'true' : 'false');
-    $('lang-zh').setAttribute('aria-pressed', state.lang === 'zh-TW' ? 'true' : 'false');
+    document.querySelectorAll('[data-lang]').forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.dataset.lang === state.lang));
+    });
     $('lang-switch').setAttribute('aria-label', t('language'));
     $('kill-switch').textContent = state.paused ? t('resumeWakes') : t('pauseWakes');
     render();
   }
 
   function setLang(lang) {
-    state.lang = lang === 'zh-TW' ? 'zh-TW' : 'en';
+    state.lang = Object.hasOwn(DEMO_I18N, lang) ? lang : 'en';
     persistLang(state.lang);
     applyI18n();
   }
@@ -250,6 +436,7 @@
   }
 
   function render() {
+    updateLinks();
     $('max-hops-out').textContent = String(state.maxHops);
     $('cooldown-out').textContent = String(state.cooldownSeconds);
     $('budget-out').textContent = String(state.maxWakesPerHour);
@@ -472,8 +659,12 @@
   }
 
   function bind() {
-    $('lang-en').addEventListener('click', function () { setLang('en'); });
-    $('lang-zh').addEventListener('click', function () { setLang('zh-TW'); });
+    Object.keys(scenarios).forEach(function (name) {
+      $(scenarios[name]).addEventListener('click', function () { scene = name; });
+    });
+    document.querySelectorAll('[data-lang]').forEach(function (button) {
+      button.addEventListener('click', function () { setLang(button.dataset.lang); });
+    });
     $('max-hops').addEventListener('input', function () { readControls(); render(); });
     $('cooldown').addEventListener('input', function () { readControls(); render(); });
     $('budget').addEventListener('input', function () { readControls(); render(); });
@@ -498,6 +689,7 @@
       render();
     });
     $('reset').addEventListener('click', function () {
+      scene = null;
       readControls();
       seed();
       pushLog('ok', 'logReset');
@@ -512,11 +704,31 @@
     window.requestAnimationFrame(loop);
   }
 
+  $('device').value = setupDevice();
+  $('device').addEventListener('change', refreshSetup);
+  $('copy-setup').addEventListener('click', async function () {
+    var url = 'https://jerry1022.github.io/botswitchboard/?lang=' + state.lang + '#setup';
+    try {
+      await navigator.clipboard.writeText(url);
+      $('setup-status').textContent = t('copiedSetup');
+    } catch {
+      $('setup-status').textContent = url;
+    }
+  });
+  window.addEventListener('hashchange', openSetup);
+  document.querySelector('a[href="#setup"]').addEventListener('click', function () { $('setup').open = true; });
   state.lang = detectLang();
+  ['max-hops', 'cooldown', 'budget'].forEach(function (id) {
+    var input = $(id);
+    var value = Number(params.get(id));
+    if (params.get(id) && Number.isInteger(value) && value >= +input.min && value <= +input.max) input.value = value;
+  });
   readControls();
   seed();
   bind();
   applyI18n();
+  if (scene) $(scenarios[scene]).click();
+  openSetup();
   if (!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
     window.requestAnimationFrame(loop);
   }

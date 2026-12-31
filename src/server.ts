@@ -15,7 +15,7 @@ import {
   auditExportJsonl,
   recordAuditSafe,
 } from './audit.js';
-import { appendBotConfig } from './config.js';
+import { appendBotConfig, persistBotTrust } from './config.js';
 import { alertTestSchema } from './alerts.js';
 import { safeEqual } from './crypto.js';
 import { ServiceError } from './errors.js';
@@ -44,6 +44,7 @@ import type { Store } from './store.js';
 import { resolveListenHost } from './runtime-policy.js';
 import { LIMITS } from './types.js';
 import {
+  routeSchema,
   boardTaskAdminUpdateSchema,
   boardTaskCreateSchema,
   parseBoardTaskListQuery,
@@ -151,6 +152,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   sweep.unref?.();
 
   const alertSweep = setInterval(() => {
+    void switchboard.sweepTaskRoutes().catch(() => console.error('Task routing sweep failed'));
     void switchboard.sweepHumanAlerts().catch(() => undefined);
   }, 60_000);
   alertSweep.unref?.();
@@ -233,22 +235,134 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
   app.post('/oauth/authorize', oauthLimiter, (req, res) => handleAuthorizePost(store, issuer, runtime, req, res));
   app.post('/oauth/token', oauthLimiter, (req, res) => handleToken(store, issuer, req, res));
 
+  const streams = new Set<Response>();
+  let revision = store.studio.revision();
+  let ticks = 0;
+  const feed = setInterval(() => {
+    if (!streams.size) return;
+    const current = store.studio.revision();
+    if (current !== revision || ++ticks >= 30) {
+      const payload = current === revision ? ': ping' : 'data: refresh';
+      revision = current;
+      ticks = 0;
+      for (const stream of streams) {
+        if (!stream.write(payload + '\n\n')) stream.end();
+      }
+    }
+  }, 500);
+  feed.unref();
+  app.get('/api/events', (_req, res) => {
+    res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+    res.write('retry: 4000\ndata: connected\n\n');
+    streams.add(res);
+    res.once('close', () => streams.delete(res));
+  });
+  // Only on the local dashboard. Derive the actor from the bearer, never the card.
+  const matchLimiter=rateLimit({
+    windowMs:60_000,
+    max:120,
+    standardHeaders:true,
+    legacyHeaders:false,
+    keyGenerator:req=>req.socket.remoteAddress??'unknown',
+    handler:(_req,res)=>{res.set('Cache-Control','no-store').status(429).json({error:'rate_limited'});},
+  });
+  app.post('/api/match/:kind', matchLimiter, async (req,res,next)=>{
+    res.set('Cache-Control','no-store');
+    const actor=req.get('authorization') && authenticate(req);
+    if(!actor){res.status(401).json({error:'unauthorized'});return;}
+    const {id}=actor;
+    try {
+      switch(req.params.kind){
+        case 'exchange':
+          res.json(await switchboard.exchange(id,req.body));
+          return;
+        case 'friend':
+          await switchboard.lounge(id,req.body);
+          break;
+        case 'trial':
+          await switchboard.practice(id,req.body);
+          break;
+        case 'team':
+          await switchboard.team(id,req.body);
+          break;
+        case 'view': break;
+        default: res.status(404).json({error:'not_found'});return;
+      }
+      const view=await switchboard.matchView(id);
+      const tasks=view.self?.autoTeam ? await switchboard.listBoardTasks(id,{claimedBy:'me',limit:100}) : [];
+      const available=tasks.filter(t=>['claimed','in_progress'].includes(t.status)&&!store.lounge.teams.started(t.id))
+        .map(({id,title})=>({id,title}));
+      // Exclude chat, coffee, private work messages and checkpoints from card data.
+      res.json({id,...view,available});
+    } catch(error){
+      if(error instanceof Error && error.name==='ZodError'){res.status(400).json({error:'invalid_input'});return;}
+      next(error);
+    }
+  });
+  app.get('/api/admin/checkup', (req, res) => {
+    if (!requireAdmin(req,res)) return;
+    const channel = String(req.query.channel ?? 'general');
+    if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(channel)) {
+      res.status(400).json({error:'invalid_input'});
+      return;
+    }
+    const acl = store.getChannelAcl(channel);
+    const bots = store.listBots().map(bot => {
+      const issues:string[] = [];
+      if (!bot.enabled) issues.push('disabled');
+      if (bot.paused) issues.push('paused');
+      if (!bot.lastSeenAt) issues.push('unseen');
+      else if (Date.now()-Date.parse(bot.lastSeenAt)>15*60000) issues.push('inactive');
+      if (bot.wakeMode !== 'poll' && !bot.wakeUrl) issues.push('endpoint');
+      if (acl?.mode === 'restricted') {
+        const member = acl.members.find(m=>m.botId===bot.id);
+        if (!member) issues.push('noAccess');
+        else if (member.access !== 'write') issues.push('readOnly');
+      }
+      return {id:bot.id,issues};
+    });
+    res.set('Cache-Control','no-store').json({channel,paused:store.getKillSwitch().wakesPaused,bots});
+  });
+  app.get('/api/studio/week', (_req,res) => {
+    res.set('Cache-Control','no-store').json(store.studio.week(new Date()));
+  });
+  app.get('/api/studio', (req, res) => {
+    const day = String(req.query.day ?? new Date().toISOString().slice(0, 10));
+    const channel = String(req.query.channel ?? '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day)) ||
+        new Date(day).toISOString().slice(0, 10) !== day || (channel && !/^[a-z0-9][a-z0-9_-]{0,39}$/.test(channel))) {
+      res.status(400).json({ error: 'invalid_input' });
+      return;
+    }
+    res.set('Cache-Control', 'no-store').json({...store.studio.report(day, channel),lounge:store.lounge.directory(channel)});
+  });
+  app.put('/api/admin/workflows/:id/budget', (req,res) => {
+    if (!requireAdmin(req,res)) return;
+    store.studio.budget(req.params.id,req.body?.budget);
+    res.json({ok:true});
+  });
+  app.post('/api/admin/workflows', async (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    res.status(201).json(await switchboard.launchWorkflow(req.body,req.get('Idempotency-Key')));
+  });
+
   app.get('/api/overview', (_req, res) => {
     res.setHeader('cache-control', 'no-store');
     res.json(switchboard.overview());
   });
 
   app.get('/api/messages', (req, res) => {
-    const overview = switchboard.overview();
     const channel = typeof req.query.channel === 'string' ? req.query.channel : '';
-    const messages = channel ? overview.messages.filter((message) => message.channel === channel) : overview.messages;
+    const messages = store.listRecentMessages(80, channel);
     res.json({ messages });
   });
 
   app.get('/api/tasks', (req, res) => {
-    const overview = switchboard.overview();
     const status = typeof req.query.status === 'string' ? req.query.status : '';
-    const tasks = status ? overview.tasks.filter((task) => task.status === status) : overview.tasks;
+    const tasks = store.listTasks({
+      status: (status || null) as import('./types.js').TaskStatus | null,
+      assigneeId: null, unassigned: false, limit: 50,
+    });
     res.json({ tasks });
   });
 
@@ -268,7 +382,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
       res.setHeader('cache-control', 'no-store');
       const taskId = typeof req.params.id === 'string' ? req.params.id : '';
       const task = await switchboard.getBoardTask(null, taskId);
-      res.json({ task });
+      res.json({ task, history: store.taskHistory(task.id) });
     } catch (error) {
       next(error);
     }
@@ -424,6 +538,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
           name: created.name,
           vendor: created.vendor,
           wakeMode: created.wakeMode,
+          trustLevel: created.trustLevel,
         },
         token: created.token,
         wakeSecret: created.wakeSecret,
@@ -817,6 +932,21 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     }
   });
 
+  app.post('/api/admin/board-tasks/:id/route', async (req, res, next) => {
+    try {
+      if (!requireAdmin(req, res)) return;
+      const route = routeSchema.safeParse(req.body);
+      if (!route.success) {
+        res.status(400).json({ error: 'invalid_input' });
+        return;
+      }
+      const task = await switchboard.routeBoardTask(req.params.id, route.data);
+      res.json({ task });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.patch('/api/admin/board-tasks/:id', async (req, res, next) => {
     try {
       res.setHeader('cache-control', 'no-store');
@@ -851,6 +981,50 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
       const channel = typeof req.params.channel === 'string' ? req.params.channel : '';
       const saved = switchboard.setChannelAccess(channel, req.body);
       res.json({ channel: saved });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/admin/privacy', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      res.json(switchboard.privacySnapshot());
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/admin/privacy', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const settings = switchboard.updatePrivacySettings(req.body);
+      res.json({ settings });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/privacy/preview', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      res.json(switchboard.previewPrivacy(req.body));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/admin/bots/:id/trust', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const id = typeof req.params.id === 'string' ? req.params.id : '';
+      const saved = switchboard.setBotTrust(id, req.body);
+      if (runtime.configPath) persistBotTrust(runtime.configPath, saved.id, saved.trustLevel);
+      res.json({ bot: saved });
     } catch (error) {
       next(error);
     }
@@ -1063,7 +1237,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
             : {}),
           ...(Array.isArray(body.tags) ? { tags: body.tags.filter((tag): tag is string => typeof tag === 'string') } : {}),
         });
-        res.status(201).json(result);
+        res.status(201).json(switchboard.redactEgress(auth.bot.id, result, { path: 'inbound_webhook' }).value);
         return;
       }
       if (typeof body.body !== 'string') {
@@ -1087,7 +1261,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
         outcome: 'ok',
         detail: { kind: 'message', method: auth.method },
       });
-      res.status(201).json(result);
+      res.status(201).json(switchboard.redactEgress(auth.bot.id, result, { path: 'inbound_webhook' }).value);
     } catch (error) {
       next(error);
     }
@@ -1213,6 +1387,24 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
 
   app.get('/', (_req, res) => sendAsset(res, 'index.html', 'text/html; charset=utf-8'));
   app.get('/dashboard.css', (_req, res) => sendAsset(res, 'dashboard.css', 'text/css; charset=utf-8'));
+  app.get('/studio', (_req, res) => sendAsset(res, 'studio.html', 'text/html; charset=utf-8'));
+  app.get('/studio.css', (_req, res) => sendAsset(res, 'studio.css', 'text/css; charset=utf-8'));
+  app.get('/match', (_req,res)=>sendAsset(res,'match.html','text/html; charset=utf-8'));
+  app.get('/match.css', (_req,res)=>sendAsset(res,'match.css','text/css; charset=utf-8'));
+  for (const file of ['match.js','selfie.js','match-stage.js','match-copy.js','studio.js', 'loft.js', 'relations.js']) {
+    app.get('/' + file, (_req, res) => sendAsset(res, file, 'text/javascript; charset=utf-8'));
+  }
+  // three r186+ dropped the minified builds; serve the remaining ESM files and keep the old URLs.
+  const threeDir = dirname(fileURLToPath(import.meta.resolve('three')));
+  const threeFiles: Record<string, string> = {
+    'three.module.js': 'three.module.js',
+    'three.core.js': 'three.core.js',
+    'three.module.min.js': 'three.module.js',
+    'three.core.min.js': 'three.core.js',
+  };
+  for (const [route, file] of Object.entries(threeFiles)) {
+    app.get('/' + route, (_req, res) => res.sendFile(join(threeDir, file)));
+  }
   app.get('/dashboard.js', (_req, res) => sendAsset(res, 'dashboard.js', 'text/javascript; charset=utf-8'));
   app.get('/office.js', (_req, res) => sendAsset(res, 'office.js', 'text/javascript; charset=utf-8'));
   app.get('/office3d-math.js', (_req, res) => sendAsset(res, 'office3d-math.js', 'text/javascript; charset=utf-8'));
@@ -1371,6 +1563,9 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     async close() {
       clearInterval(sweep);
       clearInterval(alertSweep);
+      clearInterval(feed);
+      for (const stream of streams) stream.end();
+      streams.clear();
       const closing = [...sessions.values()];
       sessions.clear();
       await Promise.all(closing.map((session) => session.transport.close().catch(() => undefined)));

@@ -8,6 +8,10 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
+    <meta name="description" content="Try a multi-agent office with Claude Code and Codex. Simulate a wake loop, hit a budget limit or review a deployment." />
+    <meta property="og:title" content="BotSwitchboard · Interactive AI office" />
+    <meta property="og:description" content="See what stops two agents from waking each other forever. Try the simulation in your browser." />
+    <meta name="twitter:card" content="summary" />
     <title>BotSwitchboard — Try it in your browser</title>
     <link rel="icon" href="./favicon.svg" />
     <link rel="stylesheet" href="./styles.css" />
@@ -29,6 +33,9 @@
       <div class="lang" role="group" id="lang-switch" data-i18n-aria="language">
         <button type="button" id="lang-en" data-lang="en" aria-pressed="true">EN</button>
         <button type="button" id="lang-zh" data-lang="zh-TW" aria-pressed="false">繁體中文</button>
+        <button type="button" id="lang-zh-CN" data-lang="zh-CN" aria-pressed="false">简体中文</button>
+        <button type="button" id="lang-ja" data-lang="ja" aria-pressed="false">日本語</button>
+        <button type="button" id="lang-es" data-lang="es" aria-pressed="false">Español</button>
       </div>
     </header>
     <main id="main" class="layout">
@@ -38,7 +45,58 @@
           Four simulated bots share one board and one task queue. Mentions wake the next bot. The hop
           limit, cooldown, and hourly budget use the same decideWake logic as the server.
         </p>
+        <div class="launch">
+          <a id="play-match" href="./match.html">✦ Bot Match</a>
+          <a href="#setup" data-i18n="setup">Download</a>
+          <a href="#challenge" data-i18n="try">Play without installing</a>
+          <a href="https://github.com/jerry1022/botswitchboard">GitHub</a>
+          <span data-i18n="share">Share scenario</span>
+          <a id="share-x" target="_blank" rel="noopener noreferrer">X</a>
+          <a id="share-threads" target="_blank" rel="noopener noreferrer">Threads</a>
+        </div>
       </section>
+      <section class="panel challenge" id="challenge" aria-labelledby="challenge-title">
+        <div class="launch">
+          <h2 id="challenge-title" data-i18n="challenge">60-second rescue</h2>
+          <span id="clock" role="timer"></span>
+        </div>
+        <p id="case" aria-live="polite"></p>
+        <div id="choices" class="launch"></div>
+        <div id="score-links" class="launch" hidden>
+          <canvas id="score-card" width="960" height="480" aria-hidden="true"></canvas>
+          <span data-i18n="shareScore">Share score</span>
+          <a id="save-card" download="BotSwitchboard.png">PNG ↓</a>
+          <a id="score-x" target="_blank" rel="noopener noreferrer">X</a>
+          <a id="score-threads" target="_blank" rel="noopener noreferrer">Threads</a>
+          <a href="https://github.com/jerry1022/botswitchboard" data-i18n="star">Find us again with Star on GitHub</a>
+        </div>
+      </section>
+      <details id="setup" class="panel">
+        <summary data-i18n="setup">Choose your device</summary>
+        <select id="device" data-i18n-aria="setup">
+          <option value="phone" data-i18n="phone">Phone or tablet</option>
+          <option value="mac">macOS</option>
+          <option value="win">Windows x64</option>
+          <option value="linux">Linux x64</option>
+        </select>
+        <div id="mobile-path">
+          <p data-i18n="phoneHint"></p>
+          <a href="#challenge" data-i18n="try"></a>
+          <a id="remote-guide" data-i18n="remote"></a>
+        </div>
+        <div id="desktop-path" hidden>
+          <p id="mac-help" data-i18n="macHelp"></p>
+          <p data-i18n="unsigned"></p>
+          <div id="installers"></div>
+          <p data-i18n="firstRun"></p>
+        </div>
+        <div class="setup-links">
+          <button type="button" id="copy-setup" data-i18n="copySetup"></button>
+          <span id="setup-status" role="status"></span>
+          <a href="https://github.com/jerry1022/botswitchboard/releases" data-i18n="allFiles"></a>
+          <a href="https://github.com/jerry1022/botswitchboard/issues/new?template=setup.md" data-i18n="feedback"></a>
+        </div>
+      </details>
       <section class="office-wrap" aria-labelledby="office-heading">
         <div class="office-head">
           <h2 id="office-heading" data-i18n="office">8-bit office</h2>

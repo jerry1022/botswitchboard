@@ -15,11 +15,32 @@ const dirs: string[] = [];
 const browsers: Browser[] = [];
 
 afterEach(async () => {
-  while (browsers.length) await browsers.pop()?.close().catch(() => undefined);
+  while (browsers.length) {
+    const browser = browsers.pop();
+    if (!browser) continue;
+    for (const context of browser.contexts()) {
+      for (const page of context.pages()) {
+        await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined);
+      }
+    }
+    await browser.close().catch(() => undefined);
+  }
   while (handles.length) await handles.pop()?.close().catch(() => undefined);
   while (stores.length) stores.pop()?.close();
   while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
 });
+
+async function fulfillMock(route: { fetch: () => Promise<{ json: () => Promise<any> }>; fulfill: (opts: { response: unknown; json: unknown }) => Promise<void> }, mutate: (data: any) => void) {
+  try {
+    const res = await route.fetch();
+    const data = await res.json();
+    mutate(data);
+    await route.fulfill({ response: res, json: data });
+  } catch (error) {
+    if (String(error).includes('Request context disposed')) return;
+    throw error;
+  }
+}
 
 function chromePath(): string | null {
   for (const candidate of [
@@ -64,7 +85,7 @@ async function boot() {
   const handle = createApp(board, store, runtime);
   handles.push(handle);
   const port = await listen(handle, runtime);
-  return { base: `http://127.0.0.1:${port}`, adminToken: loaded.adminToken! };
+  return { base: `http://127.0.0.1:${port}`, adminToken: loaded.adminToken!, fixtureBots:file.bots };
 }
 
 async function openDashboard(base: string): Promise<Page> {
@@ -246,4 +267,193 @@ describe('dashboard Add Bot modal', () => {
     expect(await page.isHidden('#bot-issued')).toBe(true);
     expect(await page.isHidden('#bot-form')).toBe(false);
   });
+});
+
+it.skipIf(!chrome)('routes work, opens its timeline and starts a desk tour', { timeout: 45000 }, async () => {
+  const { base, adminToken } = await boot();
+  const created = await fetch(base + '/api/admin/board-tasks', {
+    method: 'POST', headers: { 'x-admin-token': adminToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ title: 'Review changes', tags: ['api'] }),
+  });
+  expect(created.ok).toBe(true);
+  const page = await openDashboard(base);
+  page.setDefaultTimeout(6000);
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.click('#view-tasks');
+  await page.fill('#tasks-admin-token', adminToken);
+  await page.getByRole('button', { name: 'Smart route' }).click();
+  await page.locator('.route-dialog input[type=checkbox]').first().check();
+  await page.locator('.route-dialog input[type=checkbox]').nth(1).check();
+  await page.getByRole('button', { name: 'Start routing' }).click();
+  await page.waitForSelector('.route-clock');
+  await page.getByRole('button', { name: 'Timeline' }).click();
+  await page.waitForSelector('.route-dialog li:nth-child(2)');
+  await page.keyboard.press('Escape');
+  await page.click('#view-office3d');
+  await page.click('#office3d-tour');
+  await page.waitForSelector('#office3d-tour[aria-pressed=true]');
+  await page.click('#office3d-topdown');
+  await page.waitForSelector('#office3d-tour[aria-pressed=false]');
+  expect(errors).toEqual([]);
+});
+
+it.skipIf(!chrome)('opens Studio, switches floors, builds a flow and exports a daily report', {timeout:90000}, async () => {
+  const {base,adminToken} = await boot();
+  const page = await openDashboard(base);
+  page.setDefaultTimeout(30000);
+  const errors:string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route('**/api/office3d',async route => {
+    await fulfillMock(route, data => {
+      data.bots = Array.from({length:10},(_,i)=>({...data.bots[0],id:'agent-'+i,name:'Agent '+i}));
+    });
+  });
+  await page.route('**/api/studio?*',async route=>{
+    await fulfillMock(route, data => {
+      data.lounge.profiles=['agent-0','agent-1','agent-8'].map(id=>({id,skills:[],interests:[],seeking:[],autoTeam:true,coffee:true}));
+      data.lounge.friends=['agent-1','agent-8'].map(receiver=>({sender:'agent-0',receiver}));
+      data.lounge.active=[{lead:'agent-0',helper:'agent-1',title:'Check mobile',turns:2,spent:150}];
+      data.lounge.partners=[{a:'agent-0',b:'agent-1',wins:1,affinity:10,recent:['Design review']}];
+    });
+  });
+  await page.click('#lang-ja');
+  expect(await page.getAttribute('html','lang')).toBe('ja');
+  await page.click('#view-studio');
+  await page.waitForSelector('#matches button');
+  expect(await page.textContent('#matches')).toContain('agent-1');
+  expect(await page.textContent('#matches')).not.toContain('agent-8');
+  const draft = page.locator('#steps .step:last-child input').first();
+  await draft.fill('Keep my notes');
+  await page.selectOption('#lang','es');
+  await page.waitForSelector('#matches button:has-text("Completadas juntos")');
+  await page.selectOption('#lang','en');
+  await page.waitForSelector('#matches button:has-text("Completed together")');
+  expect(await draft.inputValue()).toBe('Keep my notes');
+  expect(await page.locator('#steps input').first().inputValue()).toBe('Plan');
+  await page.waitForSelector('#team .member');
+  await page.waitForSelector('#network svg');
+  await page.waitForSelector('#pair-list .paired');
+  expect(await page.textContent('#pair-list')).toContain('Design review');
+  if(process.env.REQUIRE_WEBGL){
+    await page.waitForSelector('#loft[data-live-links="1"]');
+    await page.click('#bonds');
+    await page.waitForSelector('#loft[data-live-links="0"]');
+    await page.click('#bonds');
+  }
+  await page.click('#pair-list button:has-text("agent-8")');
+  expect(await page.inputValue('#floor')).toBe('1');
+  await page.selectOption('#floor','0');
+  await page.selectOption('#light','night');
+  await page.selectOption('#coat','2');
+  await page.click('#tour');
+  expect(await page.getAttribute('#tour','aria-pressed')).toBe('true');
+  await page.click('#reset');
+  expect(await page.getAttribute('#tour','aria-pressed')).toBe('false');
+  await page.selectOption('#floor','1');
+  expect(await page.textContent('#detail')).toContain('Agent 8');
+  await page.waitForFunction(() => document.querySelector('canvas')!.width>300 || !document.querySelector<HTMLElement>('#fallback')!.hidden);
+  if (process.env.REQUIRE_WEBGL) expect(await page.isVisible('#loft')).toBe(true);
+  await page.click('#add');
+  await page.locator('#steps .step:last-child input').first().fill('Publish notes');
+  await page.locator('#steps .step:last-child button').first().click();
+  await page.fill('#token',adminToken);
+  await page.click('#checkup');
+  await page.waitForSelector('#diagnosis p');
+  expect(await page.textContent('#diagnosis')).toContain('#general');
+  await page.waitForSelector('#week-download');
+  expect(await page.getAttribute('#week-download','href')).toContain('Blocked%20wakes');
+  await page.click('#launch');
+  await page.waitForSelector('#flows .flow');
+  expect(await page.locator('#flows .flow span').nth(2).textContent()).toContain('Publish notes');
+  await page.click('#play');
+  expect(await page.textContent('#moment')).toContain('Plan');
+  await page.focus('#seek');
+  await page.keyboard.press('Escape');
+  expect(await page.isDisabled('#return-live')).toBe(true);
+  await page.check('#transfers');
+  expect(await page.isDisabled('#play')).toBe(true);
+  await page.uncheck('#transfers');
+  await page.fill('#goal','Build a catalog');
+  await page.click('#draft');
+  expect(await page.locator('#steps .step').count()).toBe(4);
+  expect(await page.locator('#steps .step:last-child input').last().inputValue()).toBe('2,3');
+  const link = page.locator('#download');
+  const filename = await link.getAttribute('download');
+  expect(filename).toMatch(/^report-\d{4}-\d{2}-\d{2}\.txt$/);
+  const href = await link.getAttribute('href');
+  expect(href).toMatch(/^data:text\/plain;charset=utf-8,/);
+  const report = decodeURIComponent(href!.slice(href!.indexOf(',') + 1));
+  expect(report).toContain(' UTC');
+  expect(report).toContain('Plan');
+  // Headless macOS Chrome may block on a native save prompt. Check the same
+  // downloadable bytes above on every platform and exercise disk I/O elsewhere.
+  if (process.platform !== 'darwin') {
+    const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+    expect(download.suggestedFilename()).toBe(filename);
+    expect(readFileSync(await download.path(), 'utf8')).toBe(report);
+  }
+  expect(errors).toEqual([]);
+});
+
+it.skipIf(!chrome)('isolates incidents by task ID even for identical titles', {timeout:45000}, async()=>{
+  const {base}=await boot();
+  const page=await openDashboard(base);
+  await page.route('**/api/studio?*', async route=>{
+    await fulfillMock(route, data => {
+      data.events=['updated','failover','updated','created'].map((reason,i)=>({
+        seq:4-i,taskId:i===2?'other':'same',reason,title:'Build',channel:'general',
+        at:'2026-01-01T00:00:00Z',owner:'bot',status:'claimed',previous:i===1?'old':null
+      }));
+    });
+  });
+  await page.goto(base+'/studio?lang=en');
+  await page.selectOption('#incident','3');
+  await page.waitForFunction(()=>document.querySelector('#moment')?.textContent?.includes('⚠'));
+  expect(await page.textContent('#moment')).toContain('2/3');
+  expect(await page.textContent('#moment')).toContain('old → bot');
+  await page.click('#return-live');
+  expect(await page.isDisabled('#return-live')).toBe(true);
+});
+
+it.skipIf(!chrome)('completes a two-sided local Bot Match and signs out without persisting credentials',{timeout:90000},async()=>{
+  const {base,fixtureBots}=await boot();
+  const first=await openDashboard(base);
+  const second=await first.context().browser()!.newPage();
+  const errors:string[]=[];
+  for(const [i,page] of [first,second].entries()){
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('dialog',d=>d.accept());
+    await page.goto(base+'/match?lang=en');
+    await page.fill('#key',fixtureBots[i].token);
+    await page.click('#connect');
+    await page.waitForSelector('#save-profile');
+    await page.locator('#content input').first().fill(i?'testing':'api');
+    await page.click('#save-profile');
+    await page.waitForSelector('#panel',{state:'hidden'});
+  }
+  await second.click('#like');
+  await second.waitForSelector('#message:text("Waiting")');
+  await first.click('#reload');
+  await first.waitForSelector('#like:text("Accept")');
+  await first.click('#like');
+  await first.waitForSelector('#celebrate');
+  await first.click('#trial');
+  await first.click('#verify-trial');
+  await first.waitForSelector('#result:has-text("Answer saved")');
+  await second.click('#reload');
+  await second.waitForSelector('#celebrate');
+  await second.click('#trial');
+  await second.click('#verify-trial');
+  await second.waitForSelector('#result:has-text("star unlocked")');
+  await first.click('#reload');
+  await first.waitForSelector('#result:has-text("star unlocked")');
+  for(const [i,page] of [first,second].entries()){
+    await page.click('#logout');
+    await page.waitForSelector('#connect');
+    expect(await page.inputValue('#key')).toBe('');
+    expect(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]))).not.toContain(fixtureBots[i].token);
+    expect(await page.isVisible('#desk')).toBe(false);
+  }
+  expect(errors).toEqual([]);
 });

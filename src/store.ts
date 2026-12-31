@@ -1,3 +1,10 @@
+import { Rescue } from './rescue.js';
+import { Lounge } from './friends.js';
+import { mobileService } from './remote.js';
+import type { Switchboard } from './service.js';
+import { createHash as requestHash } from 'node:crypto';
+import { ServiceError as RequestError } from './errors.js';
+import { Studio } from './studio.js';
 import './quiet.js';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
@@ -61,6 +68,7 @@ import type {
   WakeReason,
   WakeStats,
   WakeStatus,
+  TrustLevel,
   Checkpoint,
   CheckpointReason,
   CheckpointStatus,
@@ -81,6 +89,12 @@ import {
   type UsageEvent,
   type UsageTotals,
 } from './usage.js';
+import {
+  DEFAULT_PRIVACY_SETTINGS,
+  mergePrivacySettings,
+  normalizeTrustLevel,
+  type PrivacySettings,
+} from './privacy.js';
 
 interface BotRow {
   id: string;
@@ -98,6 +112,7 @@ interface BotRow {
   paused: number;
   paused_reason: string | null;
   paused_at: string | null;
+  trust_level: string | null;
 }
 
 interface MessageRow {
@@ -322,6 +337,7 @@ export interface UpsertBotInput {
   wakeAuthorization: string | null;
   email: string | null;
   enabled?: boolean;
+  trustLevel?: TrustLevel;
 }
 
 export interface NewMessageInput {
@@ -716,7 +732,7 @@ CREATE INDEX IF NOT EXISTS idx_meetings_status_updated ON meetings(status, updat
 CREATE INDEX IF NOT EXISTS idx_meetings_channel_updated ON meetings(channel, updated_at);
 CREATE INDEX IF NOT EXISTS idx_meeting_turns_meeting_created ON meeting_turns(meeting_id, created_at);
 
-CREATE TABLE IF NOT EXISTS usage_events (
+CREATE TABLE IF NOT EXISTS usage_ledger_events (
   id TEXT PRIMARY KEY,
   bot_id TEXT NOT NULL,
   tokens_in INTEGER NOT NULL CHECK (tokens_in >= 0),
@@ -729,9 +745,9 @@ CREATE TABLE IF NOT EXISTS usage_events (
   FOREIGN KEY (bot_id) REFERENCES bots(id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_usage_events_bot_day ON usage_events(bot_id, utc_day);
-CREATE INDEX IF NOT EXISTS idx_usage_events_day ON usage_events(utc_day);
-CREATE INDEX IF NOT EXISTS idx_usage_events_created ON usage_events(created_at);
+CREATE INDEX IF NOT EXISTS idx_usage_ledger_events_bot_day ON usage_ledger_events(bot_id, utc_day);
+CREATE INDEX IF NOT EXISTS idx_usage_ledger_events_day ON usage_ledger_events(utc_day);
+CREATE INDEX IF NOT EXISTS idx_usage_ledger_events_created ON usage_ledger_events(created_at);
 
 CREATE TABLE IF NOT EXISTS usage_budget (
   id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -791,6 +807,7 @@ function mapBot(row: BotRow): Bot {
     paused: row.paused === 1,
     pausedReason: row.paused_reason,
     pausedAt: row.paused_at,
+    trustLevel: normalizeTrustLevel(row.trust_level),
   };
 }
 
@@ -991,9 +1008,13 @@ interface AuditRow {
 }
 
 export class Store {
+  readonly studio: Studio;
+  readonly rescue: Rescue;
+  readonly lounge: Lounge;
   private readonly db: DatabaseSync;
   private readonly oauthHmacKey: string;
   private readonly auditHmacKey: string;
+  private readonly privacyHmacKey: string;
   private auditRetention: AuditRetention;
 
   constructor(path: string, options: StoreOptions = {}) {
@@ -1003,14 +1024,26 @@ export class Store {
     this.db = new DatabaseSync(path);
     this.db.exec(SCHEMA);
     this.migrate();
+    this.studio = new Studio(this.db);
+    this.rescue = new Rescue(this.db);
+    this.lounge = new Lounge(this.db);
+    this.db.exec(`CREATE TABLE IF NOT EXISTS submission_receipts(
+      scope TEXT, request TEXT, digest TEXT, result TEXT, created INTEGER,
+      PRIMARY KEY(scope,request));
+      CREATE INDEX IF NOT EXISTS receipt_age ON submission_receipts(created);`);
     this.ensureDefaultContextDocs();
     this.oauthHmacKey = this.loadOrCreateOauthHmacKey();
+    this.privacyHmacKey = this.loadOrCreatePrivacyHmacKey();
     this.auditHmacKey = options.auditHmacKey && options.auditHmacKey.length >= 16 ? options.auditHmacKey : createAuditHmacKey();
     this.auditRetention = {
       maxRows: options.auditRetention?.maxRows ?? DEFAULT_AUDIT_RETENTION.maxRows,
       maxDays: options.auditRetention?.maxDays ?? DEFAULT_AUDIT_RETENTION.maxDays,
     };
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_channel_seq ON messages(channel, seq)`);
+  }
+
+  mobile(board:Switchboard,dir:string,workspace:string) {
+    return mobileService(this.db,board,dir,workspace);
   }
 
   setAuditRetention(retention: Partial<AuditRetention>): void {
@@ -1026,6 +1059,87 @@ export class Store {
 
   hashOauthOpaque(value: string): string {
     return hashOpaqueToken(value, this.oauthHmacKey);
+  }
+
+  getPrivacyHmacKey(): string {
+    return this.privacyHmacKey;
+  }
+
+  private loadOrCreatePrivacyHmacKey(): string {
+    const row = asObject<{ value: string }>(
+      this.db.prepare(`SELECT value FROM schema_meta WHERE key = 'privacy_hmac_key'`).get(),
+    );
+    if (row?.value) return row.value;
+    const key = randomBytes(32).toString('base64url');
+    this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('privacy_hmac_key', ?)`).run(key);
+    return key;
+  }
+
+  getPrivacySettings(): PrivacySettings {
+    this.ensurePrivacyTables();
+    const row = asObject<{ enabled: number; detectors_json: string; custom_json: string }>(
+      this.db.prepare(`SELECT enabled, detectors_json, custom_json FROM privacy_settings WHERE id = 1`).get(),
+    );
+    if (!row) return { ...DEFAULT_PRIVACY_SETTINGS, detectors: { ...DEFAULT_PRIVACY_SETTINGS.detectors }, customPatterns: [] };
+    let detectors = { ...DEFAULT_PRIVACY_SETTINGS.detectors };
+    let customPatterns = [] as PrivacySettings['customPatterns'];
+    try {
+      const parsed = JSON.parse(row.detectors_json) as Record<string, unknown>;
+      detectors = { ...detectors, ...parsed } as PrivacySettings['detectors'];
+    } catch {
+      /* keep defaults */
+    }
+    try {
+      const parsed = JSON.parse(row.custom_json) as unknown;
+      if (Array.isArray(parsed)) customPatterns = parsed as PrivacySettings['customPatterns'];
+    } catch {
+      customPatterns = [];
+    }
+    return { enabled: row.enabled === 1, detectors, customPatterns };
+  }
+
+  setPrivacySettings(patch: unknown): PrivacySettings {
+    const next = mergePrivacySettings(this.getPrivacySettings(), patch);
+    this.db
+      .prepare(`UPDATE privacy_settings SET enabled = ?, detectors_json = ?, custom_json = ? WHERE id = 1`)
+      .run(next.enabled ? 1 : 0, JSON.stringify(next.detectors), JSON.stringify(next.customPatterns));
+    return next;
+  }
+
+  setBotTrust(id: string, trustLevel: TrustLevel): Bot {
+    const existing = this.getBot(id);
+    if (!existing) throw new RequestError('not_found', 'Bot not found', 404);
+    this.db.prepare(`UPDATE bots SET trust_level = ? WHERE id = ?`).run(trustLevel, id);
+    const bot = this.getBot(id);
+    if (!bot) throw new Error('bot trust update failed');
+    return bot;
+  }
+
+  privacyCountsSince(sinceIso: string): { total: number; byType: Record<string, number>; byBot: Record<string, number> } {
+    const rows = this.db
+      .prepare(
+        `SELECT bot_id, detail FROM audit_log WHERE event_type = 'privacy_redact' AND created_at >= ? ORDER BY seq DESC LIMIT 5000`,
+      )
+      .all(sinceIso) as unknown as { bot_id: string | null; detail: string | null }[];
+    const byType: Record<string, number> = {};
+    const byBot: Record<string, number> = {};
+    let total = 0;
+    for (const row of rows) {
+      const detail = parseDetail(row.detail);
+      const counts = detail && typeof detail.counts === 'object' && detail.counts && !Array.isArray(detail.counts)
+        ? (detail.counts as Record<string, unknown>)
+        : {};
+      let rowTotal = 0;
+      for (const [type, value] of Object.entries(counts)) {
+        const n = typeof value === 'number' && Number.isFinite(value) ? value : 0;
+        if (n <= 0) continue;
+        byType[type] = (byType[type] ?? 0) + n;
+        rowTotal += n;
+      }
+      total += rowTotal;
+      if (row.bot_id) byBot[row.bot_id] = (byBot[row.bot_id] ?? 0) + rowTotal;
+    }
+    return { total, byType, byBot };
   }
 
   private loadOrCreateOauthHmacKey(): string {
@@ -1056,7 +1170,8 @@ export class Store {
       version.value !== '9' &&
       version.value !== '10' &&
       version.value !== '11' &&
-      version.value !== '12'
+      version.value !== '12' &&
+      version.value !== '13'
     ) {
       throw new Error(`Unsupported database schema version ${version.value}`);
     }
@@ -1098,6 +1213,10 @@ export class Store {
     if (!botColumns.includes('paused_at')) {
       this.db.exec(`ALTER TABLE bots ADD COLUMN paused_at TEXT`);
     }
+    if (!this.columnNames('bots').includes('trust_level')) {
+      this.db.exec(`ALTER TABLE bots ADD COLUMN trust_level TEXT NOT NULL DEFAULT 'cloud'`);
+    }
+    this.ensurePrivacyTables();
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS kill_switch (
         id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -1136,15 +1255,32 @@ export class Store {
     this.ensureBoardTaskTables();
     this.ensureUsageTables();
     if (!version) {
-      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '12')`).run();
-    } else if (version.value !== '12') {
-      this.db.prepare(`UPDATE schema_meta SET value = '12' WHERE key = 'version'`).run();
+      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '13')`).run();
+    } else if (version.value !== '13') {
+      this.db.prepare(`UPDATE schema_meta SET value = '13' WHERE key = 'version'`).run();
+    }
+  }
+
+  private ensurePrivacyTables(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS privacy_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+        detectors_json TEXT NOT NULL,
+        custom_json TEXT NOT NULL
+      )
+    `);
+    const row = this.db.prepare(`SELECT id FROM privacy_settings WHERE id = 1`).get();
+    if (!row) {
+      this.db
+        .prepare(`INSERT INTO privacy_settings (id, enabled, detectors_json, custom_json) VALUES (1, 0, ?, ?)`)
+        .run(JSON.stringify(DEFAULT_PRIVACY_SETTINGS.detectors), JSON.stringify([]));
     }
   }
 
   private ensureUsageTables(): void {
     this.db.exec(`
-      CREATE TABLE IF NOT EXISTS usage_events (
+      CREATE TABLE IF NOT EXISTS usage_ledger_events (
         id TEXT PRIMARY KEY,
         bot_id TEXT NOT NULL,
         tokens_in INTEGER NOT NULL CHECK (tokens_in >= 0),
@@ -1157,9 +1293,9 @@ export class Store {
         FOREIGN KEY (bot_id) REFERENCES bots(id)
       )
     `);
-    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_usage_events_bot_day ON usage_events(bot_id, utc_day)`);
-    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_usage_events_day ON usage_events(utc_day)`);
-    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_usage_events_created ON usage_events(created_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_usage_ledger_events_bot_day ON usage_ledger_events(bot_id, utc_day)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_usage_ledger_events_day ON usage_ledger_events(utc_day)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_usage_ledger_events_created ON usage_ledger_events(created_at)`);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS usage_budget (
         id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -1237,7 +1373,26 @@ export class Store {
         claimed_at TEXT,
         completed_at TEXT,
         FOREIGN KEY (claimed_by) REFERENCES bots(id)
-      )
+      );
+      CREATE TABLE IF NOT EXISTS task_routes (
+        task_id TEXT PRIMARY KEY REFERENCES board_tasks(id) ON DELETE CASCADE,
+        minutes INTEGER NOT NULL, pool TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS task_history (
+        seq INTEGER PRIMARY KEY, task_id TEXT NOT NULL REFERENCES board_tasks(id) ON DELETE CASCADE,
+        at TEXT NOT NULL, status TEXT NOT NULL, owner TEXT, reason TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_task_history ON task_history(task_id,seq);
+      CREATE TRIGGER IF NOT EXISTS task_created AFTER INSERT ON board_tasks BEGIN
+        INSERT INTO task_history(task_id,at,status,owner,reason)
+        VALUES(new.id,new.created_at,new.status,new.created_by,'created');
+      END;
+      CREATE TRIGGER IF NOT EXISTS task_changed AFTER UPDATE ON board_tasks BEGIN
+        INSERT INTO task_history(task_id,at,status,owner,reason)
+        VALUES(new.id,new.updated_at,new.status,new.claimed_by,'updated');
+        DELETE FROM task_routes WHERE task_id=new.id AND
+          (new.status NOT IN ('claimed','in_progress') OR new.claimed_by IS NOT old.claimed_by);
+      END;
     `);
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_board_tasks_status_updated ON board_tasks(status, updated_at)`);
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_board_tasks_channel_status ON board_tasks(channel, status)`);
@@ -1892,7 +2047,7 @@ export class Store {
   insertUsageEvent(event: UsageEvent): UsageEvent {
     this.db
       .prepare(
-        `INSERT INTO usage_events (id, bot_id, tokens_in, tokens_out, cost_micros, model, ref, created_at, utc_day)
+        `INSERT INTO usage_ledger_events (id, bot_id, tokens_in, tokens_out, cost_micros, model, ref, created_at, utc_day)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
@@ -1912,7 +2067,7 @@ export class Store {
   countUsageReportsSince(botId: string, sinceIso: string): number {
     const row = asObject<{ n: number }>(
       this.db
-        .prepare(`SELECT COUNT(*) AS n FROM usage_events WHERE bot_id = ? AND created_at >= ?`)
+        .prepare(`SELECT COUNT(*) AS n FROM usage_ledger_events WHERE bot_id = ? AND created_at >= ?`)
         .get(botId, sinceIso),
     );
     return Number(row?.n ?? 0);
@@ -1932,7 +2087,7 @@ export class Store {
              COALESCE(SUM(tokens_out), 0) AS tokens_out,
              COALESCE(SUM(cost_micros), 0) AS cost_micros,
              COUNT(*) AS reports
-           FROM usage_events
+           FROM usage_ledger_events
            WHERE utc_day >= ? AND utc_day <= ? AND (? IS NULL OR bot_id = ?)`,
         )
         .get(options.utcDayFrom, options.utcDayTo, options.botId, options.botId),
@@ -1948,7 +2103,7 @@ export class Store {
   listUsageEvents(options: { botId: string | null; limit: number }): UsageEvent[] {
     const rows = this.db
       .prepare(
-        `SELECT * FROM usage_events
+        `SELECT * FROM usage_ledger_events
          WHERE (? IS NULL OR bot_id = ?)
          ORDER BY created_at DESC
          LIMIT ?`,
@@ -1959,7 +2114,7 @@ export class Store {
 
   listUsageForExport(limit: number): UsageEvent[] {
     const rows = this.db
-      .prepare(`SELECT * FROM usage_events ORDER BY created_at ASC LIMIT ?`)
+      .prepare(`SELECT * FROM usage_ledger_events ORDER BY created_at ASC LIMIT ?`)
       .all(limit) as unknown as UsageEventRow[];
     return rows.map(mapUsageEvent);
   }
@@ -2005,6 +2160,24 @@ export class Store {
     this.db.close();
   }
 
+  submitOnce<T>(scope: string, key: string | undefined, input: unknown, submit: () => T) {
+    if (key === undefined) return { value: this.transaction(submit), replay: false };
+    if (!/^[a-zA-Z0-9_-]{16,100}$/.test(key)) throw new RequestError('invalid_input','Invalid request key');
+    const digest = requestHash('sha256').update(JSON.stringify(input)).digest('hex');
+    return this.transaction(() => {
+      const now = Date.now();
+      this.db.prepare('DELETE FROM submission_receipts WHERE created < ?').run(now - 86400000);
+      const row = this.db.prepare('SELECT digest,result FROM submission_receipts WHERE scope=? AND request=?').get(scope,key);
+      if (row) {
+        if (row.digest !== digest) throw new RequestError('conflict','Request key already used',409);
+        return { value: JSON.parse(String(row.result)) as T, replay: true };
+      }
+      const value = submit();
+      this.db.prepare('INSERT INTO submission_receipts VALUES(?,?,?,?,?)').run(scope,key,digest,JSON.stringify(value),now);
+      return { value, replay: false };
+    });
+  }
+
   transaction<T>(fn: () => T): T {
     this.db.exec('BEGIN IMMEDIATE');
     try {
@@ -2024,12 +2197,13 @@ export class Store {
   upsertBot(input: UpsertBotInput): Bot {
     const existing = this.getBot(input.id);
     const now = new Date().toISOString();
+    const trustLevel = input.trustLevel ?? existing?.trustLevel ?? 'cloud';
     if (!existing) {
       this.db
         .prepare(
           `INSERT INTO bots (
-            id, name, vendor, token_hash, wake_mode, wake_url, wake_secret, wake_authorization, email, created_at, enabled
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            id, name, vendor, token_hash, wake_mode, wake_url, wake_secret, wake_authorization, email, created_at, enabled, trust_level
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           input.id,
@@ -2043,13 +2217,14 @@ export class Store {
           input.email,
           now,
           input.enabled === false ? 0 : 1,
+          trustLevel,
         );
     } else {
       this.db
         .prepare(
           `UPDATE bots SET
             name = ?, vendor = ?, token_hash = ?, wake_mode = ?, wake_url = ?, wake_secret = ?,
-            wake_authorization = ?, email = ?, enabled = ?
+            wake_authorization = ?, email = ?, enabled = ?, trust_level = ?
           WHERE id = ?`,
         )
         .run(
@@ -2062,6 +2237,7 @@ export class Store {
           input.wakeAuthorization,
           input.email,
           input.enabled === false ? 0 : 1,
+          trustLevel,
           input.id,
         );
     }
@@ -2356,10 +2532,10 @@ export class Store {
     return rows.map(mapMessage);
   }
 
-  listRecentMessages(limit: number): Message[] {
+  listRecentMessages(limit: number, channel?: string): Message[] {
     const rows = this.db
-      .prepare(`SELECT * FROM messages ORDER BY seq DESC LIMIT ?`)
-      .all(limit) as unknown as MessageRow[];
+      .prepare(`SELECT * FROM messages ${channel ? 'WHERE channel = ?' : ''} ORDER BY seq DESC LIMIT ?`)
+      .all(...(channel ? [channel, limit] : [limit])) as unknown as MessageRow[];
     return rows.reverse().map(mapMessage);
   }
 
@@ -2535,6 +2711,51 @@ export class Store {
     this.db
       .prepare(`INSERT INTO task_notes (id, task_id, author_id, note, created_at) VALUES (?, ?, ?, ?, ?)`)
       .run(note.id, note.taskId, note.authorId, note.note, note.createdAt);
+  }
+
+  taskHistory(id: string) {
+    return this.db.prepare(`SELECT at,status,owner,reason FROM task_history
+      WHERE task_id=? ORDER BY seq DESC LIMIT 100`).all(id).reverse();
+  }
+
+  routeStates(ids: string[]) {
+    return this.db.prepare(`SELECT t.id, r.minutes, json_array_length(r.pool) AS remaining
+      FROM board_tasks t LEFT JOIN task_routes r ON t.id=r.task_id
+      WHERE t.id IN (SELECT value FROM json_each(?))
+      AND (r.task_id IS NOT NULL OR (SELECT reason FROM task_history WHERE task_id=t.id
+        ORDER BY seq DESC LIMIT 1)='manual_review')`).all(JSON.stringify(ids)) as unknown as
+      { id: string; minutes: number | null; remaining: number | null }[];
+  }
+
+  expiredRoutes(now: string) {
+    return this.db.prepare(`SELECT r.task_id AS id,r.minutes,r.pool FROM task_routes r
+      JOIN board_tasks t ON r.task_id=t.id
+      WHERE NOT EXISTS(SELECT 1 FROM rescue_holds WHERE task=t.id) AND unixepoch(t.updated_at, 'subsec')+60*r.minutes <= unixepoch(?, 'subsec')`).all(now) as unknown as
+      { id: string; minutes: number; pool: string }[];
+  }
+
+  taskLoads() {
+    const rows = this.db.prepare(`SELECT claimed_by AS id,count(*) AS n FROM board_tasks
+      WHERE status IN ('claimed','in_progress') GROUP BY claimed_by`).all();
+    return new Map(rows.map(row => [String(row.id), Number(row.n)]));
+  }
+
+  routeTask(id: string, owner: string | null, now: string, minutes: number, pool: string, reason: string) {
+    return this.transaction(() => {
+      const task = owner ? this.updateBoardTask(id, {
+        status: 'claimed', claimedBy: owner, claimedAt: now, updatedAt: now,
+      }) : this.getBoardTask(id)!;
+      if (owner) {
+        this.db.prepare('INSERT INTO task_routes(task_id,minutes,pool) VALUES(?,?,?)').run(id, minutes, pool);
+        this.db.prepare('UPDATE task_history SET reason=? WHERE seq=(SELECT max(seq) FROM task_history WHERE task_id=?)')
+          .run(reason, id);
+      } else {
+        this.db.prepare('DELETE FROM task_routes WHERE task_id=?').run(id);
+        this.db.prepare('INSERT INTO task_history(task_id,at,status,owner,reason) VALUES(?,?,?,?,?)')
+          .run(id, now, task.status, task.claimedBy, reason);
+      }
+      return task;
+    });
   }
 
   insertBoardTask(input: NewBoardTaskInput): BoardTask {

@@ -71,7 +71,7 @@ describe('human alert helpers', () => {
   });
 
   it('requires https unless the URL is on the loopback allow-list', async () => {
-    await expect(resolveAlertUrl('http://example.com/hook', { allowPrivate: false })).rejects.toMatchObject({
+    await expect(resolveAlertUrl('http://example.com/hook', { allowPrivate: false, lookupImpl: async () => ['93.184.216.34'] })).rejects.toMatchObject({
       code: 'webhook_url_invalid',
     });
     await expect(resolveAlertUrl('https://127.0.0.1/hook', { allowPrivate: false })).rejects.toMatchObject({

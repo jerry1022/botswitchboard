@@ -46,6 +46,9 @@ export const AUDIT_EVENT_TYPES = [
   'usage_report',
   'budget_guard',
   'usage_budget',
+  'privacy_redact',
+  'privacy_settings',
+  'bot_trust',
 ] as const;
 
 export type AuditEventType = (typeof AUDIT_EVENT_TYPES)[number];

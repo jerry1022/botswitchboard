@@ -17,7 +17,19 @@ export type BoardTaskAdminAction = (typeof BOARD_TASK_ADMIN_ACTIONS)[number];
 
 const BOARD_TASK_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
 
+export const routeSchema = z.object({
+  minutes: z.number().int().min(1).max(1440),
+  pool: z.array(z.object({
+    id: z.string().min(1).max(63),
+    skills: z.array(z.string().trim().min(1).max(64)).max(32),
+  }).strict()).min(1).max(12),
+}).strict();
+
+export type TaskRoute = z.infer<typeof routeSchema>;
+
 export interface BoardTask {
+  needsReview?: boolean;
+  route?: { id: string; minutes: number; remaining: number | null };
   id: string;
   title: string;
   description: string;

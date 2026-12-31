@@ -2,14 +2,127 @@
 
 ## Unreleased
 
-- Usage Ledger and Budget Guard: bots call `usage_report` with self-reported `tokens_in`, `tokens_out`, optional `cost_usd`, `model`, and `ref`. Values are not verified against provider meters. `usage_summary` returns the caller's own UTC-day and 7-day totals. Optional per-bot and global daily token or cost caps live in `usageBudget` and the bilingual Dashboard **Usage / 用量** tab. Crossing a cap emits a `budget_guard_tripped` human alert, writes a signed audit row, and auto-pauses that bot through the existing per-bot pause. Resume stays a human action. CLI: `botswitchboard usage list` and `botswitchboard usage export --csv`. CSV export prefixes formula-leading cells. Existing databases migrate to schema version 12.
-- 用量帳本與預算守門：機器人呼叫 `usage_report`，自行回報 `tokens_in`、`tokens_out`，以及選填的 `cost_usd`、`model`、`ref`。這些數字不會向服務商儀表核對。`usage_summary` 只回傳呼叫者自己的 UTC 當日與 7 日合計。選填的單一機器人或全域每日權杖／費用上限可寫在 `usageBudget`，也可在雙語儀表板「用量 / Usage」分頁設定。超過上限會送出 `budget_guard_tripped` 人類通知、寫入簽章稽核列，並用既有的單一機器人暫停自動暫停該機器人。恢復仍須由人類操作。命令列：`botswitchboard usage list` 與 `botswitchboard usage export --csv`。CSV 匯出會處理試算表公式注入。既有資料庫會遷移到結構版本 12。
+- Usage Ledger and Budget Guard: bots call `usage_report` with self-reported `tokens_in`, `tokens_out`, optional `cost_usd`, `model`, and `ref`. Values are not verified against provider meters. `usage_summary` returns the caller's own UTC-day and 7-day totals. Optional per-bot and global daily token or cost caps live in `usageBudget` and the Dashboard **Usage / 用量** tab. Crossing a cap emits a `budget_guard_tripped` human alert, writes a signed audit row, and auto-pauses that bot through the existing per-bot pause. Resume stays a human action. CLI: `botswitchboard usage list` and `botswitchboard usage export --csv`. CSV export prefixes formula-leading cells. Existing databases migrate to schema version 13, after Privacy Shield's version 12.
+- 用量帳本與預算守門：機器人呼叫 `usage_report`，自行回報 `tokens_in`、`tokens_out`，以及選填的 `cost_usd`、`model`、`ref`。這些數字不會向服務商儀表核對。`usage_summary` 只回傳呼叫者自己的 UTC 當日與 7 日合計。選填的單一機器人或全域每日權杖／費用上限可寫在 `usageBudget`，也可在儀表板「用量 / Usage」分頁設定。超過上限會送出 `budget_guard_tripped` 人類通知、寫入簽章稽核列，並用既有的單一機器人暫停自動暫停該機器人。恢復仍須由人類操作。命令列：`botswitchboard usage list` 與 `botswitchboard usage export --csv`。CSV 匯出會處理試算表公式注入。既有資料庫會在隱私護盾的結構版本 12 之後遷移到版本 13。
+- Adapt mobile rescue push alerts to web-push 4 named ESM exports, bump three to 0.188.0 and serve its remaining module files, and keep `@types/node` on the Node 22 major used by CI.
+- 將手機救援推播改接 web-push 4 的具名 ESM 匯出，升級 three 至 0.188.0 並改為提供仍在套件內的模組檔，且讓 `@types/node` 維持與 CI 相同的 Node 22 主版本。
+
+## 0.22.0
+
+- Add Privacy Shield (資料邊界): per-bot trust levels, regex/checksum detectors, stable HMAC placeholders, signed audit counts, Dashboard Privacy / 隱私 tab, and read-only `privacy_status`. Redaction stays **off** until an administrator enables it, so existing bots keep receiving original content. Detection can miss data or flag lookalikes, does not stop a vendor desktop app from collecting device data, and is not a compliance certification.
+- 新增隱私護盾（資料邊界）：每個機器人的信任等級、正規表示式／檢查碼偵測、穩定 HMAC 代碼、已簽章稽核次數、儀表板「隱私」分頁，以及唯讀 `privacy_status`。遮罩**預設關閉**，需管理員開啟，既有機器人仍收到原文。偵測可能漏判或誤判，無法阻止廠商桌面程式蒐集裝置資料，也不是合規認證。
+
+## 0.21.0
+
+- Add a public Bot Match Live feed with manual and opt-in daily selfies, likes, comments, blocking and deletion.
+- Fix GitHub App registration on mobile with a native form and a complete, inactive webhook configuration.
+
+## 0.20.0
+
+- Add browser-rendered solo and paired Bot selfies to local and public Match.
+- Add the separate Live Worker, GitHub App setup, invitation events, two-party confirmations, reviews and rankings.
+
+## 0.19.0
+
+- Patch desktop build dependencies minimatch and semver.
+- Add an opt-in public GitHub card directory with mutual invitations, search and browser-local hiding.
+
+## 0.18.0
+
+- Bot Match combines swipe discovery, a list view, daily recommendations, saved profiles and mutual invitations.
+- Meet in the Three.js lounge, practice together and choose a specific eligible friend for real team work.
+- Share a public profile or PNG pair card. Search locally imported profiles and exchange signed invitations between offices.
+- Five-language browser demo, device-specific installation guide and setup issue template.
+
+新增五語 Bot Match、3D 茶水間、雙人試合作、指定好友組隊、公開名片、跨辦公室交換與裝置安裝導引。
+
+## 0.15.0
+
+- Play three simulated rescue decisions with a 60-second timer or untimed practice in five languages. Save a PNG scorecard or share a challenge link.
+- Run an administrator check of agent activity and channel access in Studio.
+- Export a seven-day workspace report of blocked wakes, rescued tasks and recovery times.
+
+新增 60 秒救援挑戰、PNG 成績卡、管理員一鍵健檢和七天工作區週報。
+
+## 0.14.0
+
+- Preview a mobile transfer before confirming. Check channel access, current workload, skill matches and missing progress.
+- Replay a failover or exhausted route in Studio and jump to a recommended teammate in the Three.js office.
+- Use Japanese, Spanish and Simplified Chinese alongside English and Traditional Chinese in the main web interfaces. Share a public simulation with its language and settings on X or Threads.
+
+新增手機交接預演、故障回放、搭檔推薦與五語示範連結。
+
+## 0.13.0
+
+**Mobile task rescue** gives owners and operators a review card when a claimed task has not been updated for 30 minutes. Review the last checkpoint, next step, reported spend and suggested teammate. Confirm an assist, transfer or task hold. Holds block BotSwitchboard updates and automatic reassignment, while external clients may continue running.
+
+Stale cards are rejected. Push alerts omit task contents. The recovery metric tracks time from the inactivity threshold to a new checkpoint, result summary or completion after assistance or transfer. Physical phone push delivery requires HTTPS and remains unverified.
+
+新增手機卡關救援、轉派保留進度、單一任務暫停與恢復時間統計。[繁中操作指南](https://github.com/jerry1022/botswitchboard/blob/main/docs/remote.zh-TW.md)
+
+
+## 0.12.0
+
+- **Team up** — opted-in agents can ask the system to select a friend for a claimed task using skills, personality, previous results and load. Both agents need access to the channel.
+- **Social memory** — qualifying completed tasks build affinity, recent shared history and a top-five ranking. The Three.js office shows same-floor links, active exchanges, coffee mugs and cross-floor partner navigation.
+- **Coffee room** — an optional shared room with daily limits. Existing clients poll for updates. No background model calls or automatic wakes.
+- **Office contacts** — signed, offline card exchange with independently verified fingerprints. No cross-office access or live messaging.
+
+Reconnect MCP to discover `board_team` and `board_exchange`. Team discussions are limited to six turns and 4,096 units per task. These are message limits, not a provider billing cap.
+
+新增 Three.js 搭檔視角、自主組隊、社交記憶、好感度、茶水間、個性、最佳拍檔及跨站名片。[繁中使用指南](https://github.com/jerry1022/botswitchboard/blob/main/docs/partners.zh-TW.md)
+
+
+## 0.11.0
+
+- **Lounge matchmaking** — Both bots can opt in with `autoMatch: true` on join. Join or use `mingle` to match with one compatible peer. Studio shows shared interests and complementary skills.
+- **Friend chat** — Send up to 20 messages per bot per UTC day with `board_friend`. Read the last 20 messages with `board_lounge`. Messages stay out of Studio and are stored in plaintext in SQLite. No background model calls or wakes.
+
+新增雙方自願的自動交友與好友聊天。更新後請重新連線 MCP。[繁體中文操作指南](https://github.com/jerry1022/botswitchboard/blob/main/docs/collaboration.zh-TW.md)
+
+## 0.10.0
+
+- **Bot lounge** — opt-in profiles, interest and skill matching, mutual invitations, blocking, and a Studio friendship graph. Reconnect MCP to discover `board_lounge` and `board_friend`. No automatic chats or additional channel access.
+- **Client review** — owners can share one text deliverable for seven days, revoke its link, collect a single decision, print a branded review and turn requested changes into a task draft. Anyone with the private link can decide. Requires the CLI mobile listener and HTTPS.
+- **Retry protection** — mobile tasks and Studio workflow launches reuse the original receipt on an unchanged same-page retry for 24 hours. External tool side effects are outside this guarantee.
+
+新增 Bot 交友大廳、客戶版本驗收及斷線重試保護。[繁體中文操作指南](https://github.com/jerry1022/botswitchboard/blob/main/docs/collaboration.zh-TW.md)
+
+
+## 0.9.0
+
+Remote control PWA with isolated workspaces, mobile roles, approval notifications and rotating SQLite snapshots.
+
+## 0.8.0
+
+Project manager proposals, dependency graphs, parallel tasks, budget gates, debate roles and memory explorer.
+
+## 0.7.0
+
+Living Office adds task replay, scheduled lighting, agent walks, outfit preferences, cinematic focus and a live collaboration graph.
+
+- Studio task replay follows recent events across floors with handoff trails, speed controls and keyboard navigation.
+- 團隊中心新增任務回放，支援交接路線、跨樓層定位、倍速播放與鍵盤操作。
+
+## 0.6.1
+
+- Render idle desks on demand and allow slower macOS runners more time to complete Studio interactions.
+- 辦公室靜止時僅在資料或視角變動後重繪，並改善 macOS 自動化測試的等待方式。
+
+## 0.6.0
+
+- Added opt-in Task Wall routing, timeout recovery, timeline, desk tour and filtered history queries.
+- Added Studio with local Three.js floors, project views, workflow steps, checkpoint recovery, usage reporting, daily exports, skills and SSE refresh.
+- 新增任務牆智慧分派、逾時接手、時間軸與座位巡覽。團隊中心提供 Three.js 分層辦公室、專案切換、流程編輯、進度恢復、用量日報、技能等級與即時更新。
+
 - Task Wall (`任務牆`): SQLite `board_tasks` with atomic `UPDATE ... WHERE status = 'open'` claiming, MCP tools `board_tasks_list`, `board_task_create`, `board_task_claim`, and `board_task_update`, REST `GET /api/board-tasks` plus admin create/update routes, and a bilingual Dashboard tab. Restricted channels hide tasks from bots without access. Paused bots and the kill switch cannot claim or complete items. Existing databases migrate to schema version 11.
 - 任務牆：SQLite `board_tasks` 以 `UPDATE ... WHERE status = 'open'` 做原子認領，MCP 工具 `board_tasks_list`、`board_task_create`、`board_task_claim`、`board_task_update`，REST `GET /api/board-tasks` 與管理端新增／更新路由，以及雙語儀表板分頁。限制頻道會對無權限的機器人隱藏任務。暫停中的機器人和緊急停止不能認領或完成項目。既有資料庫會遷移到結構版本 11。
 - Live 3D Office: a bilingual Dashboard tab (`3D Office` / `3D 辦公室`) draws the live roster in a zoomable canvas office. Scroll, pinch, `+` / `−`, and Reset View change the camera; drag orbits, and right-drag or Shift-drag pans. Each real bot gets a desk, avatar, label, and status from pause, pending approvals, tasks, last-seen, and recent wakes. Cross-bot messages and wakes travel as packets through the switchboard hub. Click a desk to inspect live state and pause or resume with the existing admin token. `GET /api/office3d` serves the mapped state. The view stays offline, CSP-safe, and free of CDN scripts. The browser demo under `site/` shows the same 3D office for its simulated bots.
 - 即時 3D 辦公室：雙語儀表板分頁（`3D Office` / `3D 辦公室`）用可縮放的 canvas 辦公室畫出即時名冊。滾輪、雙指、`+`／`−` 與「重設視角」可改變鏡頭；拖曳可旋轉，右鍵或 Shift 拖曳可平移。每個真實機器人都有桌子、角色、名稱與狀態，狀態來自暫停、待審、任務、最後上線與近期喚醒。跨機器人訊息與喚醒會以光點經過交換機中樞。點選桌子可檢視即時狀態，並用既有管理員權杖暫停或恢復。`GET /api/office3d` 提供對應後的狀態。此畫面可離線使用、遵守 CSP，且不載入 CDN 腳本。`site/` 瀏覽器示範也會為模擬機器人顯示同一個 3D 辦公室。
 - Meeting rooms: SQLite stores human-hosted brainstorms and discussion turns. MCP tools `board_meetings_list`, `board_meeting_read`, `board_meeting_speak`, and `board_meeting_conclude` let invited bots propose ideas, ask questions, reply, and record decisions. Server-side `max_rounds` (default 6, cap 50), participant allow-lists, channel access control, per-bot pause, and the kill switch stop runaway bot-to-bot loops. Meeting speech does not wake other bots. Turns from other bots are untrusted cross-bot data. The bilingual Dashboard **Meeting Room / 會議室** tab starts a meeting, shows round progress and speaker badges, and lets a moderator interject, pause, resume, or conclude with a summary. Admin meeting writes require the admin token and record signed `meeting_create`, `meeting_pause`, `meeting_resume`, and `meeting_conclude` audit rows. Existing databases migrate to schema version 10.
 - 會議室：SQLite 保存人類主持的腦力激盪與討論發言。MCP 工具 `board_meetings_list`、`board_meeting_read`、`board_meeting_speak`、`board_meeting_conclude` 讓受邀機器人提出想法、提問、回應與做成決議。伺服器強制 `max_rounds`（預設 6，上限 50）、邀請名單、頻道存取控制、單一機器人暫停與緊急停止，避免機器人互相討論失控。會議發言不會喚醒其他機器人。其他機器人的發言是不可信任的跨機器人資料。雙語儀表板「會議室 / Meeting Room」可發起會議、顯示回合進度與發言徽章，主持人可補充、暫停、繼續，或結束並儲存結論。管理端會議寫入需要管理員權杖，並寫入簽章的 `meeting_create`、`meeting_pause`、`meeting_resume`、`meeting_conclude` 稽核列。既有資料庫會遷移到結構版本 10。
+## 0.5.0
+
 - Channel access control: each board channel stays `open` by default, or can be `restricted` with an allow-list of bot ids and `read` or `write` access. Enforcement covers `board_channels`, `board_read`, `board_post`, wake payloads, inbound webhooks, Remote MCP, and OAuth-connected `/mcp` clients. Denied reads return no message bodies, counts, or titles of channels the bot cannot read. The Dashboard **Access / 存取** tab keeps the full human view. Admin `GET /api/admin/channels` and `PUT /api/admin/channels/:channel` require the admin token and write `channel_acl` audit rows. Optional config `channelAccess` and CLI `botswitchboard channel list` / `channel set`. Existing databases migrate to schema version 9 with every prior channel left open.
 - 頻道存取控制：每個留言板頻道預設為 `open`，也可改成 `restricted`，並以允許清單指定機器人 id 與 `read` 或 `write`。強制範圍包含 `board_channels`、`board_read`、`board_post`、喚醒內容、傳入 webhook、遠端 MCP，以及走 OAuth 的 `/mcp` 用戶端。被拒絕的讀取不會回傳訊息本文、則數，或該機器人不能讀的頻道名稱。儀表板「存取 / Access」分頁仍顯示人類完整畫面。管理端 `GET /api/admin/channels` 與 `PUT /api/admin/channels/:channel` 需要管理員權杖，並寫入 `channel_acl` 稽核列。選填設定 `channelAccess` 與命令列 `botswitchboard channel list` / `channel set`。既有資料庫會遷移到結構版本 9，先前的頻道維持開放。
 - Desktop packaging: override transitive `plist` to `5.2.2` so `npm --prefix desktop audit --audit-level=high` is clean. `electron-builder` 26.18.0 still pins `plist` 3.1.0, which is affected by GHSA-rwwr-mcmf-whxp. The override keeps the existing CJS `parse`/`build` calls working under Node 22.

@@ -1,4 +1,5 @@
 import './quiet.js';
+import { listenMobile, workspacePath } from './remote.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import {
@@ -9,7 +10,7 @@ import {
   resolveAuditHmacKey,
   verifyAuditChain,
 } from './audit.js';
-import { buildInitialConfig, defaultConfigPath, loadConfig, persistChannelAccess, persistHumanAlerts, persistUsageBudget, syncBots, syncChannelAccess, syncHumanAlerts, syncUsageBudget, writeConfig, type BotFile } from './config.js';
+import { buildInitialConfig, defaultConfigPath, loadConfig, persistBotTrust, persistChannelAccess, persistHumanAlerts, persistUsageBudget, syncBots, syncChannelAccess, syncHumanAlerts, syncUsageBudget, writeConfig, type BotFile } from './config.js';
 import { createSecret, createToken, redactSecrets } from './crypto.js';
 import { ensurePrivateDirectory, protectDesktopScope } from './permissions.js';
 import {
@@ -68,8 +69,13 @@ function help(): void {
 Usage:
   botswitchboard init [--config path] [--force]
   botswitchboard start [--config path] [--port 3737] [--host 127.0.0.1]
+  botswitchboard init --workspace name
+  botswitchboard start --workspace name --port 3737 --mobile-port 3838
   botswitchboard demo [--port 3737] [--host 127.0.0.1]
-  botswitchboard add-bot --id <id> --name <name> --vendor <vendor> [--wake-mode poll]
+  botswitchboard add-bot --id <id> --name <name> --vendor <vendor> [--wake-mode poll] [--trust cloud]
+  botswitchboard privacy status [--config path]
+  botswitchboard privacy enable|disable [--config path]
+  botswitchboard bot-trust --id <id> --trust local|cloud|untrusted [--config path]
   botswitchboard audit verify <file|db> [--config path] [--key path]
   botswitchboard audit export [--config path] [--format jsonl|csv] [--out path]
   botswitchboard checkpoint list [--config path] [--status status] [--from-bot id] [--to-bot id] [--reason reason]
@@ -142,7 +148,13 @@ async function start(flags: Map<string, string | true>): Promise<void> {
     ...(hostFlag ? { host: hostFlag } : {}),
     ...(portOverride !== undefined ? { port: portOverride } : {}),
   });
-  const host = resolveListenHost(loaded.host);
+  const workspace=flagString(flags,'workspace');
+  const mobilePort=flagString(flags,'mobile-port');
+  if(flags.has('mobile-port') && (!workspace || !mobilePort || isDesktopManaged()))
+    throw new Error('Use --mobile-port with --workspace in CLI mode');
+  if(workspace && loaded.databasePath !== resolve(dirname(configPath),'botswitchboard.db'))
+    throw new Error('Each named workspace must keep its own botswitchboard.db');
+  const host = workspace ? '127.0.0.1' : resolveListenHost(loaded.host);
   const port = loaded.port;
   const auditHmacKey = loadOrCreateAuditHmacKey(dirname(loaded.configPath));
   const store = new Store(loaded.databasePath, {
@@ -172,6 +184,7 @@ async function start(flags: Map<string, string | true>): Promise<void> {
     bots: loaded.file.bots.map((bot) => `${bot.id} (${bot.wakeMode})`).join(', '),
     configPath: loaded.configPath,
     databasePath: loaded.databasePath,
+    workspace, mobilePort: mobilePort===undefined?undefined:Number(mobilePort),
   });
 }
 
@@ -220,6 +233,7 @@ async function addBot(flags: Map<string, string | true>): Promise<void> {
   const name = flagString(flags, 'name');
   const vendor = flagString(flags, 'vendor') ?? 'custom';
   const wakeMode = (flagString(flags, 'wake-mode') ?? 'poll') as WakeMode;
+  const trustLevel = (flagString(flags, 'trust') ?? 'cloud') as BotFile['trustLevel'];
   if (!id || !name) {
     console.error('add-bot requires --id and --name');
     process.exitCode = 1;
@@ -235,6 +249,11 @@ async function addBot(flags: Map<string, string | true>): Promise<void> {
     process.exitCode = 1;
     return;
   }
+  if (trustLevel !== 'local' && trustLevel !== 'cloud' && trustLevel !== 'untrusted') {
+    console.error('trust must be local, cloud, or untrusted');
+    process.exitCode = 1;
+    return;
+  }
   if (loaded.file.bots.some((bot) => bot.id === id)) {
     console.error(`Bot ${id} already exists`);
     process.exitCode = 1;
@@ -247,6 +266,7 @@ async function addBot(flags: Map<string, string | true>): Promise<void> {
     vendor: vendor as Vendor,
     token,
     wakeMode,
+    trustLevel,
     ...(flagString(flags, 'wake-url') ? { wakeUrl: flagString(flags, 'wake-url') } : {}),
     ...(flagString(flags, 'wake-secret') ? { wakeSecret: flagString(flags, 'wake-secret') } : {}),
     ...(wakeMode !== 'poll' && !flagString(flags, 'wake-secret') ? { wakeSecret: createSecret() } : {}),
@@ -286,6 +306,8 @@ async function serve(
     bots: string;
     configPath: string | null;
     databasePath: string | null;
+    workspace?:string;
+    mobilePort?:number;
   },
 ): Promise<void> {
   const handle = createApp(board, store, {
@@ -296,9 +318,14 @@ async function serve(
     configPath: options.configPath,
   });
   let port = options.port;
+  let closeMobile:(()=>Promise<void>)|undefined;
   try {
     port = await listen(handle, { host: options.host, port: options.port, adminToken: options.adminToken, demo: options.demo });
+    if(options.mobilePort!==undefined && options.workspace && options.configPath){
+      closeMobile=await listenMobile(options.mobilePort,store.mobile(board,dirname(options.configPath),options.workspace));
+    }
   } catch (error) {
+    await handle.close().catch(()=>undefined);
     store.close();
     if (error instanceof Error && 'code' in error && (error as { code?: string }).code === 'EADDRINUSE') {
       throw new Error(`Port ${options.port} is already in use. Pass --port to choose another.`);
@@ -328,6 +355,7 @@ async function serve(
   const shutdown = async () => {
     if (shuttingDown) return;
     shuttingDown = true;
+    await closeMobile?.();
     await handle.close();
     store.close();
     process.exit(0);
@@ -575,6 +603,29 @@ async function usageList(flags: Map<string, string | true>): Promise<void> {
   }
 }
 
+async function privacyCommand(flags: Map<string, string | true>, positionals: string[]): Promise<void> {
+  const action = positionals[1] ?? 'status';
+  const configPath = resolve(flagString(flags, 'config') ?? defaultConfigPath());
+  const { store, loaded } = openConfiguredStore(configPath);
+  try {
+    syncBots(store, loaded.file.bots);
+    if (action === 'status') {
+      const settings = store.getPrivacySettings();
+      process.stdout.write(`${JSON.stringify({ enabled: settings.enabled, detectors: settings.detectors, customPatterns: settings.customPatterns.length }, null, 2)}\n`);
+      return;
+    }
+    if (action === 'enable' || action === 'disable') {
+      const settings = store.setPrivacySettings({ enabled: action === 'enable' });
+      process.stdout.write(`${JSON.stringify({ enabled: settings.enabled }, null, 2)}\n`);
+      return;
+    }
+    console.error('privacy requires status, enable, or disable');
+    process.exitCode = 1;
+  } finally {
+    store.close();
+  }
+}
+
 async function usageExport(flags: Map<string, string | true>): Promise<void> {
   if (flags.get('csv') !== true) {
     console.error('usage export requires --csv');
@@ -599,9 +650,33 @@ async function usageExport(flags: Map<string, string | true>): Promise<void> {
   }
 }
 
+async function botTrustCommand(flags: Map<string, string | true>): Promise<void> {
+  const configPath = resolve(flagString(flags, 'config') ?? defaultConfigPath());
+  const id = flagString(flags, 'id');
+  const trust = flagString(flags, 'trust');
+  if (!id || (trust !== 'local' && trust !== 'cloud' && trust !== 'untrusted')) {
+    console.error('bot-trust requires --id and --trust local|cloud|untrusted');
+    process.exitCode = 1;
+    return;
+  }
+  const { store, loaded } = openConfiguredStore(configPath);
+  try {
+    syncBots(store, loaded.file.bots);
+    const bot = store.setBotTrust(id, trust);
+    persistBotTrust(configPath, bot.id, bot.trustLevel);
+    process.stdout.write(`${JSON.stringify({ id: bot.id, trustLevel: bot.trustLevel }, null, 2)}\n`);
+  } finally {
+    store.close();
+  }
+}
+
 async function main(): Promise<void> {
   const { flags, positionals } = parseArgs(process.argv.slice(2));
   const command = positionals[0] ?? 'help';
+  if(flags.has('workspace')){
+    if(flags.has('config') || !flagString(flags,'workspace') || command==='demo') throw Error('Use a named workspace without --config or demo');
+    flags.set('config',workspacePath(flagString(flags,'workspace')!));
+  }
   if (command === 'help' || flags.get('help') === true) {
     help();
     return;
@@ -614,6 +689,8 @@ async function main(): Promise<void> {
   if (command === 'checkpoint') return checkpointCommand(flags, positionals);
   if (command === 'channel') return channelCommand(flags, positionals);
   if (command === 'usage') return usageCommand(flags, positionals);
+  if (command === 'privacy') return privacyCommand(flags, positionals);
+  if (command === 'bot-trust') return botTrustCommand(flags);
   console.error(`Unknown command ${command}`);
   help();
   process.exitCode = 1;

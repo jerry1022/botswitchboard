@@ -38,8 +38,10 @@
         <button type="button" id="view-handoffs" data-view="handoffs" aria-pressed="false" data-i18n="viewHandoffs">Handoffs</button>
         <button type="button" id="view-audit" data-view="audit" aria-pressed="false" data-i18n="viewAudit">Audit</button>
         <button type="button" id="view-alerts" data-view="alerts" aria-pressed="false" data-i18n="viewAlerts">Alerts</button>
+        <button type="button" id="view-privacy" data-view="privacy" aria-pressed="false" data-i18n="viewPrivacy">Privacy</button>
         <button type="button" id="view-access" data-view="access" aria-pressed="false" data-i18n="viewAccess">Access</button>
         <button type="button" id="view-meetings" data-view="meetings" aria-pressed="false" data-i18n="viewMeetings">Meeting Room</button>
+        <button type="button" id="view-studio" data-i18n="studio">Studio ✦</button>
         <button type="button" id="view-tasks" data-view="tasks" aria-pressed="false" data-i18n="viewTasks">Task Wall</button>
         <button type="button" id="view-usage" data-view="usage" aria-pressed="false" data-i18n="viewUsage">Usage</button>
       </div>
@@ -47,6 +49,9 @@
       <div class="lang" role="group" id="lang-switch" data-i18n-aria="language">
         <button type="button" id="lang-en" data-lang="en">EN</button>
         <button type="button" id="lang-zh" data-lang="zh-TW">繁體中文</button>
+        <button type="button" id="lang-zh-CN" data-lang="zh-CN" aria-pressed="false">简体中文</button>
+        <button type="button" id="lang-ja" data-lang="ja" aria-pressed="false">日本語</button>
+        <button type="button" id="lang-es" data-lang="es" aria-pressed="false">Español</button>
       </div>
     </header>
     <main class="layout">
@@ -316,6 +321,43 @@
               <span class="hint" id="alerts-count"></span>
             </header>
             <div class="panel-body" id="alerts-log"></div>
+          </section>
+        </div>
+      </section>
+      <section id="privacy-view" class="privacy-view" hidden>
+        <div class="brain-toolbar">
+          <h2 data-i18n="privacyTitle">Privacy Shield</h2>
+          <p class="office-hint" data-i18n="privacyHint">Redact secrets and personal data before content leaves this machine for a cloud bot. Off until you enable it. Humans still see original text here.</p>
+        </div>
+        <div class="audit-toolbar">
+          <label class="brain-field">
+            <span data-i18n="adminToken">Admin token</span>
+            <input id="privacy-admin-token" type="password" autocomplete="off" data-i18n-placeholder="adminPlaceholder" placeholder="This tab only" />
+          </label>
+          <button type="button" id="privacy-refresh" data-i18n="privacyRefresh">Refresh</button>
+          <button type="button" id="privacy-save" data-i18n="privacySave">Save settings</button>
+        </div>
+        <p id="privacy-result" class="compose-result" role="status"></p>
+        <div class="privacy-grid">
+          <section class="panel">
+            <header><h2 data-i18n="privacySettings">Settings</h2></header>
+            <div class="panel-body" id="privacy-settings"></div>
+          </section>
+          <section class="panel">
+            <header><h2 data-i18n="privacyBots">Bot trust</h2></header>
+            <div class="panel-body" id="privacy-bots"></div>
+          </section>
+          <section class="panel">
+            <header><h2 data-i18n="privacyPreview">Test this text</h2></header>
+            <div class="panel-body">
+              <textarea id="privacy-preview-text" maxlength="8000" rows="6" data-i18n-placeholder="privacyPreviewHint" placeholder="Paste sample text. Preview runs on the server and is not stored."></textarea>
+              <button type="button" id="privacy-preview-run" data-i18n="privacyPreviewRun">Preview redaction</button>
+              <pre id="privacy-preview-out" class="token-box"></pre>
+            </div>
+          </section>
+          <section class="panel">
+            <header><h2 data-i18n="privacyCounts">Last 24 hours</h2></header>
+            <div class="panel-body" id="privacy-counts"></div>
           </section>
         </div>
       </section>
@@ -611,6 +653,7 @@
           <div class="zoom" role="group" data-i18n-aria="office3dPresets">
             <button type="button" id="office3d-overview" data-i18n="office3dOverview">Overview</button>
             <button type="button" id="office3d-isometric" data-i18n="office3dIsometric">Isometric</button>
+            <button type="button" id="office3d-tour" aria-pressed="false" data-i18n="office3dTour">Desk tour</button>
             <button type="button" id="office3d-topdown" data-i18n="office3dTopdown">Top-Down</button>
           </div>
         </div>
@@ -677,6 +720,10 @@
           <label>
             <span data-i18n="vendor">Platform</span>
             <select id="bot-vendor"></select>
+          </label>
+          <label>
+            <span data-i18n="trustLevel">Trust level</span>
+            <select id="bot-trust"></select>
           </label>
           <label>
             <span data-i18n="wakeMode">Wake mode</span>

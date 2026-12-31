@@ -1,3 +1,6 @@
+import { rescueSchema } from './rescue.js';
+import { teamSchema } from './teams.js';
+import { workflowSchema, type Progress } from './studio.js';
 import {
   AlertDispatcher,
   alertChannelPatchSchema,
@@ -75,6 +78,7 @@ import {
   normalizeBoardTaskCreate,
   normalizeBoardTaskId,
   normalizeResultSummary,
+  type TaskRoute,
   type BoardTask,
   type BoardTaskBotUpdateStatus,
 } from './task-wall.js';
@@ -105,6 +109,7 @@ import {
   type TaskStatus,
   type WakeEvent,
   type WakeStats,
+  type TrustLevel,
 } from './types.js';
 import {
   assertContextContent,
@@ -146,6 +151,15 @@ import {
   type UsagePeriod,
 } from './usage.js';
 import { VERSION } from './version.js';
+import {
+  botTrustSchema,
+  privacyPreviewSchema,
+  privacyStatusForBot,
+  redactUnknown,
+  totalCounts,
+  type PrivacySettings,
+  type RedactionCounts,
+} from './privacy.js';
 
 const TASK_STATUSES = new Set<TaskStatus>(['open', 'in_progress', 'review', 'done', 'blocked']);
 const PRIORITIES = new Set<TaskPriority>(['low', 'normal', 'high', 'urgent']);
@@ -279,6 +293,7 @@ export class Switchboard {
       ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
       ...(options.post ? { post: options.post } : {}),
       ...(options.resolve ? { resolve: options.resolve } : {}),
+      redactPayload: (botId, payload) => this.redactEgress(botId, payload, { path: 'wake' }).value as Record<string, unknown>,
       onCircuitTrip: (wake) => {
         this.emitAlert({
           type: 'circuit_breaker_tripped',
@@ -887,7 +902,15 @@ export class Switchboard {
   ): Promise<BoardTask[]> {
     return this.enqueue(async () => {
       if (actorId) this.requireBot(actorId);
-      return this.queryBoardTasks(actorId, input);
+      const visible = this.queryBoardTasks(actorId, input);
+      const tasks = actorId ? this.options.store.studio.restore(visible, actorId) : visible;
+      const states = this.options.store.routeStates(tasks.map(task => task.id));
+      const routes = new Map(states.map(row => [row.id, row]));
+      return tasks.map(task => {
+        const route = routes.get(task.id);
+        if (!route) return task;
+        return route.minutes === null ? { ...task, needsReview: true } : { ...task, route: { ...route, minutes: route.minutes } };
+      });
     });
   }
 
@@ -905,7 +928,7 @@ export class Switchboard {
   createBoardTask(
     creatorId: string,
     raw: unknown,
-    options?: { admin?: boolean },
+    options?: { admin?: boolean; mobile?: string; key?: string },
   ): Promise<BoardTask> {
     return this.enqueue(async () => {
       const admin = options?.admin === true;
@@ -917,7 +940,7 @@ export class Switchboard {
         }
       }
       const now = this.now().toISOString();
-      const task = this.options.store.insertBoardTask({
+      const receipt = this.options.store.submitOnce("mobile:"+options?.mobile, options?.key, input, () => this.options.store.insertBoardTask({
         id: createId('btask'),
         title: input.title,
         description: input.description,
@@ -926,7 +949,9 @@ export class Switchboard {
         tags: input.tags,
         createdBy: admin ? 'admin' : creatorId,
         createdAt: now,
-      });
+      }).id);
+      const task = this.requireBoardTask(receipt.value);
+      if (receipt.replay) return task;
       this.recordAudit({
         eventType: 'board_task_create',
         actorKind: admin ? 'admin' : 'bot',
@@ -952,6 +977,7 @@ export class Switchboard {
         throw new ServiceError('forbidden', 'This bot cannot claim tasks on that channel', 403);
       }
       const now = this.now().toISOString();
+      if (this.options.store.studio.exhausted(id)) throw new ServiceError('conflict','Workflow budget exhausted',409);
       const claimed = this.options.store.claimBoardTask(id, claimerId, now);
       if (!claimed) {
         this.recordAudit({
@@ -978,7 +1004,7 @@ export class Switchboard {
 
   updateBoardTask(
     actorId: string,
-    input: { taskId: string; status?: string; resultSummary?: string },
+    input: Progress & { taskId: string; status?: string },
   ): Promise<BoardTask> {
     return this.enqueue(async () => {
       const bot = this.requireBot(actorId);
@@ -991,6 +1017,7 @@ export class Switchboard {
       if (!botCanWriteChannel(this.options.store, actorId, existing.channel)) {
         throw new ServiceError('forbidden', 'This bot cannot update tasks on that channel', 403);
       }
+      if (this.options.store.rescue.held(id)) throw new ServiceError('paused','Task paused by operator',409);
       if (existing.claimedBy !== actorId) {
         throw new ServiceError('forbidden', 'Only the claiming bot can update this task', 403);
       }
@@ -1002,19 +1029,23 @@ export class Switchboard {
         throw new ServiceError('invalid_status', 'Status must be in_progress, done, or open');
       }
       const summary = input.resultSummary !== undefined ? normalizeResultSummary(input.resultSummary) : undefined;
-      if (!status && summary === undefined) {
+      if (!status && summary === undefined && !input.usage && !input.checkpoint) {
         throw new ServiceError('invalid_input', 'Provide a status or a result summary');
       }
       const now = this.now().toISOString();
       const nextStatus = (status as BoardTaskBotUpdateStatus | null) ?? existing.status;
-      const saved = this.options.store.updateBoardTask(id, {
-        ...(status ? { status: nextStatus } : {}),
-        ...(nextStatus === 'open'
-          ? { claimedBy: null, claimedAt: null, completedAt: null }
-          : {}),
-        ...(nextStatus === 'done' ? { completedAt: now } : {}),
-        ...(summary !== undefined ? { resultSummary: summary } : {}),
-        updatedAt: now,
+      const saved = this.options.store.transaction(() => {
+        this.options.store.studio.save(existing, actorId, now, input);
+        if(nextStatus==='done'||input.checkpoint||summary)this.options.store.rescue.progress(id,now);
+        return this.options.store.updateBoardTask(id, {
+          ...(status ? { status: nextStatus } : {}),
+          ...(nextStatus === 'open'
+            ? { claimedBy: null, claimedAt: null, completedAt: null }
+            : {}),
+          ...(nextStatus === 'done' ? { completedAt: now } : {}),
+          ...(summary !== undefined ? { resultSummary: summary } : {}),
+          updatedAt: now,
+        });
       });
       this.recordAudit({
         eventType: 'board_task_update',
@@ -1024,8 +1055,241 @@ export class Switchboard {
         outcome: 'ok',
         detail: { taskId: saved.id, status: saved.status, channel: saved.channel },
       });
+      if (nextStatus === 'done') this.routeReady();
       return saved;
     });
+  }
+
+  rescueStats(){return this.options.store.rescue.stats();}
+
+  rescueCards(){
+    const store=this.options.store;
+    const loads=store.taskLoads(),bots=store.listBots();
+    const blocked=store.getKillSwitch().wakesPaused;
+    return store.rescue.stale(this.now().toISOString()).map(row=>{
+      if(row.held)return {...row,helper:undefined,replacement:undefined};
+      const task=this.requireBoardTask(row.id);
+      const tags=task.tags.map(tag=>tag.toLowerCase());
+      const frozen=blocked||store.studio.exhausted(row.id);
+      const eligible=bots.filter(b=>b.enabled&&!b.paused&&botCanReadChannel(store,b.id,row.channel)&&botCanWriteChannel(store,b.id,row.channel));
+      const peers=store.lounge.discover(row.owner);
+      const friends=new Map(peers.matches.filter(p=>p.autoTeam&&p.relation==='friends').map(p=>[p.id,p]));
+      const expertise=store.studio.expertise(row.channel);
+      const matched=(id:string)=>tags.filter(tag=>friends.get(id)?.skills.includes(tag)||
+        expertise.some(x=>x.bot===id&&String(x.tag).toLowerCase()===tag));
+      const score=(id:string)=>matched(id).length*10-(loads.get(id)||0);
+      const options=eligible.map(b=>b.id).filter(id=>id!==row.owner).sort((a,b)=>score(b)-score(a)||a.localeCompare(b));
+      const helper=!frozen&&peers.self?.autoTeam&&eligible.some(b=>b.id===row.owner)&&!store.lounge.teams.started(row.id)
+        ?options.find(id=>friends.has(id)):undefined;
+      const replacement=frozen?undefined:options[0];
+      // Only summarize exclusions. Never expose the identities of inaccessible bots.
+      const denied=bots.filter(b=>b.id!==row.owner&&b.enabled&&!b.paused&&!eligible.includes(b)).length;
+      const preview={
+        denied, blocked:blocked?'paused':frozen?'budget':replacement?null:'unavailable',
+        load:replacement?(loads.get(replacement)??0):null,
+        matched:replacement?matched(replacement):[],
+        missing:replacement?tags.filter(tag=>!matched(replacement).includes(tag)):[],
+      };
+      return {...row,helper,replacement,preview};
+    });
+  }
+
+  rescueTask(id:string,raw:unknown,operator:string){
+    return this.enqueue(async()=>{
+      const {action,revision,target}=rescueSchema.parse(raw);
+      const store=this.options.store,now=this.now().toISOString();
+      const row=store.transaction(()=>{
+        const card=this.rescueCards().find(r=>r.id===id);
+        if(!card||card.revision!==revision||!!card.held!==(action==='resume'))
+          throw new ServiceError('conflict','Refresh the rescue card',409);
+        if(action==='assist'||action==='transfer'){
+          if(!target||target!==(action==='assist'?card.helper:card.replacement))
+            throw new ServiceError('conflict','Assignment changed',409);
+          if(action==='assist')store.lounge.teams.run(card.owner,{action:'start',task:id,
+            body:'Operator requested help. Review this task and propose a next step.'},target);
+        }
+        store.rescue.record(id,action,card.updated,now);
+        store.updateBoardTask(id,{updatedAt:now,...(action==='transfer'?{claimedBy:target,claimedAt:now}:{})});
+        return card;
+      });
+      this.recordAudit({eventType:'board_task_admin',actorKind:'admin',actorId:operator,botId:target??row.owner,
+        outcome:'ok',detail:{taskId:id,channel:row.channel,action:'rescue_'+action,previous:row.owner}});
+      return {ok:true};
+    });
+  }
+
+  private teamView(id:string){
+    const store=this.options.store,teams=store.lounge.teams;
+    const view=store.lounge.discover(id);
+    const rows=teams.records(id).filter(r=>botCanReadChannel(store,id,r.channel));
+    const summary=teams.summary(rows);
+    return {...view,...summary,active:summary.active.map(r=>({...r,lines:teams.lines(r.task)})),
+      coffee:view.self?.coffee?teams.coffee():[]};
+  }
+
+  exchange(id:string,raw:unknown){
+    return this.enqueue(async()=>{
+      const store=this.options.store;
+      if(this.requireBot(id).paused||store.getKillSwitch().wakesPaused)throw new ServiceError('paused','Exchange paused',403);
+      return store.transaction(()=>store.lounge.exchange.run(id,raw));
+    });
+  }
+
+  team(id:string,raw:unknown){
+    return this.enqueue(async()=>{
+      const store=this.options.store;
+      const input=teamSchema.parse(raw);
+      const bot=this.requireBot(id);
+      if(bot.paused||store.getKillSwitch().wakesPaused)throw new ServiceError('paused','Team activity paused',403);
+      return store.transaction(()=>{
+        const view=this.teamView(id);
+        if(input.action==='coffee'){
+          if(!view.self?.coffee)throw new ServiceError('forbidden','Enable coffee first',403);
+          store.lounge.teams.run(id,input);
+        }else{
+          const task=store.getBoardTask(input.task||'');
+          const eligible=(peer:string,channel:string)=>{
+            const member=store.getBot(peer);
+            return member?.enabled&&!member.paused&&botCanReadChannel(store,peer,channel)&&botCanWriteChannel(store,peer,channel);
+          };
+          if(!task||!view.self?.autoTeam||!eligible(id,task.channel))throw new ServiceError('forbidden','Team unavailable',403);
+          if(input.action!=='close'&&store.rescue.held(task.id))throw new ServiceError('paused','Task paused by operator',409);
+          if(input.action!=='close'&&store.studio.exhausted(task.id))throw new ServiceError('conflict','Workflow budget exhausted',409);
+          let helper:string|undefined;
+          if(input.action==='start'){
+            if(task.claimedBy!==id||!['claimed','in_progress'].includes(task.status))throw new ServiceError('forbidden','Claim this task first',403);
+            const loads=store.taskLoads();
+            const score=(p:typeof view.matches[number])=>{
+              const history=view.partners.find(x=>x.a===p.id||x.b===p.id);
+              const style=(p.personality==='quiet'&&task.tags.includes('docs'))||
+                (p.personality==='analytical'&&task.tags.includes('review'))||
+                (p.personality==='creative'&&task.tags.includes('design'))||
+                (p.personality==='social'&&task.tags.includes('support'));
+              return 20*task.tags.filter(tag=>p.skills.includes(tag.toLowerCase())).length+
+                (history?.affinity||0)/10+p.score+Number(style)*2-(loads.get(p.id)||0);
+            };
+            helper=view.matches.filter(p=>(!input.peer||p.id===input.peer)&&p.relation==='friends'&&p.autoTeam&&eligible(p.id,task.channel))
+              .sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0]?.id;
+          }else if(input.action==='reply'){
+            const pair=view.active.find(r=>r.task===task.id);
+            if(!pair||!eligible(pair.helper,task.channel)||!eligible(pair.lead,task.channel))throw new ServiceError('forbidden','Partner unavailable',403);
+          }
+          store.lounge.teams.run(id,input,helper);
+        }
+        return this.teamView(id);
+      });
+    });
+  }
+
+  practice(id:string,raw:unknown){
+    return this.enqueue(async()=>{
+      const store=this.options.store;
+      if(this.requireBot(id).paused||store.getKillSwitch().wakesPaused)throw new ServiceError('paused','Practice paused',403);
+      store.transaction(()=>store.lounge.practice(id,raw));
+    });
+  }
+
+  matchView(id:string){
+    return this.enqueue(async()=>{
+      this.requireBot(id);
+      const view=this.teamView(id);
+      const trials=this.options.store.lounge.exercises(id);
+      return {self:view.self,matches:view.matches,partners:view.partners,trials,
+        active:view.active.map(({task,lead,helper,turns,title})=>({task,lead,helper,turns,title}))};
+    });
+  }
+
+  lounge(botId:string, change?:unknown){
+    return this.enqueue(async()=>{
+      const bot=this.requireBot(botId);
+      const store=this.options.store;
+      if(change===undefined)return this.teamView(botId);
+      if(bot.paused||store.getKillSwitch().wakesPaused)throw new ServiceError('paused','Lounge changes paused',403);
+      return store.transaction(()=>store.lounge.change(botId,change));
+    });
+  }
+
+  launchWorkflow(raw: unknown, key?: string) {
+    return this.enqueue(async () => {
+      const parsed = workflowSchema.safeParse(raw);
+      if (!parsed.success) throw new ServiceError('invalid_input', 'Invalid workflow', 400);
+      const store = this.options.store;
+      const receipt = store.submitOnce("workflow",key,parsed.data,() => {
+        const { flow, roots } = store.studio.plan(parsed.data);
+        const tasks = roots.map(root=>store.insertBoardTask({ ...root, createdBy: 'admin', createdAt: this.now().toISOString() }));
+        return { flow, ids: tasks.map(t=>t.id) };
+      });
+      const tasks = receipt.value.ids.map(id=>this.requireBoardTask(id));
+      const result = { flow:receipt.value.flow, task:tasks[0], tasks };
+      if (receipt.replay) return result;
+      this.recordAudit({ eventType: 'board_task_create', actorKind: 'admin', actorId: 'admin',
+        botId: null, outcome: 'ok', detail: { taskId: result.task.id, flow: result.flow, channel: result.task.channel } });
+      this.routeReady();
+      return { ...result,task:this.requireBoardTask(result.task.id),tasks:result.tasks.map(t=>this.requireBoardTask(t.id)) };
+    });
+  }
+
+  private routeReady() {
+    const store=this.options.store;
+    if (store.getKillSwitch().wakesPaused) return;
+    for (const id of store.studio.ready()) {
+      if (store.studio.exhausted(id)) continue;
+      const task=this.requireBoardTask(id);
+      const skills=store.studio.expertise(task.channel);
+      const pool=store.listBots().filter(bot=>bot.enabled && !bot.paused &&
+        botCanReadChannel(store,bot.id,task.channel) && botCanWriteChannel(store,bot.id,task.channel))
+        .map(bot=>({id:bot.id,skills:skills.filter(s=>s.bot===bot.id).map(s=>String(s.tag))}));
+      if (pool.length) this.dispatchRoute(task,{minutes:30,pool},false,true);
+    }
+  }
+
+  routeBoardTask(id: string, route: TaskRoute): Promise<BoardTask> {
+    return this.enqueue(async () => {
+      const task = this.requireBoardTask(normalizeBoardTaskId(id));
+      if (task.status !== 'open') throw new ServiceError('conflict', 'Task is no longer open', 409);
+      if (this.options.store.getKillSwitch().wakesPaused) throw new ServiceError('paused', 'Paused', 403);
+      return this.dispatchRoute(task, route, false);
+    });
+  }
+
+  sweepTaskRoutes(): Promise<void> {
+    return this.enqueue(async () => {
+      const store = this.options.store;
+      if (store.getKillSwitch().wakesPaused) return;
+      this.routeReady();
+      for (const row of store.expiredRoutes(this.now().toISOString())) {
+        if (store.studio.exhausted(row.id)) continue;
+        this.dispatchRoute(this.requireBoardTask(row.id), {
+          minutes: row.minutes, pool: JSON.parse(row.pool),
+        }, true);
+      }
+    });
+  }
+
+  private dispatchRoute(task: BoardTask, route: TaskRoute, retry: boolean, automatic = false) {
+    if (this.options.store.studio.exhausted(task.id)) throw new ServiceError('conflict','Workflow budget exhausted',409);
+    const store = this.options.store;
+    const loads = store.taskLoads();
+    const candidates = route.pool.filter(({ id }) => {
+      const bot = store.getBot(id);
+      return bot?.enabled && !bot.paused && id !== task.claimedBy &&
+        botCanReadChannel(store, id, task.channel) && botCanWriteChannel(store, id, task.channel);
+    }).map(({ id, skills }) => ({
+      id, load: loads.get(id) ?? 0,
+      score: task.tags.filter(tag => skills.some(s => s.toLowerCase() === tag.toLowerCase())).length,
+    })).sort((a, b) => b.score - a.score || a.load - b.load);
+    const owner = candidates[0]?.id ?? null;
+    if (!owner && !retry) throw new ServiceError('conflict', 'No eligible bot', 409);
+    const reason = !retry ? 'routed' : owner ? 'failover' : 'manual_review';
+    const remaining = route.pool.filter(b => b.id !== owner);
+    const saved = store.routeTask(task.id, owner, this.now().toISOString(), route.minutes,
+      JSON.stringify(remaining), reason);
+    this.recordAudit({
+      eventType: 'board_task_admin', actorKind: retry || automatic ? 'system' : 'admin',
+      actorId: retry || automatic ? 'scheduler' : 'admin', botId: owner, outcome: 'ok',
+      detail: { taskId: task.id, action: reason, channel: task.channel, previous: task.claimedBy },
+    });
+    return saved;
   }
 
   adminUpdateBoardTask(taskId: string, raw: unknown): Promise<BoardTask> {
@@ -1055,6 +1319,7 @@ export class Switchboard {
           updatedAt: now,
         });
       } else if (action === 'assign' || claimedByRaw) {
+        if (this.options.store.studio.exhausted(id)) throw new ServiceError('conflict','Workflow budget exhausted',409);
         const botId = typeof claimedByRaw === 'string' ? claimedByRaw.trim() : '';
         if (!botId) throw new ServiceError('invalid_input', 'assign requires claimed_by');
         this.requireBot(botId);
@@ -1303,6 +1568,111 @@ export class Switchboard {
 
   recordAudit(input: AuditAppendInput): void {
     recordAuditSafe(this.options.store, input);
+  }
+
+  privacyStatus(botId: string) {
+    const bot = this.requireBot(botId);
+    const settings = this.options.store.getPrivacySettings();
+    return privacyStatusForBot({ enabled: settings.enabled, trustLevel: bot.trustLevel });
+  }
+
+  privacySnapshot(): {
+    settings: PrivacySettings;
+    bots: { id: string; name: string; trustLevel: TrustLevel }[];
+    last24h: { total: number; byType: Record<string, number>; byBot: Record<string, number> };
+  } {
+    const since = new Date(this.now().getTime() - 24 * 60 * 60 * 1000).toISOString();
+    return {
+      settings: this.options.store.getPrivacySettings(),
+      bots: this.options.store.listBots().map((bot) => ({ id: bot.id, name: bot.name, trustLevel: bot.trustLevel })),
+      last24h: this.options.store.privacyCountsSince(since),
+    };
+  }
+
+  updatePrivacySettings(raw: unknown): PrivacySettings {
+    const saved = this.options.store.setPrivacySettings(raw);
+    this.recordAudit({
+      eventType: 'privacy_settings',
+      actorKind: 'admin',
+      actorId: 'admin',
+      botId: null,
+      outcome: 'ok',
+      detail: {
+        enabled: saved.enabled,
+        customCount: saved.customPatterns.length,
+      },
+    });
+    return saved;
+  }
+
+  previewPrivacy(raw: unknown): { text: string; counts: RedactionCounts; trustLevel: TrustLevel } {
+    const parsed = privacyPreviewSchema.safeParse(raw);
+    if (!parsed.success) throw new ServiceError('invalid_input', 'Invalid preview text', 400);
+    const settings = this.options.store.getPrivacySettings();
+    const trustLevel = parsed.data.trustLevel ?? 'cloud';
+    const redacted = redactUnknown(parsed.data.text, {
+      hmacKey: this.options.store.getPrivacyHmacKey(),
+      detectors: settings.detectors,
+      customPatterns: settings.customPatterns,
+      trustLevel,
+    });
+    return {
+      text: typeof redacted.value === 'string' ? redacted.value : parsed.data.text,
+      counts: redacted.counts,
+      trustLevel,
+    };
+  }
+
+  setBotTrust(botId: string, raw: unknown): { id: string; trustLevel: TrustLevel } {
+    const id = normalizeBotId(botId);
+    const parsed = botTrustSchema.safeParse(raw);
+    if (!parsed.success) throw new ServiceError('invalid_input', 'Invalid trust level', 400);
+    const bot = this.options.store.setBotTrust(id, parsed.data.trustLevel);
+    this.recordAudit({
+      eventType: 'bot_trust',
+      actorKind: 'admin',
+      actorId: 'admin',
+      botId: bot.id,
+      outcome: 'ok',
+      detail: { trustLevel: bot.trustLevel },
+    });
+    return { id: bot.id, trustLevel: bot.trustLevel };
+  }
+
+  redactEgress<T>(
+    botId: string,
+    payload: T,
+    meta: { tool?: string; path: string },
+  ): { value: T; counts: RedactionCounts } {
+    const settings = this.options.store.getPrivacySettings();
+    const bot = this.options.store.getBot(botId);
+    const trustLevel = bot?.trustLevel ?? 'cloud';
+    if (!settings.enabled || trustLevel === 'local' || !bot) {
+      return { value: payload, counts: {} };
+    }
+    const redacted = redactUnknown(payload, {
+      hmacKey: this.options.store.getPrivacyHmacKey(),
+      detectors: settings.detectors,
+      customPatterns: settings.customPatterns,
+      trustLevel,
+      ...(meta.tool ? { tool: meta.tool } : {}),
+    });
+    if (totalCounts(redacted.counts) > 0) {
+      this.recordAudit({
+        eventType: 'privacy_redact',
+        actorKind: 'bot',
+        actorId: botId,
+        botId,
+        outcome: 'ok',
+        detail: {
+          path: meta.path,
+          ...(meta.tool ? { tool: meta.tool } : {}),
+          trustLevel,
+          counts: redacted.counts,
+        },
+      });
+    }
+    return { value: redacted.value as T, counts: redacted.counts };
   }
 
   roster(actorId: string | null, includeDisabled = false): BotPublic[] {
@@ -1877,6 +2247,7 @@ export class Switchboard {
           name: bot.name,
           vendor: bot.vendor,
           wakeMode: bot.wakeMode,
+          trustLevel: bot.trustLevel,
           lastSeenAt: bot.lastSeenAt,
           enabled: bot.enabled,
           paused: bot.paused,
