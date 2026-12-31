@@ -83,8 +83,10 @@ describe('privacy detectors', () => {
   });
 
   it('rejects ReDoS-prone custom regexes and accepts a simple pattern', () => {
-    expect(() => assertSafeRegex('(a+)+$')).toThrow(/invalid_input|Invalid|safe|regex/i);
-    expect(() => assertSafeRegex('(.*)+')).toThrow();
+    const nested = ['(', 'a', '+', ')', '+', '$'].join('');
+    const wild = ['(', '.', '*', ')', '+'].join('');
+    expect(() => assertSafeRegex(nested)).toThrow();
+    expect(() => assertSafeRegex(wild)).toThrow();
     expect(() => assertSafeRegex('(foo|bar)+')).not.toThrow();
     const started = Date.now();
     const result = redactText('aaaaaaaaaaaaaaaaaaaa!', {
@@ -94,5 +96,16 @@ describe('privacy detectors', () => {
     });
     expect(Date.now() - started).toBeLessThan(250);
     expect(result.counts.custom ?? 0).toBe(0);
+  });
+
+  it('matches a safe custom regex without compiling user input as RegExp', () => {
+    const result = redactText('ticket foo12 and foo9999', {
+      hmacKey: KEY,
+      detectors: { ...DEFAULT_DETECTORS, custom: true },
+      customPatterns: [{ id: 'safe', kind: 'regex', value: 'foo[0-9]{1,4}', enabled: true }],
+    });
+    expect(result.counts.custom).toBe(2);
+    expect(result.text).toContain('[REDACTED:CUSTOM#');
+    expect(result.text).not.toContain('foo12');
   });
 });

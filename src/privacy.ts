@@ -164,6 +164,23 @@ export function normalizeCustomPattern(input: {
 
 /** Conservative ReDoS guard: reject nested quantifiers, backreferences, lookaround, and long patterns. */
 export function assertSafeRegex(pattern: string): void {
+  parseSafeRegex(pattern);
+}
+
+type SafeRx =
+  | { k: 'lit'; c: string }
+  | { k: 'any' }
+  | { k: 'cls'; neg: boolean; chars: string; ranges: Array<[string, string]> }
+  | { k: 'cat'; xs: SafeRx[] }
+  | { k: 'alt'; xs: SafeRx[] }
+  | { k: 'rep'; x: SafeRx; min: number; max: number }
+  | { k: 'bol' }
+  | { k: 'eol' };
+
+const SAFE_REGEX_STEPS = 50_000;
+const SAFE_REGEX_REPEAT_MAX = 32;
+
+function parseSafeRegex(pattern: string): SafeRx {
   if (pattern.length < 1 || pattern.length > PRIVACY_LIMITS.patternLength) {
     throw new ServiceError('invalid_input', 'Custom regex length is invalid', 400);
   }
@@ -173,12 +190,250 @@ export function assertSafeRegex(pattern: string): void {
   if (nestedQuantifier(pattern) || unboundedRepeatOfWildcard(pattern)) {
     throw new ServiceError('invalid_input', 'Custom regex is not safe from catastrophic backtracking', 400);
   }
-  try {
-    const compiled = new RegExp(pattern, 'g');
-    compiled.test('');
-  } catch {
-    throw new ServiceError('invalid_input', 'Custom regex is invalid', 400);
+  const parser = new SafeRegexParser(pattern);
+  const ast = parser.parseAlt();
+  if (!parser.done()) throw new ServiceError('invalid_input', 'Custom regex is invalid', 400);
+  return ast;
+}
+
+class SafeRegexParser {
+  private i = 0;
+  constructor(private readonly pattern: string) {}
+
+  done(): boolean {
+    return this.i >= this.pattern.length;
   }
+
+  parseAlt(): SafeRx {
+    const parts = [this.parseCat()];
+    while (this.peek() === '|') {
+      this.i += 1;
+      parts.push(this.parseCat());
+    }
+    return parts.length === 1 ? parts[0]! : { k: 'alt', xs: parts };
+  }
+
+  private parseCat(): SafeRx {
+    const parts: SafeRx[] = [];
+    while (!this.done() && this.peek() !== '|' && this.peek() !== ')') {
+      parts.push(this.parseQuant());
+    }
+    if (parts.length === 0) return { k: 'cat', xs: [] };
+    return parts.length === 1 ? parts[0]! : { k: 'cat', xs: parts };
+  }
+
+  private parseQuant(): SafeRx {
+    const atom = this.parseAtom();
+    const ch = this.peek();
+    if (ch === '*' || ch === '+' || ch === '?') {
+      this.i += 1;
+      const min = ch === '+' ? 1 : 0;
+      const max = ch === '?' ? 1 : SAFE_REGEX_REPEAT_MAX;
+      return { k: 'rep', x: atom, min, max };
+    }
+    if (ch === '{') return this.parseBrace(atom);
+    return atom;
+  }
+
+  private parseBrace(atom: SafeRx): SafeRx {
+    this.i += 1;
+    const min = this.readInt();
+    let max = min;
+    if (this.peek() === ',') {
+      this.i += 1;
+      max = this.peek() === '}' ? SAFE_REGEX_REPEAT_MAX : this.readInt();
+    }
+    if (this.peek() !== '}') throw new ServiceError('invalid_input', 'Custom regex is invalid', 400);
+    this.i += 1;
+    if (min > SAFE_REGEX_REPEAT_MAX || max > SAFE_REGEX_REPEAT_MAX || min > max) {
+      throw new ServiceError('invalid_input', 'Custom regex repeat is too large', 400);
+    }
+    return { k: 'rep', x: atom, min, max };
+  }
+
+  private parseAtom(): SafeRx {
+    const ch = this.peek();
+    if (ch === undefined) throw new ServiceError('invalid_input', 'Custom regex is invalid', 400);
+    if (ch === '(') {
+      this.i += 1;
+      const body = this.parseAlt();
+      if (this.peek() !== ')') throw new ServiceError('invalid_input', 'Custom regex is invalid', 400);
+      this.i += 1;
+      return body;
+    }
+    if (ch === '[') return this.parseClass();
+    if (ch === '.') {
+      this.i += 1;
+      return { k: 'any' };
+    }
+    if (ch === '^') {
+      this.i += 1;
+      return { k: 'bol' };
+    }
+    if (ch === '$') {
+      this.i += 1;
+      return { k: 'eol' };
+    }
+    if (ch === '\\') {
+      this.i += 1;
+      const next = this.peek();
+      if (next === undefined) throw new ServiceError('invalid_input', 'Custom regex is invalid', 400);
+      this.i += 1;
+      return { k: 'lit', c: unescapeClass(next) };
+    }
+    if ('|*+?{})'.includes(ch)) throw new ServiceError('invalid_input', 'Custom regex is invalid', 400);
+    this.i += 1;
+    return { k: 'lit', c: ch };
+  }
+
+  private parseClass(): SafeRx {
+    this.i += 1;
+    let neg = false;
+    if (this.peek() === '^') {
+      neg = true;
+      this.i += 1;
+    }
+    let chars = '';
+    const ranges: Array<[string, string]> = [];
+    while (!this.done() && this.peek() !== ']') {
+      const start = this.readClassChar();
+      if (this.peek() === '-' && this.pattern[this.i + 1] !== ']') {
+        this.i += 1;
+        const end = this.readClassChar();
+        ranges.push([start, end]);
+      } else {
+        chars += start;
+      }
+    }
+    if (this.peek() !== ']') throw new ServiceError('invalid_input', 'Custom regex is invalid', 400);
+    this.i += 1;
+    return { k: 'cls', neg, chars, ranges };
+  }
+
+  private readClassChar(): string {
+    const ch = this.peek();
+    if (ch === undefined) throw new ServiceError('invalid_input', 'Custom regex is invalid', 400);
+    if (ch === '\\') {
+      this.i += 1;
+      const next = this.peek();
+      if (next === undefined) throw new ServiceError('invalid_input', 'Custom regex is invalid', 400);
+      this.i += 1;
+      return unescapeClass(next);
+    }
+    this.i += 1;
+    return ch;
+  }
+
+  private readInt(): number {
+    const start = this.i;
+    while (this.peek() !== undefined && this.peek()! >= '0' && this.peek()! <= '9') this.i += 1;
+    if (this.i === start) throw new ServiceError('invalid_input', 'Custom regex is invalid', 400);
+    return Number(this.pattern.slice(start, this.i));
+  }
+
+  private peek(): string | undefined {
+    return this.pattern[this.i];
+  }
+}
+
+function unescapeClass(ch: string): string {
+  if (ch === 'n') return '\n';
+  if (ch === 't') return '\t';
+  if (ch === 'r') return '\r';
+  return ch;
+}
+
+function classMatches(node: Extract<SafeRx, { k: 'cls' }>, ch: string): boolean {
+  let hit = node.chars.includes(ch);
+  if (!hit) {
+    for (const [start, end] of node.ranges) {
+      if (ch >= start && ch <= end) {
+        hit = true;
+        break;
+      }
+    }
+  }
+  return node.neg ? !hit : hit;
+}
+
+function matchSafeRx(
+  node: SafeRx,
+  text: string,
+  index: number,
+  steps: { n: number },
+  cont: (end: number) => number | null,
+): number | null {
+  steps.n += 1;
+  if (steps.n > SAFE_REGEX_STEPS) return null;
+  switch (node.k) {
+    case 'lit':
+      return text[index] === node.c ? cont(index + 1) : null;
+    case 'any':
+      return index < text.length && text[index] !== '\n' ? cont(index + 1) : null;
+    case 'cls':
+      return index < text.length && classMatches(node, text[index]!) ? cont(index + 1) : null;
+    case 'bol':
+      return index === 0 ? cont(index) : null;
+    case 'eol':
+      return index === text.length ? cont(index) : null;
+    case 'cat':
+      return matchCat(node.xs, 0, text, index, steps, cont);
+    case 'alt': {
+      for (const part of node.xs) {
+        const next = matchSafeRx(part, text, index, steps, cont);
+        if (next !== null) return next;
+      }
+      return null;
+    }
+    case 'rep':
+      return matchRep(node, text, index, 0, steps, cont);
+  }
+}
+
+function matchCat(
+  parts: SafeRx[],
+  offset: number,
+  text: string,
+  index: number,
+  steps: { n: number },
+  cont: (end: number) => number | null,
+): number | null {
+  if (offset >= parts.length) return cont(index);
+  return matchSafeRx(parts[offset]!, text, index, steps, (end) => matchCat(parts, offset + 1, text, end, steps, cont));
+}
+
+function matchRep(
+  node: Extract<SafeRx, { k: 'rep' }>,
+  text: string,
+  index: number,
+  taken: number,
+  steps: { n: number },
+  cont: (end: number) => number | null,
+): number | null {
+  if (taken >= node.max) return taken >= node.min ? cont(index) : null;
+  const grown = matchSafeRx(node.x, text, index, steps, (end) => {
+    if (end === index) return null;
+    return matchRep(node, text, end, taken + 1, steps, cont);
+  });
+  if (grown !== null) return grown;
+  return taken >= node.min ? cont(index) : null;
+}
+
+export function findSafeRegexMatches(pattern: string, text: string): Array<{ start: number; end: number; value: string }> {
+  const ast = parseSafeRegex(pattern);
+  const anchored = pattern.startsWith('^');
+  const out: Array<{ start: number; end: number; value: string }> = [];
+  const last = anchored ? 0 : text.length;
+  for (let start = 0; start <= last; start += 1) {
+    const steps = { n: 0 };
+    const end = matchSafeRx(ast, text, start, steps, (at) => at);
+    if (end === null || end <= start) continue;
+    out.push({ start, end, value: text.slice(start, end) });
+    if (out.length >= PRIVACY_LIMITS.matchesPerString) break;
+    start = end - 1;
+    if (anchored) break;
+  }
+  return out;
 }
 
 function nestedQuantifier(pattern: string): boolean {
@@ -454,12 +709,12 @@ function collectCustom(text: string, patterns: readonly CustomPattern[], matches
       continue;
     }
     try {
-      assertSafeRegex(pattern.value);
+      for (const found of findSafeRegexMatches(pattern.value, text)) {
+        matches.push({ start: found.start, end: found.end, type: 'custom', value: found.value });
+      }
     } catch {
       continue;
     }
-    const regex = new RegExp(pattern.value, 'g');
-    collectRegex(text, regex, 'custom', matches);
   }
 }
 
