@@ -68,6 +68,7 @@ import type {
   WakeReason,
   WakeStats,
   WakeStatus,
+  TrustLevel,
   Checkpoint,
   CheckpointReason,
   CheckpointStatus,
@@ -78,6 +79,12 @@ import type {
 } from './types.js';
 import { isMeetingStatus, isMeetingTurnKind } from './meeting.js';
 import { CHECKPOINT_SCHEMA_VERSION } from './types.js';
+import {
+  DEFAULT_PRIVACY_SETTINGS,
+  mergePrivacySettings,
+  normalizeTrustLevel,
+  type PrivacySettings,
+} from './privacy.js';
 
 interface BotRow {
   id: string;
@@ -95,6 +102,7 @@ interface BotRow {
   paused: number;
   paused_reason: string | null;
   paused_at: string | null;
+  trust_level: string | null;
 }
 
 interface MessageRow {
@@ -319,6 +327,7 @@ export interface UpsertBotInput {
   wakeAuthorization: string | null;
   email: string | null;
   enabled?: boolean;
+  trustLevel?: TrustLevel;
 }
 
 export interface NewMessageInput {
@@ -764,6 +773,7 @@ function mapBot(row: BotRow): Bot {
     paused: row.paused === 1,
     pausedReason: row.paused_reason,
     pausedAt: row.paused_at,
+    trustLevel: normalizeTrustLevel(row.trust_level),
   };
 }
 
@@ -958,6 +968,7 @@ export class Store {
   private readonly db: DatabaseSync;
   private readonly oauthHmacKey: string;
   private readonly auditHmacKey: string;
+  private readonly privacyHmacKey: string;
   private auditRetention: AuditRetention;
 
   constructor(path: string, options: StoreOptions = {}) {
@@ -976,6 +987,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS receipt_age ON submission_receipts(created);`);
     this.ensureDefaultContextDocs();
     this.oauthHmacKey = this.loadOrCreateOauthHmacKey();
+    this.privacyHmacKey = this.loadOrCreatePrivacyHmacKey();
     this.auditHmacKey = options.auditHmacKey && options.auditHmacKey.length >= 16 ? options.auditHmacKey : createAuditHmacKey();
     this.auditRetention = {
       maxRows: options.auditRetention?.maxRows ?? DEFAULT_AUDIT_RETENTION.maxRows,
@@ -1001,6 +1013,87 @@ export class Store {
 
   hashOauthOpaque(value: string): string {
     return hashOpaqueToken(value, this.oauthHmacKey);
+  }
+
+  getPrivacyHmacKey(): string {
+    return this.privacyHmacKey;
+  }
+
+  private loadOrCreatePrivacyHmacKey(): string {
+    const row = asObject<{ value: string }>(
+      this.db.prepare(`SELECT value FROM schema_meta WHERE key = 'privacy_hmac_key'`).get(),
+    );
+    if (row?.value) return row.value;
+    const key = randomBytes(32).toString('base64url');
+    this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('privacy_hmac_key', ?)`).run(key);
+    return key;
+  }
+
+  getPrivacySettings(): PrivacySettings {
+    this.ensurePrivacyTables();
+    const row = asObject<{ enabled: number; detectors_json: string; custom_json: string }>(
+      this.db.prepare(`SELECT enabled, detectors_json, custom_json FROM privacy_settings WHERE id = 1`).get(),
+    );
+    if (!row) return { ...DEFAULT_PRIVACY_SETTINGS, detectors: { ...DEFAULT_PRIVACY_SETTINGS.detectors }, customPatterns: [] };
+    let detectors = { ...DEFAULT_PRIVACY_SETTINGS.detectors };
+    let customPatterns = [] as PrivacySettings['customPatterns'];
+    try {
+      const parsed = JSON.parse(row.detectors_json) as Record<string, unknown>;
+      detectors = { ...detectors, ...parsed } as PrivacySettings['detectors'];
+    } catch {
+      /* keep defaults */
+    }
+    try {
+      const parsed = JSON.parse(row.custom_json) as unknown;
+      if (Array.isArray(parsed)) customPatterns = parsed as PrivacySettings['customPatterns'];
+    } catch {
+      customPatterns = [];
+    }
+    return { enabled: row.enabled === 1, detectors, customPatterns };
+  }
+
+  setPrivacySettings(patch: unknown): PrivacySettings {
+    const next = mergePrivacySettings(this.getPrivacySettings(), patch);
+    this.db
+      .prepare(`UPDATE privacy_settings SET enabled = ?, detectors_json = ?, custom_json = ? WHERE id = 1`)
+      .run(next.enabled ? 1 : 0, JSON.stringify(next.detectors), JSON.stringify(next.customPatterns));
+    return next;
+  }
+
+  setBotTrust(id: string, trustLevel: TrustLevel): Bot {
+    const existing = this.getBot(id);
+    if (!existing) throw new RequestError('not_found', 'Bot not found', 404);
+    this.db.prepare(`UPDATE bots SET trust_level = ? WHERE id = ?`).run(trustLevel, id);
+    const bot = this.getBot(id);
+    if (!bot) throw new Error('bot trust update failed');
+    return bot;
+  }
+
+  privacyCountsSince(sinceIso: string): { total: number; byType: Record<string, number>; byBot: Record<string, number> } {
+    const rows = this.db
+      .prepare(
+        `SELECT bot_id, detail FROM audit_log WHERE event_type = 'privacy_redact' AND created_at >= ? ORDER BY seq DESC LIMIT 5000`,
+      )
+      .all(sinceIso) as unknown as { bot_id: string | null; detail: string | null }[];
+    const byType: Record<string, number> = {};
+    const byBot: Record<string, number> = {};
+    let total = 0;
+    for (const row of rows) {
+      const detail = parseDetail(row.detail);
+      const counts = detail && typeof detail.counts === 'object' && detail.counts && !Array.isArray(detail.counts)
+        ? (detail.counts as Record<string, unknown>)
+        : {};
+      let rowTotal = 0;
+      for (const [type, value] of Object.entries(counts)) {
+        const n = typeof value === 'number' && Number.isFinite(value) ? value : 0;
+        if (n <= 0) continue;
+        byType[type] = (byType[type] ?? 0) + n;
+        rowTotal += n;
+      }
+      total += rowTotal;
+      if (row.bot_id) byBot[row.bot_id] = (byBot[row.bot_id] ?? 0) + rowTotal;
+    }
+    return { total, byType, byBot };
   }
 
   private loadOrCreateOauthHmacKey(): string {
@@ -1030,7 +1123,8 @@ export class Store {
       version.value !== '8' &&
       version.value !== '9' &&
       version.value !== '10' &&
-      version.value !== '11'
+      version.value !== '11' &&
+      version.value !== '12'
     ) {
       throw new Error(`Unsupported database schema version ${version.value}`);
     }
@@ -1072,6 +1166,10 @@ export class Store {
     if (!botColumns.includes('paused_at')) {
       this.db.exec(`ALTER TABLE bots ADD COLUMN paused_at TEXT`);
     }
+    if (!this.columnNames('bots').includes('trust_level')) {
+      this.db.exec(`ALTER TABLE bots ADD COLUMN trust_level TEXT NOT NULL DEFAULT 'cloud'`);
+    }
+    this.ensurePrivacyTables();
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS kill_switch (
         id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -1109,9 +1207,26 @@ export class Store {
     this.ensureMeetingTables();
     this.ensureBoardTaskTables();
     if (!version) {
-      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '11')`).run();
-    } else if (version.value !== '11') {
-      this.db.prepare(`UPDATE schema_meta SET value = '11' WHERE key = 'version'`).run();
+      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '12')`).run();
+    } else if (version.value !== '12') {
+      this.db.prepare(`UPDATE schema_meta SET value = '12' WHERE key = 'version'`).run();
+    }
+  }
+
+  private ensurePrivacyTables(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS privacy_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+        detectors_json TEXT NOT NULL,
+        custom_json TEXT NOT NULL
+      )
+    `);
+    const row = this.db.prepare(`SELECT id FROM privacy_settings WHERE id = 1`).get();
+    if (!row) {
+      this.db
+        .prepare(`INSERT INTO privacy_settings (id, enabled, detectors_json, custom_json) VALUES (1, 0, ?, ?)`)
+        .run(JSON.stringify(DEFAULT_PRIVACY_SETTINGS.detectors), JSON.stringify([]));
     }
   }
 
@@ -1882,12 +1997,13 @@ export class Store {
   upsertBot(input: UpsertBotInput): Bot {
     const existing = this.getBot(input.id);
     const now = new Date().toISOString();
+    const trustLevel = input.trustLevel ?? existing?.trustLevel ?? 'cloud';
     if (!existing) {
       this.db
         .prepare(
           `INSERT INTO bots (
-            id, name, vendor, token_hash, wake_mode, wake_url, wake_secret, wake_authorization, email, created_at, enabled
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            id, name, vendor, token_hash, wake_mode, wake_url, wake_secret, wake_authorization, email, created_at, enabled, trust_level
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           input.id,
@@ -1901,13 +2017,14 @@ export class Store {
           input.email,
           now,
           input.enabled === false ? 0 : 1,
+          trustLevel,
         );
     } else {
       this.db
         .prepare(
           `UPDATE bots SET
             name = ?, vendor = ?, token_hash = ?, wake_mode = ?, wake_url = ?, wake_secret = ?,
-            wake_authorization = ?, email = ?, enabled = ?
+            wake_authorization = ?, email = ?, enabled = ?, trust_level = ?
           WHERE id = ?`,
         )
         .run(
@@ -1920,6 +2037,7 @@ export class Store {
           input.wakeAuthorization,
           input.email,
           input.enabled === false ? 0 : 1,
+          trustLevel,
           input.id,
         );
     }

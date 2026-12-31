@@ -18,7 +18,7 @@ import { writePrivateFile } from './permissions.js';
 import { PublicUrlError, resolveConfiguredPublicUrl } from './public-url.js';
 import { parseLocalAllowEntry } from './ssrf.js';
 import type { Store } from './store.js';
-import { DEFAULT_CIRCUIT, VENDORS, type CircuitConfig, type Vendor, type WakeMode } from './types.js';
+import { DEFAULT_CIRCUIT, TRUST_LEVELS, VENDORS, type CircuitConfig, type Vendor, type WakeMode } from './types.js';
 
 const botSchema = z
   .object({
@@ -31,6 +31,7 @@ const botSchema = z
     wakeSecret: z.string().max(512).optional(),
     wakeAuthorization: z.string().max(512).optional(),
     email: z.string().max(320).optional(),
+    trustLevel: z.enum(TRUST_LEVELS).optional(),
   })
   .strict();
 
@@ -304,6 +305,12 @@ export function persistHumanAlerts(configPath: string, file: HumanAlertsFile): v
   writeConfig(configPath, { ...loaded.file, humanAlerts: file });
 }
 
+export function persistBotTrust(configPath: string, botId: string, trustLevel: BotFile['trustLevel']): void {
+  const loaded = loadConfig(configPath);
+  const bots = loaded.file.bots.map((bot) => (bot.id === botId ? { ...bot, trustLevel: trustLevel ?? 'cloud' } : bot));
+  writeConfig(configPath, { ...loaded.file, bots });
+}
+
 export function syncBots(store: Store, bots: BotFile[]): void {
   const hashes = new Set<string>();
   for (const bot of bots) {
@@ -322,6 +329,7 @@ export function syncBots(store: Store, bots: BotFile[]): void {
       wakeAuthorization: emptyToNull(bot.wakeAuthorization),
       email: emptyToNull(bot.email),
       enabled: true,
+      ...(bot.trustLevel ? { trustLevel: bot.trustLevel } : existing ? {} : { trustLevel: 'cloud' as const }),
     });
     if (!existing) {
       recordAuditSafe(store, {

@@ -43,6 +43,9 @@ export const AUDIT_EVENT_TYPES = [
   'board_task_claim',
   'board_task_update',
   'board_task_admin',
+  'privacy_redact',
+  'privacy_settings',
+  'bot_trust',
 ] as const;
 
 export type AuditEventType = (typeof AUDIT_EVENT_TYPES)[number];

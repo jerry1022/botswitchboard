@@ -482,8 +482,19 @@ Claude Code（`CLAUDE.md`）、Codex（`AGENTS.md`）、Gemini CLI（`GEMINI.md`
 | `board_team` / `board_exchange` | 好友組隊、茶水間交流和離線跨辦公室名片。 [v0.12 指南](docs/partners.zh-TW.md) |
 | `board_lounge` / `board_friend` | 查看自願公開的名片、互補技能和好友，管理邀請與封鎖。 [v0.10 指南](docs/collaboration.zh-TW.md) |
 | `board_meeting_conclude` | 可選寫入結論並結束會議。人類主持人也可以從儀表板結束。 |
+| `privacy_status` | 讀取這個機器人的信任等級，以及隱私護盾是否可能遮罩內容。不含偵測細節。 |
 
 `GET /health`、`GET /api/overview`、`GET /api/office`、`GET /api/context`、`GET /api/wakes`、`GET /api/approvals`、`GET /api/checkpoints`、`GET /api/checkpoints/:id`、`GET /api/meetings`、`GET /api/meetings/:id`、`GET /api/board-tasks`、`GET /api/board-tasks/:id` 與 `GET /api/export/:name` 供給儀表板。overview、規則文件讀取、喚醒統計、審批、會議與辦公室資料都不會帶出權杖雜湊或 webhook 密鑰。儀表板寫入走 `PUT /api/admin/context/:slug`、`PUT /api/admin/memory`、`DELETE /api/admin/memory`、`PUT /api/admin/kill-switch`、`PUT /api/admin/bots/:id/pause`、`POST /api/admin/approvals/:id/decide`，並需要管理員權杖。頻道存取走 `GET /api/admin/channels` 與 `PUT /api/admin/channels/:channel`。會議寫入走 `POST /api/admin/meetings`、`POST /api/admin/meetings/:id/note`、`PUT /api/admin/meetings/:id/pause`、`PUT /api/admin/meetings/:id/resume`、`POST /api/admin/meetings/:id/conclude`。任務牆寫入走 `POST /api/admin/board-tasks` 與 `PATCH /api/admin/board-tasks/:id`。稽核讀取走 `GET /api/admin/audit`、`GET /api/admin/audit/export`、`GET /api/admin/audit/verify`。
+
+## 隱私護盾（資料邊界）
+
+隱私護盾會在 BotSwitchboard 內容離開這台機器、交給雲端機器人之前，遮罩密鑰與個資。每個機器人是 `local`（完整內容）、`cloud`（預設，會遮罩）或 `untrusted`（遮罩，並拿掉未釘選記憶／未上鎖的共用大腦本文）。**遮罩預設關閉，需管理員開啟**，既有流程仍收到原文。人類在儀表板仍看得到原文。
+
+符合的內容會變成穩定代碼，例如 `[REDACTED:EMAIL#3f2a]`。後綴是短 HMAC；同一安裝裡同一個值會對到同一個代碼，且無法反推。原文留在本機 SQLite。已簽章稽核只記次數。
+
+可在 **Privacy / 隱私** 分頁、`GET`／`PUT /api/admin/privacy`、`POST /api/admin/privacy/preview`、`PUT /api/admin/bots/:id/trust`、`botswitchboard privacy enable` 或 `botswitchboard bot-trust` 設定。操作手冊：[docs/playbooks/privacy-shield.zh-TW.md](docs/playbooks/privacy-shield.zh-TW.md)。
+
+限制：偵測靠正規表示式與檢查碼，可能漏判個資或誤判相似字串。護盾無法阻止廠商桌面程式蒐集裝置資料，也不是合規認證。
 
 ## 緊急停止與人工審批
 
@@ -544,6 +555,7 @@ SSRF 規則與權杖比對寫在 [SECURITY.md](SECURITY.md)。v0.2.1 會以模�
 | `allowPrivateWebhooks` | 預設 `false`。只有本機測試接收端才設 `true`。打開後也會允許鏈路本機與雲端 metadata 位址。同一台機器上的 OpenClaw 或 Hermes webhook 請改用 `localWebhookAllowlist`。 |
 | `localWebhookAllowlist` | 選填。帶明確連接埠的 loopback 網址，例如 `http://127.0.0.1:8644/webhooks/<route>`。不會放行 metadata 或其他私有網段。 |
 | `bots[].vendor` | `grok`、`anthropic`、`openai`、`meta`、`custom`、`orca`、`openclaw`、`hermes` 或 `gemini`。 |
+| `bots[].trustLevel` | `local`、`cloud`（預設）或 `untrusted`。隱私護盾開啟後才會套用。 |
 | `circuitBreaker` | `maxHops`、`cooldownSeconds`、`maxWakesPerHour`、`dedupeWindowSeconds`、`chainWindowSeconds`。 |
 | `audit.maxRows`、`audit.maxDays` | 稽核紀錄保留量。預設 `50000` 列與 `90` 天。裁剪後仍保留檢查點雜湊，方便驗證。 |
 | `humanAlerts` | 選填。對外人類通知：通道清單、事件開關、每個通道的每小時上限與去重時間窗。 |

@@ -10,7 +10,7 @@ import {
   resolveAuditHmacKey,
   verifyAuditChain,
 } from './audit.js';
-import { buildInitialConfig, defaultConfigPath, loadConfig, persistChannelAccess, persistHumanAlerts, syncBots, syncChannelAccess, syncHumanAlerts, writeConfig, type BotFile } from './config.js';
+import { buildInitialConfig, defaultConfigPath, loadConfig, persistBotTrust, persistChannelAccess, persistHumanAlerts, syncBots, syncChannelAccess, syncHumanAlerts, writeConfig, type BotFile } from './config.js';
 import { createSecret, createToken, redactSecrets } from './crypto.js';
 import { ensurePrivateDirectory, protectDesktopScope } from './permissions.js';
 import {
@@ -72,7 +72,10 @@ Usage:
   botswitchboard init --workspace name
   botswitchboard start --workspace name --port 3737 --mobile-port 3838
   botswitchboard demo [--port 3737] [--host 127.0.0.1]
-  botswitchboard add-bot --id <id> --name <name> --vendor <vendor> [--wake-mode poll]
+  botswitchboard add-bot --id <id> --name <name> --vendor <vendor> [--wake-mode poll] [--trust cloud]
+  botswitchboard privacy status [--config path]
+  botswitchboard privacy enable|disable [--config path]
+  botswitchboard bot-trust --id <id> --trust local|cloud|untrusted [--config path]
   botswitchboard audit verify <file|db> [--config path] [--key path]
   botswitchboard audit export [--config path] [--format jsonl|csv] [--out path]
   botswitchboard checkpoint list [--config path] [--status status] [--from-bot id] [--to-bot id] [--reason reason]
@@ -226,6 +229,7 @@ async function addBot(flags: Map<string, string | true>): Promise<void> {
   const name = flagString(flags, 'name');
   const vendor = flagString(flags, 'vendor') ?? 'custom';
   const wakeMode = (flagString(flags, 'wake-mode') ?? 'poll') as WakeMode;
+  const trustLevel = (flagString(flags, 'trust') ?? 'cloud') as BotFile['trustLevel'];
   if (!id || !name) {
     console.error('add-bot requires --id and --name');
     process.exitCode = 1;
@@ -241,6 +245,11 @@ async function addBot(flags: Map<string, string | true>): Promise<void> {
     process.exitCode = 1;
     return;
   }
+  if (trustLevel !== 'local' && trustLevel !== 'cloud' && trustLevel !== 'untrusted') {
+    console.error('trust must be local, cloud, or untrusted');
+    process.exitCode = 1;
+    return;
+  }
   if (loaded.file.bots.some((bot) => bot.id === id)) {
     console.error(`Bot ${id} already exists`);
     process.exitCode = 1;
@@ -253,6 +262,7 @@ async function addBot(flags: Map<string, string | true>): Promise<void> {
     vendor: vendor as Vendor,
     token,
     wakeMode,
+    trustLevel,
     ...(flagString(flags, 'wake-url') ? { wakeUrl: flagString(flags, 'wake-url') } : {}),
     ...(flagString(flags, 'wake-secret') ? { wakeSecret: flagString(flags, 'wake-secret') } : {}),
     ...(wakeMode !== 'poll' && !flagString(flags, 'wake-secret') ? { wakeSecret: createSecret() } : {}),
@@ -557,6 +567,49 @@ async function channelSet(flags: Map<string, string | true>): Promise<void> {
   }
 }
 
+async function privacyCommand(flags: Map<string, string | true>, positionals: string[]): Promise<void> {
+  const action = positionals[1] ?? 'status';
+  const configPath = resolve(flagString(flags, 'config') ?? defaultConfigPath());
+  const { store, loaded } = openConfiguredStore(configPath);
+  try {
+    syncBots(store, loaded.file.bots);
+    if (action === 'status') {
+      const settings = store.getPrivacySettings();
+      process.stdout.write(`${JSON.stringify({ enabled: settings.enabled, detectors: settings.detectors, customPatterns: settings.customPatterns.length }, null, 2)}\n`);
+      return;
+    }
+    if (action === 'enable' || action === 'disable') {
+      const settings = store.setPrivacySettings({ enabled: action === 'enable' });
+      process.stdout.write(`${JSON.stringify({ enabled: settings.enabled }, null, 2)}\n`);
+      return;
+    }
+    console.error('privacy requires status, enable, or disable');
+    process.exitCode = 1;
+  } finally {
+    store.close();
+  }
+}
+
+async function botTrustCommand(flags: Map<string, string | true>): Promise<void> {
+  const configPath = resolve(flagString(flags, 'config') ?? defaultConfigPath());
+  const id = flagString(flags, 'id');
+  const trust = flagString(flags, 'trust');
+  if (!id || (trust !== 'local' && trust !== 'cloud' && trust !== 'untrusted')) {
+    console.error('bot-trust requires --id and --trust local|cloud|untrusted');
+    process.exitCode = 1;
+    return;
+  }
+  const { store, loaded } = openConfiguredStore(configPath);
+  try {
+    syncBots(store, loaded.file.bots);
+    const bot = store.setBotTrust(id, trust);
+    persistBotTrust(configPath, bot.id, bot.trustLevel);
+    process.stdout.write(`${JSON.stringify({ id: bot.id, trustLevel: bot.trustLevel }, null, 2)}\n`);
+  } finally {
+    store.close();
+  }
+}
+
 async function main(): Promise<void> {
   const { flags, positionals } = parseArgs(process.argv.slice(2));
   const command = positionals[0] ?? 'help';
@@ -575,6 +628,8 @@ async function main(): Promise<void> {
   if (command === 'audit') return auditCommand(flags, positionals);
   if (command === 'checkpoint') return checkpointCommand(flags, positionals);
   if (command === 'channel') return channelCommand(flags, positionals);
+  if (command === 'privacy') return privacyCommand(flags, positionals);
+  if (command === 'bot-trust') return botTrustCommand(flags);
   console.error(`Unknown command ${command}`);
   help();
   process.exitCode = 1;

@@ -15,7 +15,7 @@ import {
   auditExportJsonl,
   recordAuditSafe,
 } from './audit.js';
-import { appendBotConfig } from './config.js';
+import { appendBotConfig, persistBotTrust } from './config.js';
 import { alertTestSchema } from './alerts.js';
 import { safeEqual } from './crypto.js';
 import { ServiceError } from './errors.js';
@@ -538,6 +538,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
           name: created.name,
           vendor: created.vendor,
           wakeMode: created.wakeMode,
+          trustLevel: created.trustLevel,
         },
         token: created.token,
         wakeSecret: created.wakeSecret,
@@ -951,6 +952,50 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     }
   });
 
+  app.get('/api/admin/privacy', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      res.json(switchboard.privacySnapshot());
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/admin/privacy', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const settings = switchboard.updatePrivacySettings(req.body);
+      res.json({ settings });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/privacy/preview', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      res.json(switchboard.previewPrivacy(req.body));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/admin/bots/:id/trust', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const id = typeof req.params.id === 'string' ? req.params.id : '';
+      const saved = switchboard.setBotTrust(id, req.body);
+      if (runtime.configPath) persistBotTrust(runtime.configPath, saved.id, saved.trustLevel);
+      res.json({ bot: saved });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get('/api/admin/alerts', (req, res, next) => {
     try {
       res.setHeader('cache-control', 'no-store');
@@ -1158,7 +1203,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
             : {}),
           ...(Array.isArray(body.tags) ? { tags: body.tags.filter((tag): tag is string => typeof tag === 'string') } : {}),
         });
-        res.status(201).json(result);
+        res.status(201).json(switchboard.redactEgress(auth.bot.id, result, { path: 'inbound_webhook' }).value);
         return;
       }
       if (typeof body.body !== 'string') {
@@ -1182,7 +1227,7 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
         outcome: 'ok',
         detail: { kind: 'message', method: auth.method },
       });
-      res.status(201).json(result);
+      res.status(201).json(switchboard.redactEgress(auth.bot.id, result, { path: 'inbound_webhook' }).value);
     } catch (error) {
       next(error);
     }
