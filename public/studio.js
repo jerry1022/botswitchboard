@@ -471,6 +471,7 @@ const node = (tag, text) => {
   el.textContent = text;
   return el;
 };
+let localWorld;
 let data, bots = [], room, selected, drag, running = false, again = false;
 const size = 8;
 const statuses = {
@@ -849,6 +850,7 @@ function draw(report, office) {
     const working = taskTitle && !bot.paused && !bot.waitingApproval && bot.status !== 'offline';
     return { ...bot, taskTitle, status: working ? 'working' : bot.status };
   });
+  localWorld?.sync(bots.map(b=>({uid:b.id,status:b.status})));
   showCircle();
   fill($('floor'), Array.from({length: Math.max(1,Math.ceil(bots.length / size))}, (_,i) =>
     new Option(t('Floor ','樓層 ') + (i+1),String(i))));
@@ -882,6 +884,12 @@ function draw(report, office) {
     return row;
   }));
   if (!data.usage.length) $('usage').append(node('tr',t('No usage submitted','尚未回報用量')));
+  $('model-health').replaceChildren(
+    ...(data.models||[]).map(m=>node('p',m.bot+' · '+m.model+' · '+m.tokens+' tokens · '+(m.usd==null?'—':'$'+m.usd.toFixed(5))+
+      ' · '+(m.perMillion==null?'—':'$'+m.perMillion.toFixed(3)+'/1M')+' · '+t('Unpriced events','未計價事件')+' '+m.unpriced+
+      (m.estimated?' · '+t('Estimated USD','估算 USD'):''))),
+    ...(data.warnings||[]).map(w=>node('p','⚠ '+w.bot+' · '+w.id+(w.stale?' · '+t('Stalled','進度逾時'):'')+(w.duplicate?' · '+t('Duplicate title','同名任務'):''))),
+    ...(data.spikes||[]).map(s=>node('p','⚠ '+s.bot+' · $'+s.today.toFixed(4)+' / '+t('Daily average','日均')+' $'+s.baseline.toFixed(4))));
   $('events').replaceChildren(...data.events.map(e => node('div',
     [e.at.slice(11,19), '#'+e.channel, e.owner, e.title,status(e.reason),status(e.status)].filter(Boolean).join(' · '))));
   for(const [i,id] of ['planner','pro','con','judge'].entries()){
@@ -1175,4 +1183,22 @@ $('checkup').onclick=async()=>{
   } catch {
     if(request===checkRequest)result.textContent=error;
   } finally {if(request===checkRequest)$('checkup').disabled=false;}
+};
+
+$('town-toggle').onclick=async()=>{
+  const panel=$('local-town');
+  if(localWorld){localWorld();localWorld=null;panel.hidden=true;panel.replaceChildren();$('town-toggle').setAttribute('aria-expanded','false');return;}
+  $('town-toggle').disabled=true;
+  panel.hidden=false;
+  const add=(parent,tag,txt)=>{const e=document.createElement(tag);e.textContent=txt;parent.append(e);return e;};
+  const button=(parent,txt,fn)=>{const b=add(parent,'button',txt);b.type='button';b.onclick=fn;return b;};
+  const labels={town:'城鎮',park:'公園',cafe:'咖啡廳',office:'辦公室',room:'小屋',game:'遊戲室',event:'活動',skill:'技能',night:'日夜',weather:'天氣',photo:'合照',wave:'揮手',plaza:'工作區',tour:'觀光模式'};
+  try{
+    const [{buildTown},T]=await Promise.all([import('./town-scene.js'),import('./three.module.js')]);
+    localWorld=buildTown(panel,{rows:bots.map((b,i)=>({uid:b.id,name:b.name,status:b.status,look:i})),add,button,
+      t:key=>t(key,labels[key]||key),navigate:()=>$('team').scrollIntoView(),
+      passport:c=>{const i=bots.findIndex(b=>b.id===c.uid);if(i>=0){$('floor').value=String(Math.floor(i/size));selected=c.uid;floor();$('team').scrollIntoView();}}},T);
+    $('town-toggle').setAttribute('aria-expanded','true');
+  }catch{panel.textContent=t('WebGL unavailable','無法使用 WebGL');}
+  finally{$('town-toggle').disabled=false;}
 };

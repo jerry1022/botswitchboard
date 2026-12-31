@@ -1,5 +1,5 @@
 // A deterministic portrait. Only the nickname and the selected look affect pixels.
-export function selfie(canvas,name,look=0,partner=''){
+export function selfie(canvas,name,look=0,partner='',outfit=0){
   const ctx=canvas.getContext('2d');
   canvas.width=canvas.height=1080;
   const seed=s=>Array.from(s).reduce((n,c)=>Math.imul(31,n)+c.codePointAt(0)>>>0,7);
@@ -57,6 +57,24 @@ export function selfie(canvas,name,look=0,partner=''){
     ctx.beginPath();ctx.moveTo(-36,54);ctx.quadraticCurveTo(0,96,36,54);
     ctx.strokeStyle='#efffff';ctx.lineCap='round';ctx.lineWidth=13;ctx.stroke();
     ctx.shadowBlur=0;
+    if(outfit&&(!partner||flip)){
+      ctx.fillStyle='#ffdb72';
+      if(outfit===1){
+        for(const x of [-321,263])box(x,-102,58,190,26,'#b49dff');
+      }else if(outfit===2){
+        for(const x of [-94,2])box(x,184,92,62,16,'#ff648f');
+        box(-22,186,44,58,13,'#ffb7c8');
+      }else if(outfit===3){
+        box(-198,-277,396,108,58,'#15bd95');box(-83,-198,324,34,16,'#038e83');
+      }else if(outfit===4){
+        box(-163,-290,326,130,64,'#e55361');box(-185,-210,370,49,20,'#fff');
+        box(94,-332,80,80,40,'white');
+      }else if(outfit===5){
+        ctx.beginPath();ctx.moveTo(-124,-195);
+        for(const [x,y] of [[-155,-318],[-65,-264],[0,-359],[65,-264],[155,-318],[124,-195]])ctx.lineTo(x,y);
+        ctx.fill();
+      }
+    }
     ctx.translate(flip?-277:277,259);ctx.rotate(flip?-.18:.18);
     box(-65,-173,53,157,27,shell);box(13,-166,53,155,27,shell);
     box(-85,-48,170,157,73,shell);
@@ -70,7 +88,7 @@ export function selfie(canvas,name,look=0,partner=''){
   ctx.font='bold 25px monospace';ctx.fillStyle='#cffbff';ctx.fillText('B O T   M A T C H    /    0'+(theme+1),540,1021);
   return canvas;
 }
-export function camera(root,name,labels,partner='',start=0,save){
+export function camera(root,name,labels,partner='',start=0,save,outfit=0){
   let look=start;
   const canvas=document.createElement('canvas'),download=document.createElement('a');
   canvas.setAttribute('aria-label',labels[0]);
@@ -78,7 +96,7 @@ export function camera(root,name,labels,partner='',start=0,save){
   const change=document.createElement('button');
   change.type='button';change.textContent=labels[1];
   function draw(){
-    selfie(canvas,name,look,partner);
+    selfie(canvas,name,look,partner,outfit);
     download.href=canvas.toDataURL('image/png');
   }
   change.onclick=()=>{look=(look+1)%18;draw();};

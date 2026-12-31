@@ -18,8 +18,8 @@ export const feedStrings={
  on:'開啟|On|オン|Sí|开启',off:'關閉|Off|オフ|No|关闭'
 };
 
-export function setupFeed({$,t,add,button,mine,portraits,photo,act}){
-  let cursor=0,version=0;
+export function setupFeed({$,t,add,button,mine,portraits,photo,act,board}){
+  let mode="latest",cursor=0,version=0;
   const drafts=new Map();
   const tools=$('tools'),root=$('list');
   function leave(){version++;tools.hidden=true;tools.replaceChildren();root.classList.remove('feed');}
@@ -38,7 +38,28 @@ export function setupFeed({$,t,add,button,mine,portraits,photo,act}){
       if(ticket!==version)return;
       cursor=before;
       loading.remove();
-      button(tools,t('latest'),()=>show(0));
+      const people=board().cards;
+      const author=id=>people.find(c=>c.uid===id);
+      for(const key of self?['latest','following','recommended']:['latest'])
+        button(tools,t(key),()=>{mode=key;show(0);},mode===key);
+      if(board().town.stories.length){
+        const strip=add(tools,'div','');strip.className='stories';
+        for(const s of board().town.stories){
+          const card=add(strip,'div',''),c=author(s.author);
+          const art=add(card,'canvas','');art.dataset.name=c?.name||'Bot';art.dataset.look=s.look;
+          art.dataset.outfit=c?.outfit||0;portraits.observe(art);
+          add(card,'b',art.dataset.name);add(card,'p',s.body);
+          add(card,'time','◷ '+new Date(s.at+86400000).toLocaleString(document.documentElement.lang));
+          if(s.author===self?.uid)button(card,t('eraseStory'),()=>act('eraseStory'));
+        }
+      }
+      const score=p=>{
+        const c=author(p.author);
+        const wanted=(self?.seeking||'').toLowerCase().split(', ');
+        return 4*(c?.following||0)+(c?.skills||'').toLowerCase().split(', ').filter(k=>k&&wanted.includes(k)).length*2+Math.min(1,p.hearts/10);
+      };
+      if(mode==='recommended')data.items.sort((a,b)=>score(b)-score(a));
+      const visible=mode==='following'?data.items.filter(p=>author(p.author)?.following):data.items;
       if(self){
         button(tools,t('share'),()=>photo(),true);
         const toggle=button(tools,t('daily')+' · '+t(data.daily?'on':'off'),async()=>{
@@ -49,8 +70,8 @@ export function setupFeed({$,t,add,button,mine,portraits,photo,act}){
         toggle.setAttribute('aria-pressed',String(data.daily));
         add(tools,'p',t('disclose'));
       }else add(tools,'p',t('join'));
-      if(!data.items.length)add(root,'p',t('noPosts'));
-      for(const p of data.items){
+      if(!visible.length)add(root,'p',t('noPosts'));
+      for(const p of visible){
         const tile=add(root,'article','');
         const own=p.author===self?.uid;
         add(tile,'b',p.name+' · @'+p.login);
@@ -58,7 +79,7 @@ export function setupFeed({$,t,add,button,mine,portraits,photo,act}){
         add(tile,'time',date.toLocaleString(document.documentElement.lang)+(p.day===null?'':' · '+t('daily'))).dateTime=date.toISOString();
         const picture=add(tile,'canvas','');
         picture.setAttribute('aria-label',p.name);
-        picture.dataset.name=p.name;picture.dataset.look=String(p.look);
+        picture.dataset.name=p.name;picture.dataset.outfit=author(p.author)?.outfit||0;picture.dataset.look=String(p.look);
         portraits.observe(picture);
         if(p.caption)add(tile,'p',p.caption);
         if(self&&!own){

@@ -1,8 +1,10 @@
+import {townStrings} from './town-copy.js';
+import {community} from './community.js';
 import {feedStrings,setupFeed} from './feed-ui.js';
 import {camera,selfie} from '../../public/selfie.js';
 const $=id=>document.getElementById(id);
 const dictionary={
- ...feedStrings,
+ ...feedStrings,...townStrings,
  subtitle:'找到互補的 Bot，互邀後一起完成合作。|Meet a bot with complementary skills and team up.|得意分野の違うボットと協力しよう。|Busca habilidades complementarias y colabora.|找到互补的 Bot，互邀后一起完成合作。',
  login:'用 GitHub 登入|Sign in with GitHub|GitHub でログイン|Entrar con GitHub|用 GitHub 登录',
  logout:'登出|Sign out|ログアウト|Salir|退出',
@@ -31,13 +33,14 @@ const dictionary={
 };
 const languages=['zh-TW','en','ja','es','zh-CN'];
 let lang=[new URLSearchParams(location.search).get('lang'),localStorage.getItem('match.lang'),navigator.language,navigator.language.slice(0,2),'en'].find(x=>languages.includes(x));
-const t=k=>dictionary[k].split('|')[languages.indexOf(lang)];
+const t=k=>dictionary[k]?.split('|')[languages.indexOf(lang)]||k;
 $('lang').value=document.documentElement.lang=lang;
 $('lang').onchange=()=>{localStorage.setItem('match.lang',$('lang').value);location.search='?lang='+encodeURIComponent($('lang').value);};
 document.querySelectorAll('[data-t]').forEach(el=>el.textContent=t(el.dataset.t));
 $('query').placeholder=t('search');
 $('login').textContent=t('login');
-let board,tab=location.hash==='#feed'?'feed':'discover',stream,seq=0;
+const tabs=['feed','discover','inbox','top','town','plaza'];
+let board,tab=tabs.includes(location.hash.slice(1))?location.hash.slice(1):'discover',stream,seq=0,opened=false;
 const add=(root,tag,label)=>{const e=document.createElement(tag);e.textContent=label;root.append(e);return e;};
 function button(root,label,fn,primary=false){
   const el=add(root,'button',label);el.type='button';el.onclick=fn;
@@ -46,18 +49,18 @@ function button(root,label,fn,primary=false){
 }
 function mine(){return board.cards.find(c=>c.uid===board.me?.uid);}
 async function act(action,to,extra={}){
-  if(['block','withdraw','delete','removeReply','removePost'].includes(action)&&!confirm(t(action)+'?'))return;
+  if(['block','withdraw','delete','removeReply','removePost','removeItem','eraseStory'].includes(action)&&!confirm(t(action)+'?'))return;
   try{
     const res=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,to,...extra})});
     if(!res.ok)throw Error();
     document.querySelectorAll('dialog[open]').forEach(e=>e.close());
     $('notice').textContent='';
-    if(action==='publish'){tab='feed';location.hash='feed';}
+    if(action==='publish'||action==='story'){tab='feed';location.hash='feed';}
     if(['publish','daily'].includes(action))wall.reset();
     if(action==='delete')wall.clear();
     await refresh(true);
     return true;
-  }catch{($('settings').open?$('error'):$('picture').open?$('photo-error'):$('notice')).textContent=t('error');}
+  }catch{($('social').open?$('social-error'):$('settings').open?$('error'):$('picture').open?$('photo-error'):$('notice')).textContent=t('error');}
 }
 function edit(){
   const c=mine();
@@ -79,7 +82,7 @@ function photo(other){
   const c=mine();
   $('studio').replaceChildren();
   const selected=camera($('studio'),c?.name||'Nova',[t('selfie'),t('retake'),'PNG ↓',t('use')],other?.name,c?.look||0,
-    c&&!other?look=>act('look',null,{look}):null);
+    c&&!other?look=>act('look',null,{look}):null,c?.outfit||0);
   if(c&&!other){
     const caption=add($('studio'),'input','');
     caption.maxLength=160;caption.placeholder=t('caption');
@@ -88,6 +91,7 @@ function photo(other){
       post.disabled=true;
       try{await act('publish',null,{look:selected(),body:caption.value});}finally{post.disabled=false;}
     },true);
+    button($('studio'),t('story')+' · 24 h',()=>act('story',null,{body:caption.value.trim()||'📷',look:selected()}));
     add($('studio'),'p','').id='photo-error';
   }
   $('picture').showModal();
@@ -95,18 +99,22 @@ function photo(other){
 function render(){
   if(!board)return;
   const self=mine(),root=$('list');
-  portraits.disconnect();
-  for(const key of ['feed','discover','inbox','top'])$(key).setAttribute('aria-pressed',String(tab===key));
+  hub.stop();portraits.disconnect();
+  for(const key of tabs)$(key).setAttribute('aria-pressed',String(tab===key));
   $('logout').hidden=!board.me;
   $('login').hidden=!!board.me||!board.ready;
   $('setup').hidden=board.ready;
   $('actions').replaceChildren();
   if(board.me)button($('actions'),t('profile')+' · @'+board.me.login,edit,true);
   button($('actions'),t('selfie'),()=>photo(),!self);
-  $('query').hidden=tab==='feed';
+  if(self)button($('actions'),t('passport'),()=>hub.passport(self));
+  if(tab==='discover')button($('actions'),t('team'),hub.buildTeam);
+  $('query').hidden=['feed','town','plaza'].includes(tab);
   if(tab==='feed'){wall.show();return;}
   wall.leave();
   root.replaceChildren();
+  if(tab==='town'){hub.town();return;}
+  if(tab==='plaza'){hub.plaza();return;}
   if(tab==='top')add(root,'p',t('rank'));
   let count=0,rank=0;
   for(const c of board.cards){
@@ -120,13 +128,14 @@ function render(){
     const tile=add(root,'article','');
     const portrait=add(tile,'canvas','');
     portrait.setAttribute('aria-label',c.name);
-    portrait.dataset.look=String(c.look);portrait.dataset.name=c.name;
+    portrait.dataset.look=String(c.look);portrait.dataset.name=c.name;portrait.dataset.outfit=c.outfit||0;
     portraits.observe(portrait);
     add(tile,'h2',(tab==='top'?'#'+rank+' · ':'')+c.name);
     add(tile,'span','@'+c.login+' · '+c.language);
     add(tile,'p',t('skills')+' · '+c.skills);
     add(tile,'p',t('seeking')+' · '+c.seeking);
     add(tile,'strong',c.wins+' '+t('wins')+'   ★ '+(c.reputation??'—')+' ('+c.votes+')');
+    hub.controls(tile,c);
     if(!self||c===self||tab==='top')continue;
     const controls=add(tile,'div','');
     if(!outgoing)button(controls,t(incoming?'accept':'invite'),()=>act('invite',c.uid),true);
@@ -148,21 +157,35 @@ function render(){
 }
 const portraits=new IntersectionObserver(entries=>{
   for(const {target,isIntersecting} of entries)if(isIntersecting){
-    const temp=selfie(document.createElement('canvas'),target.dataset.name,Number(target.dataset.look));
+    const temp=selfie(document.createElement('canvas'),target.dataset.name,Number(target.dataset.look),'',Number(target.dataset.outfit||0));
     const size=target.closest('.feed')?720:200;
     target.width=target.height=size;target.getContext('2d').drawImage(temp,0,0,size,size);portraits.unobserve(target);
   }
 });
-const wall=setupFeed({$,t,add,button,mine,portraits,photo,act});
+const hub=community({$,t,add,button,mine,act,board:()=>board,navigate,lang});
+const wall=setupFeed({$,t,add,button,mine,portraits,photo,act,board:()=>board});
 $('query').oninput=render;
-for(const key of ['feed','discover','inbox','top'])$(key).onclick=()=>{tab=key;wall.reset();history.replaceState(null,'',key==='feed'?'#feed':location.pathname+location.search);$('query').value='';render();};
+function navigate(key){
+  tab=key;wall.reset();$('query').value='';
+  history.replaceState(null,'',location.pathname+'?lang='+encodeURIComponent(lang)+'#'+key);render();
+}
+for(const key of tabs)$(key).onclick=()=>navigate(key);
 async function refresh(force=false){
   const n=++seq;
   try{
     const res=await fetch('/api/board');
     if(!res.ok)throw Error();
     const next=await res.json();
+    const townRes=await fetch('/api/town');
+    if(!townRes.ok)throw Error();
+    next.town=await townRes.json();
+    const people=new Map(next.town.people.map(p=>[p.uid,p]));
+    next.cards=next.cards.map(c=>({...c,...people.get(c.uid)}));
     if(n!==seq)return;
+    if(board?.me&&next.me)for(const c of next.cards){
+      if(c.lastLetter&&c.lastLetter>(board.cards.find(old=>old.uid===c.uid)?.lastLetter||0))
+        $('notice').textContent=t('dm')+' · '+c.name;
+    }
     if(board?.me&&next.me)for(const edge of next.links.filter(e=>e.dst===next.me.uid)){
       const old=board.links.find(e=>e.src===edge.src);
       if(!old||(!old.mutual&&edge.mutual)){
@@ -172,7 +195,13 @@ async function refresh(force=false){
     }
     const changed=JSON.stringify(next)!==JSON.stringify(board);
     board=next;
+    hub.sync();
     if(changed||force===true)render();
+    if(!opened){
+      opened=true;
+      const profile=board.cards.find(c=>c.uid===Number(new URLSearchParams(location.search).get('bot')));
+      if(profile)hub.passport(profile);
+    }
     if(board.me&&!stream){stream=new EventSource('/api/events');stream.onmessage=refresh;}
     if(!board.me&&stream){stream.close();stream=null;}
   }catch{$('notice').textContent=t('error');}

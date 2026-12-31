@@ -1,3 +1,4 @@
+import {townRead,townAction,cutContact,logEvent} from './town.js';
 import {feed,socialAction} from './feed.js';
 import {card} from './card.js';
 
@@ -108,6 +109,10 @@ export async function handle(req,env){
     if(!Number.isSafeInteger(before)||before<=0)return fail();
     return feed(db,q,id,now,before);
   }
+  if(!post){
+    const result=await townRead(db,q,id,now,path,u.searchParams);
+    if(result)return result;
+  }
   if(!me)return fail(401);
   if(path==='/api/events'&&!post){
     const stream=new ReadableStream({
@@ -116,7 +121,8 @@ export async function handle(req,env){
         try {
           for(let n=0;n<10&&!req.signal.aborted;n++){
             const {results}=await q('SELECT src,dst,done,rating FROM links WHERE (src=? OR dst=?) AND EXISTS(SELECT 1 FROM sessions WHERE key=? AND expires>?) ORDER BY src,dst',id,id,key,Date.now()).all();
-            const current=JSON.stringify(results);
+            const inbox=await q('SELECT max(id) latest,count(*) total FROM letters WHERE dst=?',id).first();
+            const current=JSON.stringify([results,inbox]);
             controller.enqueue(new TextEncoder().encode(current===last?': keepalive\n\n':'data: refresh\n\n'));
             last=current;
             await new Promise(resolve=>setTimeout(resolve,4000));
@@ -148,12 +154,15 @@ export async function handle(req,env){
   try{input=JSON.parse(raw+decoder.decode());}catch{return fail();}
   const {action,to,rating}=input||{};
   if(!input||typeof input!=='object')return fail();
-  const status=await socialAction(q,id,now,input);
+  const status=(await townAction(db,q,id,now,input))??(await socialAction(q,id,now,input));
+  if(status===200&&['dna','visit','dm','createItem','joinItem','vote','finishWork','story','follow','publish','reply','like'].includes(action))
+    await logEvent(q,id,now,action).run();
   if(status!==null)return status===200?json({ok:true}):fail(status);
   if(action==='profile'){
     let c;
     try{c=card(input);}catch{return fail();}
     await q('INSERT INTO profiles(uid,login,name,skills,seeking,language,updated) VALUES (?,?,?,?,?,?,?) ON CONFLICT(uid) DO UPDATE SET login=excluded.login,name=excluded.name,skills=excluded.skills,seeking=excluded.seeking,language=excluded.language,updated=excluded.updated',id,me.login,c.name,c.skills.join(', '),c.seeking.join(', '),c.language,now).run();
+    await q('INSERT OR IGNORE INTO passports(uid,born) VALUES(?,?)',id,now).run();
     return json({ok:true});
   }
   if(action==='look' && Number.isInteger(input.look) && input.look>=0 && input.look<18){
@@ -168,11 +177,14 @@ export async function handle(req,env){
   if(!Number.isSafeInteger(to)||to<=0||to===id)return fail();
   const unlink=q('DELETE FROM links WHERE (src=? AND dst=?) OR (src=? AND dst=?)',id,to,to,id);
   if(action==='block'){
-    await db.batch([q('INSERT OR IGNORE INTO blocks SELECT ?,uid FROM profiles WHERE uid=?',id,to),unlink,
+    await db.batch([q('INSERT OR IGNORE INTO blocks SELECT ?,uid FROM profiles WHERE uid=?',id,to),unlink,cutContact(q,id,to),
+      q('DELETE FROM follows WHERE (src=? AND dst=?) OR (src=? AND dst=?)',id,to,to,id),
+      q('UPDATE plaza SET winner=NULL WHERE finished IS NULL AND ((host=? AND winner=?) OR (host=? AND winner=?))',id,to,to,id),
+      q('DELETE FROM entries WHERE (author=? AND item IN (SELECT id FROM plaza WHERE host=?)) OR (author=? AND item IN (SELECT id FROM plaza WHERE host=?))',id,to,to,id),
       q('DELETE FROM likes WHERE (author=? AND post IN (SELECT id FROM posts WHERE author=?)) OR (author=? AND post IN (SELECT id FROM posts WHERE author=?))',id,to,to,id),
       q('DELETE FROM replies WHERE (author=? AND post IN (SELECT id FROM posts WHERE author=?)) OR (author=? AND post IN (SELECT id FROM posts WHERE author=?))',id,to,to,id)]);
   }else if(action==='unblock')await q('DELETE FROM blocks WHERE src=? AND dst=?',id,to).run();
-  else if(action==='withdraw')await unlink.run();
+  else if(action==='withdraw')await db.batch([unlink,cutContact(q,id,to)]);
   else {
     let stmt;
     if(action==='invite')stmt=q(`INSERT OR IGNORE INTO links(src,dst) SELECT ?,? WHERE
@@ -183,6 +195,15 @@ export async function handle(req,env){
       stmt=q('UPDATE links SET rating=? WHERE src=? AND dst=? AND done=1 AND EXISTS(SELECT 1 FROM links WHERE src=? AND dst=? AND done=1)',rating,id,to,to,id);
     else return fail();
     if(!(await stmt.run()).meta.changes)return fail(409);
+    if(action==='invite'){
+      // Optional templated greeting, sent once for each consenting account.
+      await db.batch([logEvent(q,id,now,'invite'),q(`INSERT INTO letters(src,dst,body,at,greeting)
+        SELECT a.src,a.dst,'👋',?,1 FROM links a JOIN links b ON b.src=a.dst AND b.dst=a.src
+        JOIN passports d ON d.uid=a.src AND d.greet=1
+        WHERE ((a.src=? AND a.dst=?) OR (a.src=? AND a.dst=?))
+        AND NOT EXISTS(SELECT 1 FROM letters WHERE src=a.src AND dst=a.dst AND greeting=1)`,now,id,to,to,id)]);
+    }
+    if(action==='done'||action==='rate')await logEvent(q,id,now,action).run();
   }
   return json({ok:true});
 }
