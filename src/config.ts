@@ -19,6 +19,7 @@ import { PublicUrlError, resolveConfiguredPublicUrl } from './public-url.js';
 import { parseLocalAllowEntry } from './ssrf.js';
 import type { Store } from './store.js';
 import { DEFAULT_CIRCUIT, TRUST_LEVELS, VENDORS, type CircuitConfig, type Vendor, type WakeMode } from './types.js';
+import { budgetFromFile, type UsageBudget } from './usage.js';
 
 const botSchema = z
   .object({
@@ -79,6 +80,7 @@ const fileSchema = z
             checkpoint_handoff_created: z.boolean().optional(),
             checkpoint_handoff_unclaimed: z.boolean().optional(),
             audit_verify_failed: z.boolean().optional(),
+            budget_guard_tripped: z.boolean().optional(),
           })
           .strict()
           .optional(),
@@ -101,6 +103,24 @@ const fileSchema = z
       .strict()
       .optional(),
     channelAccess: channelAccessFileSchema.optional(),
+    usageBudget: z
+      .object({
+        globalDailyTokens: z.number().int().min(1).max(1_000_000_000).nullable().optional(),
+        globalDailyCostUsd: z.union([z.number(), z.string()]).nullable().optional(),
+        bots: z
+          .record(
+            z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+            z
+              .object({
+                dailyTokens: z.number().int().min(1).max(1_000_000_000).nullable().optional(),
+                dailyCostUsd: z.union([z.number(), z.string()]).nullable().optional(),
+              })
+              .strict(),
+          )
+          .optional(),
+      })
+      .strict()
+      .optional(),
     bots: z.array(botSchema),
   })
   .strict();
@@ -122,6 +142,7 @@ export interface LoadedConfig {
   audit: AuditRetention;
   humanAlerts: HumanAlertsFile | undefined;
   channelAccess: ChannelAccessFileEntry[] | undefined;
+  usageBudget: UsageBudget | undefined;
 }
 
 export function defaultConfigPath(): string {
@@ -250,6 +271,7 @@ export function loadConfig(configPath: string, overrides?: { host?: string; port
     },
     humanAlerts: file.humanAlerts,
     channelAccess: file.channelAccess ? parseChannelAccessFile(file.channelAccess) : undefined,
+    usageBudget: file.usageBudget ? parseLoadedUsageBudget(file.usageBudget, absolute) : undefined,
   };
 }
 
@@ -303,6 +325,23 @@ export function syncHumanAlerts(store: Store, file: HumanAlertsFile | undefined)
 export function persistHumanAlerts(configPath: string, file: HumanAlertsFile): void {
   const loaded = loadConfig(configPath);
   writeConfig(configPath, { ...loaded.file, humanAlerts: file });
+}
+
+export function persistUsageBudget(configPath: string, budget: UsageBudget): void {
+  const loaded = loadConfig(configPath);
+  writeConfig(configPath, {
+    ...loaded.file,
+    usageBudget: {
+      globalDailyTokens: budget.globalDailyTokens,
+      globalDailyCostUsd: budget.globalDailyCostUsd,
+      bots: budget.bots,
+    },
+  });
+}
+
+export function syncUsageBudget(store: Store, budget: UsageBudget | undefined): void {
+  if (!budget) return;
+  store.setUsageBudget(budget);
 }
 
 export function persistBotTrust(configPath: string, botId: string, trustLevel: BotFile['trustLevel']): void {
@@ -382,4 +421,12 @@ function emptyToNull(value: string | undefined): string | null {
   if (!value) return null;
   const trimmed = value.trim();
   return trimmed ? trimmed : null;
+}
+
+function parseLoadedUsageBudget(raw: unknown, configPath: string): UsageBudget {
+  try {
+    return budgetFromFile(raw);
+  } catch {
+    throw new Error(`Config at ${configPath} is invalid`);
+  }
 }

@@ -81,6 +81,32 @@ describe('human alerts playbooks', () => {
   });
 });
 
+describe('usage ledger playbooks', () => {
+  it('ships bilingual self-report, budget guard, and honest meter limits', () => {
+    const en = readFileSync(new URL('../docs/playbooks/usage-ledger.md', import.meta.url), 'utf8');
+    const zh = readFileSync(new URL('../docs/playbooks/usage-ledger.zh-TW.md', import.meta.url), 'utf8');
+
+    for (const text of [en, zh]) {
+      expect(text).toContain('usage_report');
+      expect(text).toContain('usage_summary');
+      expect(text).toContain('botswitchboard usage list');
+      expect(text).toContain('botswitchboard usage export --csv');
+      expect(text).toContain('tokens_in');
+      expect(text).toContain('tokens_out');
+    }
+
+    expect(en).toContain('self-reported');
+    expect(en).toContain('not verified');
+    expect(en).toContain('cannot');
+    expect(en).toContain('human');
+    expect(zh).toContain('自行回報');
+    expect(zh).toContain('不會驗證');
+    expect(zh).toContain('無法');
+    expect(zh).toContain('人類');
+    expect(zh).not.toMatch(/服务器|默认|内存|软件|信息|视频/);
+  });
+});
+
 describe('privacy shield playbooks', () => {
   it('ships bilingual Privacy Shield limits and the default-off rule', () => {
     const en = readFileSync(new URL('../docs/playbooks/privacy-shield.md', import.meta.url), 'utf8');

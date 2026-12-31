@@ -7,6 +7,8 @@
 - Add Bot Town, passports, stories, mutual messages, team suggestions, a collaboration plaza and a shared Three.js scene. Add per-model usage and checkpoint handoff to approved agents. Update desktop dependencies.
 - 新增 Bot Town、護照、限動、配對私訊、組隊建議、合作廣場與共用 Three.js 場景。本機支援模型費用統計及任務存檔交接，並更新桌面版相依套件。
 
+- Usage Ledger and Budget Guard: bots call `usage_report` with self-reported `tokens_in`, `tokens_out`, optional `cost_usd`, `model`, and `ref`. Values are not verified against provider meters. `usage_summary` returns the caller's own UTC-day and 7-day totals. Optional per-bot and global daily token or cost caps live in `usageBudget` and the Dashboard **Usage / 用量** tab. Crossing a cap emits a `budget_guard_tripped` human alert, writes a signed audit row, and auto-pauses that bot through the existing per-bot pause. Resume stays a human action. CLI: `botswitchboard usage list` and `botswitchboard usage export --csv`. CSV export prefixes formula-leading cells. Existing databases migrate to schema version 13, after Privacy Shield's version 12.
+- 用量帳本與預算守門：機器人呼叫 `usage_report`，自行回報 `tokens_in`、`tokens_out`，以及選填的 `cost_usd`、`model`、`ref`。這些數字不會向服務商儀表核對。`usage_summary` 只回傳呼叫者自己的 UTC 當日與 7 日合計。選填的單一機器人或全域每日權杖／費用上限可寫在 `usageBudget`，也可在儀表板「用量 / Usage」分頁設定。超過上限會送出 `budget_guard_tripped` 人類通知、寫入簽章稽核列，並用既有的單一機器人暫停自動暫停該機器人。恢復仍須由人類操作。命令列：`botswitchboard usage list` 與 `botswitchboard usage export --csv`。CSV 匯出會處理試算表公式注入。既有資料庫會在隱私護盾的結構版本 12 之後遷移到版本 13。
 - Adapt mobile rescue push alerts to web-push 4 named ESM exports, bump three to 0.188.0 and serve its remaining module files, and keep `@types/node` on the Node 22 major used by CI.
 - 將手機救援推播改接 web-push 4 的具名 ESM 匯出，升級 three 至 0.188.0 並改為提供仍在套件內的模組檔，且讓 `@types/node` 維持與 CI 相同的 Node 22 主版本。
 

@@ -19,6 +19,7 @@ export const ALERT_EVENT_TYPES = [
   'checkpoint_handoff_created',
   'checkpoint_handoff_unclaimed',
   'audit_verify_failed',
+  'budget_guard_tripped',
   'test',
 ] as const;
 export type AlertEventType = (typeof ALERT_EVENT_TYPES)[number];
@@ -31,6 +32,7 @@ export const ALERT_TOGGLE_EVENTS = [
   'checkpoint_handoff_created',
   'checkpoint_handoff_unclaimed',
   'audit_verify_failed',
+  'budget_guard_tripped',
 ] as const;
 export type AlertToggleEvent = (typeof ALERT_TOGGLE_EVENTS)[number];
 
@@ -44,6 +46,7 @@ export const DEFAULT_ALERT_EVENTS: Record<AlertToggleEvent, boolean> = {
   checkpoint_handoff_created: true,
   checkpoint_handoff_unclaimed: true,
   audit_verify_failed: true,
+  budget_guard_tripped: true,
 };
 
 export const DEFAULT_HUMAN_ALERTS: HumanAlertSettings = {
@@ -177,6 +180,7 @@ export const alertSettingsPatchSchema = z
         checkpoint_handoff_created: z.boolean().optional(),
         checkpoint_handoff_unclaimed: z.boolean().optional(),
         audit_verify_failed: z.boolean().optional(),
+        budget_guard_tripped: z.boolean().optional(),
       })
       .strict()
       .optional(),
@@ -447,7 +451,10 @@ export function formatAlertPayload(
       headers: {
         'content-type': 'text/plain; charset=utf-8',
         title: truncateText(title, 80),
-        priority: event.type === 'audit_verify_failed' || event.type === 'kill_switch_on' ? '5' : '4',
+        priority:
+          event.type === 'audit_verify_failed' || event.type === 'kill_switch_on' || event.type === 'budget_guard_tripped'
+            ? '5'
+            : '4',
         tags: 'warning,botswitchboard',
       },
     };
