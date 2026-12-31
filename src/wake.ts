@@ -40,6 +40,7 @@ export interface WakeDependencies {
   post?: typeof postPinned;
   resolve?: typeof resolveWebhook;
   onCircuitTrip?: (wake: WakeEvent) => void;
+  redactPayload?: (botId: string, payload: Record<string, unknown>) => Record<string, unknown>;
 }
 
 function failureCode(error: unknown): 'timeout' | 'network_error' {
@@ -200,7 +201,8 @@ export class WakeDispatcher {
         : null,
       switchboard: { version: VERSION, public_url: this.deps.publicUrl },
     };
-    const body = JSON.stringify(payload);
+    const outbound = this.deps.redactPayload ? this.deps.redactPayload(target.id, payload) : payload;
+    const body = JSON.stringify(outbound);
     if (Buffer.byteLength(body) > LIMITS.webhookBodyBytes) {
       return this.record({
         botId: target.id,

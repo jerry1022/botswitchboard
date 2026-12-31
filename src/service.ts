@@ -109,6 +109,7 @@ import {
   type TaskStatus,
   type WakeEvent,
   type WakeStats,
+  type TrustLevel,
 } from './types.js';
 import {
   assertContextContent,
@@ -131,6 +132,15 @@ import {
 
 import { WakeDispatcher, type Clock } from './wake.js';
 import { VERSION } from './version.js';
+import {
+  botTrustSchema,
+  privacyPreviewSchema,
+  privacyStatusForBot,
+  redactUnknown,
+  totalCounts,
+  type PrivacySettings,
+  type RedactionCounts,
+} from './privacy.js';
 
 const TASK_STATUSES = new Set<TaskStatus>(['open', 'in_progress', 'review', 'done', 'blocked']);
 const PRIORITIES = new Set<TaskPriority>(['low', 'normal', 'high', 'urgent']);
@@ -263,6 +273,7 @@ export class Switchboard {
       ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
       ...(options.post ? { post: options.post } : {}),
       ...(options.resolve ? { resolve: options.resolve } : {}),
+      redactPayload: (botId, payload) => this.redactEgress(botId, payload, { path: 'wake' }).value as Record<string, unknown>,
       onCircuitTrip: (wake) => {
         this.emitAlert({
           type: 'circuit_breaker_tripped',
@@ -1539,6 +1550,111 @@ export class Switchboard {
     recordAuditSafe(this.options.store, input);
   }
 
+  privacyStatus(botId: string) {
+    const bot = this.requireBot(botId);
+    const settings = this.options.store.getPrivacySettings();
+    return privacyStatusForBot({ enabled: settings.enabled, trustLevel: bot.trustLevel });
+  }
+
+  privacySnapshot(): {
+    settings: PrivacySettings;
+    bots: { id: string; name: string; trustLevel: TrustLevel }[];
+    last24h: { total: number; byType: Record<string, number>; byBot: Record<string, number> };
+  } {
+    const since = new Date(this.now().getTime() - 24 * 60 * 60 * 1000).toISOString();
+    return {
+      settings: this.options.store.getPrivacySettings(),
+      bots: this.options.store.listBots().map((bot) => ({ id: bot.id, name: bot.name, trustLevel: bot.trustLevel })),
+      last24h: this.options.store.privacyCountsSince(since),
+    };
+  }
+
+  updatePrivacySettings(raw: unknown): PrivacySettings {
+    const saved = this.options.store.setPrivacySettings(raw);
+    this.recordAudit({
+      eventType: 'privacy_settings',
+      actorKind: 'admin',
+      actorId: 'admin',
+      botId: null,
+      outcome: 'ok',
+      detail: {
+        enabled: saved.enabled,
+        customCount: saved.customPatterns.length,
+      },
+    });
+    return saved;
+  }
+
+  previewPrivacy(raw: unknown): { text: string; counts: RedactionCounts; trustLevel: TrustLevel } {
+    const parsed = privacyPreviewSchema.safeParse(raw);
+    if (!parsed.success) throw new ServiceError('invalid_input', 'Invalid preview text', 400);
+    const settings = this.options.store.getPrivacySettings();
+    const trustLevel = parsed.data.trustLevel ?? 'cloud';
+    const redacted = redactUnknown(parsed.data.text, {
+      hmacKey: this.options.store.getPrivacyHmacKey(),
+      detectors: settings.detectors,
+      customPatterns: settings.customPatterns,
+      trustLevel,
+    });
+    return {
+      text: typeof redacted.value === 'string' ? redacted.value : parsed.data.text,
+      counts: redacted.counts,
+      trustLevel,
+    };
+  }
+
+  setBotTrust(botId: string, raw: unknown): { id: string; trustLevel: TrustLevel } {
+    const id = normalizeBotId(botId);
+    const parsed = botTrustSchema.safeParse(raw);
+    if (!parsed.success) throw new ServiceError('invalid_input', 'Invalid trust level', 400);
+    const bot = this.options.store.setBotTrust(id, parsed.data.trustLevel);
+    this.recordAudit({
+      eventType: 'bot_trust',
+      actorKind: 'admin',
+      actorId: 'admin',
+      botId: bot.id,
+      outcome: 'ok',
+      detail: { trustLevel: bot.trustLevel },
+    });
+    return { id: bot.id, trustLevel: bot.trustLevel };
+  }
+
+  redactEgress<T>(
+    botId: string,
+    payload: T,
+    meta: { tool?: string; path: string },
+  ): { value: T; counts: RedactionCounts } {
+    const settings = this.options.store.getPrivacySettings();
+    const bot = this.options.store.getBot(botId);
+    const trustLevel = bot?.trustLevel ?? 'cloud';
+    if (!settings.enabled || trustLevel === 'local' || !bot) {
+      return { value: payload, counts: {} };
+    }
+    const redacted = redactUnknown(payload, {
+      hmacKey: this.options.store.getPrivacyHmacKey(),
+      detectors: settings.detectors,
+      customPatterns: settings.customPatterns,
+      trustLevel,
+      ...(meta.tool ? { tool: meta.tool } : {}),
+    });
+    if (totalCounts(redacted.counts) > 0) {
+      this.recordAudit({
+        eventType: 'privacy_redact',
+        actorKind: 'bot',
+        actorId: botId,
+        botId,
+        outcome: 'ok',
+        detail: {
+          path: meta.path,
+          ...(meta.tool ? { tool: meta.tool } : {}),
+          trustLevel,
+          counts: redacted.counts,
+        },
+      });
+    }
+    return { value: redacted.value as T, counts: redacted.counts };
+  }
+
   roster(actorId: string | null, includeDisabled = false): BotPublic[] {
     if (actorId) this.requireBot(actorId);
     return this.buildRoster(includeDisabled);
@@ -2111,6 +2227,7 @@ export class Switchboard {
           name: bot.name,
           vendor: bot.vendor,
           wakeMode: bot.wakeMode,
+          trustLevel: bot.trustLevel,
           lastSeenAt: bot.lastSeenAt,
           enabled: bot.enabled,
           paused: bot.paused,

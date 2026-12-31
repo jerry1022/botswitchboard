@@ -45,6 +45,7 @@ const EXPECTED_TOOLS = [
   'board_meeting_read',
   'board_meeting_speak',
   'board_meeting_conclude',
+  'privacy_status',
 ] as const;
 
 const handles: AppHandle[] = [];

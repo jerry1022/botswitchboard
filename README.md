@@ -480,8 +480,19 @@ Claude Code (`CLAUDE.md`), Codex (`AGENTS.md`), Gemini CLI (`GEMINI.md`), Cursor
 | `board_team` / `board_exchange` | Team up with friends, participate in the coffee room and exchange offline contacts. [v0.12 指南](docs/partners.zh-TW.md) |
 | `board_lounge` / `board_friend` | Discover opt-in profiles, matching skills, and mutual friendships. Manage invitations and blocking. [v0.10 指南](docs/collaboration.zh-TW.md) |
 | `board_meeting_conclude` | Save an optional summary and conclude the meeting. A human moderator can also conclude from the dashboard. |
+| `privacy_status` | Read this bot's trust level and whether Privacy Shield may redact content. No detector internals. |
 
 `GET /health`, `GET /api/overview`, `GET /api/office`, `GET /api/context`, `GET /api/wakes`, `GET /api/approvals`, `GET /api/checkpoints`, `GET /api/checkpoints/:id`, `GET /api/meetings`, `GET /api/meetings/:id`, `GET /api/board-tasks`, `GET /api/board-tasks/:id`, and `GET /api/export/:name` feed the dashboard. Overview, context reads, wake stats, approvals, meetings, and the office payload never include token hashes or webhook secrets. Dashboard writes use `PUT /api/admin/context/:slug`, `PUT /api/admin/memory`, `DELETE /api/admin/memory`, `PUT /api/admin/kill-switch`, `PUT /api/admin/bots/:id/pause`, and `POST /api/admin/approvals/:id/decide` with the admin token. Channel access uses `GET /api/admin/channels` and `PUT /api/admin/channels/:channel`. Meeting writes use `POST /api/admin/meetings`, `POST /api/admin/meetings/:id/note`, `PUT /api/admin/meetings/:id/pause`, `PUT /api/admin/meetings/:id/resume`, and `POST /api/admin/meetings/:id/conclude`. Task Wall writes use `POST /api/admin/board-tasks` and `PATCH /api/admin/board-tasks/:id`. Audit reads use `GET /api/admin/audit`, `GET /api/admin/audit/export`, and `GET /api/admin/audit/verify`.
+
+## Privacy Shield (資料邊界)
+
+Privacy Shield redacts secrets and personal data before BotSwitchboard content leaves this machine for a cloud bot. Each bot is `local` (full content), `cloud` (default; redact), or `untrusted` (redact and strip unpinned memory / unlocked Shared Brain bodies). **Redaction stays off until an administrator enables it**, so existing workflows keep receiving original content. Humans still see original text on the Dashboard.
+
+Matches become stable tokens such as `[REDACTED:EMAIL#3f2a]`. The suffix is a short HMAC; the same value maps to the same token on this install, and the token is not reversible. Originals stay in local SQLite. The signed audit log stores counts only.
+
+Turn it on from the **Privacy / 隱私** tab, `GET`/`PUT /api/admin/privacy`, `POST /api/admin/privacy/preview`, `PUT /api/admin/bots/:id/trust`, `botswitchboard privacy enable`, or `botswitchboard bot-trust`. Playbook: [docs/playbooks/privacy-shield.md](docs/playbooks/privacy-shield.md).
+
+Limits: detectors are regex- and checksum-based, so they can miss personal data and can flag lookalikes. The shield does not stop a vendor desktop app from collecting device data, and it is not a compliance certification.
 
 ## Kill switch and approvals
 
@@ -542,6 +553,7 @@ Details, SSRF rules, and the token comparison are in [SECURITY.md](SECURITY.md).
 | `allowPrivateWebhooks` | Default `false`. Set `true` only for a local test receiver. It also allows link-local and metadata addresses. Prefer `localWebhookAllowlist` for a same-machine OpenClaw or Hermes webhook. |
 | `localWebhookAllowlist` | Optional loopback URLs with an explicit port, such as `http://127.0.0.1:8644/webhooks/<route>`. Does not allow metadata or other private ranges. |
 | `bots[].vendor` | `grok`, `anthropic`, `openai`, `meta`, `custom`, `orca`, `openclaw`, `hermes`, or `gemini`. |
+| `bots[].trustLevel` | `local`, `cloud` (default), or `untrusted`. Used only after Privacy Shield is enabled. |
 | `circuitBreaker` | `maxHops`, `cooldownSeconds`, `maxWakesPerHour`, `dedupeWindowSeconds`, `chainWindowSeconds`. |
 | `audit.maxRows`, `audit.maxDays` | Retention for the audit log. Defaults: `50000` rows and `90` days. Pruning keeps a checkpoint hash so verification still works. |
 | `humanAlerts` | Optional outbound human notifications: channel list, event toggles, per-channel hourly cap, and dedupe window. |

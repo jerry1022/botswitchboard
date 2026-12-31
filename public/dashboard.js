@@ -2466,6 +2466,177 @@
   "history_canceled": "Cancelada"
 });
 
+  Object.assign(I18N.en, {
+    viewPrivacy: 'Privacy',
+    privacyTitle: 'Privacy Shield',
+    privacyHint: 'Redact secrets and personal data before content leaves this machine for a cloud bot. Off until you enable it. Humans still see original text here.',
+    privacyRefresh: 'Refresh',
+    privacySave: 'Save settings',
+    privacySettings: 'Settings',
+    privacyBots: 'Bot trust',
+    privacyPreview: 'Test this text',
+    privacyPreviewHint: 'Paste sample text. Preview runs on the server and is not stored.',
+    privacyPreviewRun: 'Preview redaction',
+    privacyCounts: 'Last 24 hours',
+    privacyNeedToken: 'Enter the admin token to load Privacy Shield.',
+    privacyEnabled: 'Enable Privacy Shield',
+    privacyEnabledOff: 'Redaction stays off until this is enabled. Existing workflows keep receiving original content.',
+    privacyDetectors: 'Detectors',
+    privacyCustom: 'Custom patterns',
+    privacyCustomHint: 'One regex or keyword per line. Prefix regex: or keyword:. Unsafe regexes are rejected.',
+    privacySaved: 'Privacy settings saved.',
+    privacyTrustSaved: 'Trust level saved.',
+    trustLevel: 'Trust level',
+    trust_local: 'local — on-device, full content',
+    trust_cloud: 'cloud — redact secrets and personal data',
+    trust_untrusted: 'untrusted — redact and strip unpinned memory/brain',
+    detector_api_key: 'API keys and tokens',
+    detector_email: 'Email addresses',
+    detector_phone: 'Phone numbers',
+    detector_tw_id: 'Taiwan national ID',
+    detector_credit_card: 'Credit cards',
+    detector_ipv4: 'IPv4 addresses',
+    detector_custom: 'Custom patterns',
+    privacyNoCounts: 'No redactions in the last 24 hours.',
+    privacyLimitNote: 'Regex detectors can miss data and can flag lookalikes. This is not a compliance certification, and it does not stop a vendor desktop app from collecting device data.'
+  });
+  Object.assign(I18N['zh-TW'], {
+    viewPrivacy: '隱私',
+    privacyTitle: '隱私護盾',
+    privacyHint: '內容離開這台機器、交給雲端機器人前，先遮罩密鑰與個資。預設關閉，需手動開啟。人類在這裡仍看得到原文。',
+    privacyRefresh: '重新整理',
+    privacySave: '儲存設定',
+    privacySettings: '設定',
+    privacyBots: '機器人信任等級',
+    privacyPreview: '測試這段文字',
+    privacyPreviewHint: '貼上範例文字。預覽在伺服器執行，不會另存原文。',
+    privacyPreviewRun: '預覽遮罩',
+    privacyCounts: '過去 24 小時',
+    privacyNeedToken: '請輸入管理員權杖以載入隱私護盾。',
+    privacyEnabled: '啟用隱私護盾',
+    privacyEnabledOff: '開啟前不會遮罩。既有流程仍會收到原文。',
+    privacyDetectors: '偵測項目',
+    privacyCustom: '自訂規則',
+    privacyCustomHint: '一行一筆。可用 regex: 或 keyword: 開頭。不安全的正規表示式會被拒絕。',
+    privacySaved: '已儲存隱私設定。',
+    privacyTrustSaved: '已儲存信任等級。',
+    trustLevel: '信任等級',
+    trust_local: 'local — 本機模型，完整內容',
+    trust_cloud: 'cloud — 遮罩密鑰與個資',
+    trust_untrusted: 'untrusted — 遮罩，並拿掉未釘選的記憶／大腦本文',
+    detector_api_key: 'API 金鑰與權杖',
+    detector_email: '電子郵件',
+    detector_phone: '電話號碼',
+    detector_tw_id: '台灣身分證字號',
+    detector_credit_card: '信用卡號',
+    detector_ipv4: 'IPv4 位址',
+    detector_custom: '自訂規則',
+    privacyNoCounts: '過去 24 小時沒有遮罩紀錄。',
+    privacyLimitNote: '正規表示式可能漏判或誤判。這不是合規認證，也無法阻止廠商桌面程式蒐集裝置資料。'
+  });
+  Object.assign(I18N['zh-CN'], {
+    viewPrivacy: '隐私',
+    privacyTitle: '隐私护盾',
+    privacyHint: '内容离开这台机器、交给云端机器人前，先遮盖密钥与个人资料。默认关闭，需手动开启。管理员在这里仍看得到原文。',
+    privacyRefresh: '刷新',
+    privacySave: '保存设置',
+    privacySettings: '设置',
+    privacyBots: '机器人信任级别',
+    privacyPreview: '测试这段文字',
+    privacyPreviewHint: '粘贴示例文字。预览在服务器执行，不会另存原文。',
+    privacyPreviewRun: '预览遮盖',
+    privacyCounts: '过去 24 小时',
+    privacyNeedToken: '请输入管理员令牌以加载隐私护盾。',
+    privacyEnabled: '启用隐私护盾',
+    privacyEnabledOff: '开启前不会遮盖。现有流程仍会收到原文。',
+    privacyDetectors: '检测项目',
+    privacyCustom: '自定义规则',
+    privacyCustomHint: '一行一条。可用 regex: 或 keyword: 开头。不安全的正则会被拒绝。',
+    privacySaved: '已保存隐私设置。',
+    privacyTrustSaved: '已保存信任级别。',
+    trustLevel: '信任级别',
+    trust_local: 'local — 本机模型，完整内容',
+    trust_cloud: 'cloud — 遮盖密钥与个人资料',
+    trust_untrusted: 'untrusted — 遮盖，并去掉未钉选的记忆／大脑正文',
+    detector_api_key: 'API 密钥与令牌',
+    detector_email: '电子邮件',
+    detector_phone: '电话号码',
+    detector_tw_id: '台湾身份证号',
+    detector_credit_card: '信用卡号',
+    detector_ipv4: 'IPv4 地址',
+    detector_custom: '自定义规则',
+    privacyNoCounts: '过去 24 小时没有遮盖记录。',
+    privacyLimitNote: '正则可能漏判或误判。这不是合规认证，也无法阻止厂商桌面程序收集设备数据。'
+  });
+  Object.assign(I18N.ja, {
+    viewPrivacy: 'プライバシー',
+    privacyTitle: 'プライバシーシールド',
+    privacyHint: '内容がこのマシンを出てクラウドのボットへ渡る前に、秘密情報と個人データを伏せます。初期状態はオフです。管理者画面では原文が見えます。',
+    privacyRefresh: '再読み込み',
+    privacySave: '設定を保存',
+    privacySettings: '設定',
+    privacyBots: 'ボットの信頼レベル',
+    privacyPreview: 'このテキストを試す',
+    privacyPreviewHint: 'サンプルを貼り付けます。プレビューはサーバー側で行い、原文は新たに保存しません。',
+    privacyPreviewRun: '伏せ字をプレビュー',
+    privacyCounts: '過去24時間',
+    privacyNeedToken: 'プライバシーシールドを読み込むには管理者トークンを入力してください。',
+    privacyEnabled: 'プライバシーシールドを有効にする',
+    privacyEnabledOff: '有効にするまで伏せ字はかかりません。既存の流れは原文のままです。',
+    privacyDetectors: '検出項目',
+    privacyCustom: 'カスタム規則',
+    privacyCustomHint: '1行に1件。regex: または keyword: を付けられます。危険な正規表現は拒否されます。',
+    privacySaved: 'プライバシー設定を保存しました。',
+    privacyTrustSaved: '信頼レベルを保存しました。',
+    trustLevel: '信頼レベル',
+    trust_local: 'local — 端末上のモデル、全文',
+    trust_cloud: 'cloud — 秘密情報と個人データを伏せる',
+    trust_untrusted: 'untrusted — 伏せ字にし、未ピン留めの記憶／ブレイン本文を外す',
+    detector_api_key: 'APIキーとトークン',
+    detector_email: 'メールアドレス',
+    detector_phone: '電話番号',
+    detector_tw_id: '台湾の身分証番号',
+    detector_credit_card: 'クレジットカード',
+    detector_ipv4: 'IPv4アドレス',
+    detector_custom: 'カスタム規則',
+    privacyNoCounts: '過去24時間に伏せ字はありません。',
+    privacyLimitNote: '正規表現は見逃しや誤検出があり得ます。コンプライアンス認証ではなく、ベンダーのデスクトップアプリによる端末データ収集も止めません。'
+  });
+  Object.assign(I18N.es, {
+    viewPrivacy: 'Privacidad',
+    privacyTitle: 'Escudo de privacidad',
+    privacyHint: 'Oculta secretos y datos personales antes de que el contenido salga de esta máquina hacia un bot en la nube. Empieza apagado. Las personas siguen viendo el texto original aquí.',
+    privacyRefresh: 'Actualizar',
+    privacySave: 'Guardar ajustes',
+    privacySettings: 'Ajustes',
+    privacyBots: 'Confianza del bot',
+    privacyPreview: 'Probar este texto',
+    privacyPreviewHint: 'Pega un texto de ejemplo. La vista previa corre en el servidor y no guarda el original.',
+    privacyPreviewRun: 'Vista previa',
+    privacyCounts: 'Últimas 24 horas',
+    privacyNeedToken: 'Introduce el token de administrador para cargar el escudo de privacidad.',
+    privacyEnabled: 'Activar el escudo de privacidad',
+    privacyEnabledOff: 'Hasta activarlo no se oculta nada. Los flujos actuales siguen recibiendo el texto original.',
+    privacyDetectors: 'Detectores',
+    privacyCustom: 'Patrones propios',
+    privacyCustomHint: 'Uno por línea. Puedes empezar con regex: o keyword:. Se rechazan las regex inseguras.',
+    privacySaved: 'Ajustes de privacidad guardados.',
+    privacyTrustSaved: 'Nivel de confianza guardado.',
+    trustLevel: 'Nivel de confianza',
+    trust_local: 'local — modelo en el dispositivo, contenido completo',
+    trust_cloud: 'cloud — oculta secretos y datos personales',
+    trust_untrusted: 'untrusted — oculta y quita memoria/cerebro no fijados',
+    detector_api_key: 'Claves API y tokens',
+    detector_email: 'Correos',
+    detector_phone: 'Teléfonos',
+    detector_tw_id: 'Documento nacional de Taiwán',
+    detector_credit_card: 'Tarjetas',
+    detector_ipv4: 'Direcciones IPv4',
+    detector_custom: 'Patrones propios',
+    privacyNoCounts: 'No hubo ocultaciones en las últimas 24 horas.',
+    privacyLimitNote: 'Las regex pueden omitir datos o marcar falsos positivos. No es una certificación de cumplimiento ni impide que la app de escritorio del proveedor recoja datos del dispositivo.'
+  });
+
   var VENDORS = {
     grok: 'v-grok',
     anthropic: 'v-anthropic',
@@ -2564,6 +2735,7 @@
     checkpoints: [],
     selectedCheckpoint: null,
     alerts: null,
+    privacy: null,
     access: null,
     accessChannel: '',
     meetings: [],
@@ -4363,7 +4535,7 @@
   function readView() {
     try {
       var stored = localStorage.getItem(VIEW_KEY);
-      if (stored === 'classic' || stored === 'office3d' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit' || stored === 'alerts' || stored === 'access' || stored === 'meetings' || stored === 'tasks') return stored;
+      if (stored === 'classic' || stored === 'office3d' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit' || stored === 'alerts' || stored === 'privacy' || stored === 'access' || stored === 'meetings' || stored === 'tasks') return stored;
       return 'office';
     } catch (error) {
       return 'office';
@@ -4379,6 +4551,7 @@
     var handoffsOn = state.view === 'handoffs';
     var auditOn = state.view === 'audit';
     var alertsOn = state.view === 'alerts';
+    var privacyOn = state.view === 'privacy';
     var accessOn = state.view === 'access';
     var meetingsOn = state.view === 'meetings';
     var tasksOn = state.view === 'tasks';
@@ -4390,6 +4563,7 @@
     var handoffsView = document.getElementById('handoffs-view');
     var auditView = document.getElementById('audit-view');
     var alertsView = document.getElementById('alerts-view');
+    var privacyView = document.getElementById('privacy-view');
     var accessView = document.getElementById('access-view');
     var meetingsView = document.getElementById('meetings-view');
     var tasksView = document.getElementById('tasks-view');
@@ -4401,6 +4575,7 @@
     if (handoffsView) handoffsView.hidden = !handoffsOn;
     if (auditView) auditView.hidden = !auditOn;
     if (alertsView) alertsView.hidden = !alertsOn;
+    if (privacyView) privacyView.hidden = !privacyOn;
     if (accessView) accessView.hidden = !accessOn;
     if (meetingsView) meetingsView.hidden = !meetingsOn;
     if (tasksView) tasksView.hidden = !tasksOn;
@@ -4412,6 +4587,7 @@
     var handoffsBtn = document.getElementById('view-handoffs');
     var auditBtn = document.getElementById('view-audit');
     var alertsBtn = document.getElementById('view-alerts');
+    var privacyBtn = document.getElementById('view-privacy');
     var accessBtn = document.getElementById('view-access');
     var meetingsBtn = document.getElementById('view-meetings');
     var tasksBtn = document.getElementById('view-tasks');
@@ -4423,6 +4599,7 @@
     if (handoffsBtn) handoffsBtn.setAttribute('aria-pressed', handoffsOn ? 'true' : 'false');
     if (auditBtn) auditBtn.setAttribute('aria-pressed', auditOn ? 'true' : 'false');
     if (alertsBtn) alertsBtn.setAttribute('aria-pressed', alertsOn ? 'true' : 'false');
+    if (privacyBtn) privacyBtn.setAttribute('aria-pressed', privacyOn ? 'true' : 'false');
     if (accessBtn) accessBtn.setAttribute('aria-pressed', accessOn ? 'true' : 'false');
     if (meetingsBtn) meetingsBtn.setAttribute('aria-pressed', meetingsOn ? 'true' : 'false');
     if (tasksBtn) tasksBtn.setAttribute('aria-pressed', tasksOn ? 'true' : 'false');
@@ -4431,7 +4608,7 @@
   }
 
   function setView(view) {
-    state.view = view === 'classic' || view === 'office3d' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' || view === 'alerts' || view === 'access' || view === 'meetings' || view === 'tasks' ? view : 'office';
+    state.view = view === 'classic' || view === 'office3d' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' || view === 'alerts' || view === 'privacy' || view === 'access' || view === 'meetings' || view === 'tasks' ? view : 'office';
     try {
       localStorage.setItem(VIEW_KEY, state.view);
     } catch (error) {
@@ -4498,6 +4675,18 @@
         vendor.appendChild(option);
       }
       if (VENDOR_ORDER.indexOf(current) !== -1) vendor.value = current;
+    }
+    var trust = document.getElementById('bot-trust');
+    if (trust) {
+      var trustCurrent = trust.value || 'cloud';
+      trust.replaceChildren();
+      ['local', 'cloud', 'untrusted'].forEach(function (level) {
+        var trustOption = document.createElement('option');
+        trustOption.value = level;
+        trustOption.textContent = t('trust_' + level);
+        trust.appendChild(trustOption);
+      });
+      trust.value = ['local', 'cloud', 'untrusted'].indexOf(trustCurrent) !== -1 ? trustCurrent : 'cloud';
     }
     if (mode) {
       var wake = mode.value || 'poll';
@@ -4767,6 +4956,214 @@
     openDialog(document.getElementById('add-bot'));
   }
 
+  function setPrivacyResult(text) {
+    var node = document.getElementById('privacy-result');
+    if (node) node.textContent = text || '';
+  }
+
+  function loadPrivacy() {
+    var token = readAdmin();
+    var admin = document.getElementById('privacy-admin-token');
+    if (admin && token && !admin.value) admin.value = token;
+    if (!token) {
+      state.privacy = null;
+      setPrivacyResult(t('privacyNeedToken'));
+      renderPrivacy();
+      return Promise.resolve();
+    }
+    return fetch('/api/admin/privacy', { headers: { accept: 'application/json', 'x-admin-token': token } }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          state.privacy = null;
+          setPrivacyResult(errorText(body && body.error));
+          renderPrivacy();
+          return;
+        }
+        state.privacy = body;
+        setPrivacyResult('');
+        renderPrivacy();
+      });
+    }).catch(function () {
+      setPrivacyResult(t('writeFailed'));
+    });
+  }
+
+  function renderPrivacy() {
+    var settingsHost = document.getElementById('privacy-settings');
+    var botsHost = document.getElementById('privacy-bots');
+    var countsHost = document.getElementById('privacy-counts');
+    if (!settingsHost || !botsHost || !countsHost) return;
+    settingsHost.replaceChildren();
+    botsHost.replaceChildren();
+    countsHost.replaceChildren();
+    var snap = state.privacy;
+    if (!snap) {
+      settingsHost.appendChild(el('p', 'hint', t('privacyNeedToken')));
+      return;
+    }
+    var enabledLabel = el('label', 'privacy-row');
+    var enabled = document.createElement('input');
+    enabled.type = 'checkbox';
+    enabled.id = 'privacy-enabled';
+    enabled.checked = !!(snap.settings && snap.settings.enabled);
+    enabledLabel.appendChild(enabled);
+    enabledLabel.appendChild(document.createTextNode(t('privacyEnabled')));
+    settingsHost.appendChild(enabledLabel);
+    settingsHost.appendChild(el('p', 'hint', t('privacyEnabledOff')));
+    settingsHost.appendChild(el('p', 'hint', t('privacyLimitNote')));
+    settingsHost.appendChild(el('h3', '', t('privacyDetectors')));
+    var detectors = (snap.settings && snap.settings.detectors) || {};
+    ['api_key', 'email', 'phone', 'tw_id', 'credit_card', 'ipv4', 'custom'].forEach(function (id) {
+      var row = el('label', 'privacy-row');
+      var box = document.createElement('input');
+      box.type = 'checkbox';
+      box.setAttribute('data-detector', id);
+      box.checked = detectors[id] !== false && (id !== 'ipv4' || detectors[id] === true);
+      if (id === 'ipv4') box.checked = detectors.ipv4 === true;
+      row.appendChild(box);
+      row.appendChild(document.createTextNode(t('detector_' + id)));
+      settingsHost.appendChild(row);
+    });
+    settingsHost.appendChild(el('h3', '', t('privacyCustom')));
+    settingsHost.appendChild(el('p', 'hint', t('privacyCustomHint')));
+    var custom = document.createElement('textarea');
+    custom.id = 'privacy-custom';
+    custom.rows = 5;
+    custom.maxLength = 4000;
+    var lines = ((snap.settings && snap.settings.customPatterns) || []).map(function (item) {
+      return (item.kind || 'keyword') + ':' + (item.value || '');
+    });
+    custom.value = lines.join('\n');
+    settingsHost.appendChild(custom);
+
+    (snap.bots || []).forEach(function (bot) {
+      var row = el('div', 'privacy-row');
+      row.appendChild(el('span', '', bot.name + ' (' + bot.id + ')'));
+      var select = document.createElement('select');
+      select.setAttribute('data-bot-id', bot.id);
+      ['local', 'cloud', 'untrusted'].forEach(function (level) {
+        var option = document.createElement('option');
+        option.value = level;
+        option.textContent = t('trust_' + level);
+        select.appendChild(option);
+      });
+      select.value = bot.trustLevel || 'cloud';
+      select.addEventListener('change', function () {
+        saveBotTrust(bot.id, select.value);
+      });
+      row.appendChild(select);
+      botsHost.appendChild(row);
+    });
+
+    var last = snap.last24h || { total: 0, byType: {}, byBot: {} };
+    if (!last.total) {
+      countsHost.appendChild(el('p', 'hint', t('privacyNoCounts')));
+    } else {
+      countsHost.appendChild(el('p', '', String(last.total)));
+      Object.keys(last.byType || {}).forEach(function (type) {
+        countsHost.appendChild(el('div', 'meta', type + ': ' + last.byType[type]));
+      });
+      Object.keys(last.byBot || {}).forEach(function (botId) {
+        countsHost.appendChild(el('div', 'meta', botId + ': ' + last.byBot[botId]));
+      });
+    }
+  }
+
+  function parseCustomPatterns(text) {
+    var patterns = [];
+    String(text || '').split(/\n/).forEach(function (line, index) {
+      var trimmed = line.trim();
+      if (!trimmed) return;
+      var kind = 'keyword';
+      var value = trimmed;
+      if (trimmed.indexOf('regex:') === 0) {
+        kind = 'regex';
+        value = trimmed.slice(6).trim();
+      } else if (trimmed.indexOf('keyword:') === 0) {
+        value = trimmed.slice(8).trim();
+      }
+      if (!value) return;
+      patterns.push({ id: 'p' + index, kind: kind, value: value, enabled: true });
+    });
+    return patterns;
+  }
+
+  function savePrivacySettings() {
+    var token = readAdmin();
+    if (!token) {
+      setPrivacyResult(t('privacyNeedToken'));
+      return;
+    }
+    rememberAdmin(token);
+    var detectors = {};
+    var boxes = document.querySelectorAll('#privacy-settings [data-detector]');
+    for (var i = 0; i < boxes.length; i += 1) {
+      detectors[boxes[i].getAttribute('data-detector')] = boxes[i].checked;
+    }
+    var enabled = document.getElementById('privacy-enabled');
+    var custom = document.getElementById('privacy-custom');
+    fetch('/api/admin/privacy', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', accept: 'application/json', 'x-admin-token': token },
+      body: JSON.stringify({
+        enabled: !!(enabled && enabled.checked),
+        detectors: detectors,
+        customPatterns: parseCustomPatterns(custom ? custom.value : ''),
+      }),
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) throw body;
+        setPrivacyResult(t('privacySaved'));
+        return loadPrivacy();
+      });
+    }).catch(function (body) {
+      setPrivacyResult(errorText(body && body.error));
+    });
+  }
+
+  function saveBotTrust(botId, trustLevel) {
+    var token = readAdmin();
+    if (!token) {
+      setPrivacyResult(t('privacyNeedToken'));
+      return;
+    }
+    fetch('/api/admin/bots/' + encodeURIComponent(botId) + '/trust', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', accept: 'application/json', 'x-admin-token': token },
+      body: JSON.stringify({ trustLevel: trustLevel }),
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) throw body;
+        setPrivacyResult(t('privacyTrustSaved'));
+      });
+    }).catch(function (body) {
+      setPrivacyResult(errorText(body && body.error));
+    });
+  }
+
+  function previewPrivacy() {
+    var token = readAdmin();
+    var input = document.getElementById('privacy-preview-text');
+    var out = document.getElementById('privacy-preview-out');
+    if (!token) {
+      setPrivacyResult(t('privacyNeedToken'));
+      return;
+    }
+    fetch('/api/admin/privacy/preview', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json', 'x-admin-token': token },
+      body: JSON.stringify({ text: input ? input.value : '', trustLevel: 'cloud' }),
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) throw body;
+        if (out) out.textContent = body.text || '';
+        setPrivacyResult('');
+      });
+    }).catch(function (body) {
+      setPrivacyResult(errorText(body && body.error));
+    });
+  }
+
   function openConnect(botId) {
     var requestId = beginDialogRequest();
     clearIssued();
@@ -4824,6 +5221,7 @@
         name: valueOf('bot-name'),
         vendor: valueOf('bot-vendor') || 'custom',
         wakeMode: valueOf('bot-wake-mode') || 'poll',
+        trustLevel: valueOf('bot-trust') || 'cloud',
       };
       var wakeUrl = valueOf('bot-wake-url');
       var wakeSecret = valueOf('bot-wake-secret');
@@ -5376,6 +5774,7 @@
   document.getElementById('view-handoffs').addEventListener('click', function () { setView('handoffs'); });
   document.getElementById('view-audit').addEventListener('click', function () { setView('audit'); loadAudit(); });
   document.getElementById('view-alerts').addEventListener('click', function () { setView('alerts'); loadAlerts(); });
+  document.getElementById('view-privacy').addEventListener('click', function () { setView('privacy'); loadPrivacy(); });
   document.getElementById('view-access').addEventListener('click', function () { setView('access'); loadAccess(); });
   document.getElementById('view-meetings').addEventListener('click', function () { setView('meetings'); loadMeetings(); });
   document.getElementById('view-tasks').addEventListener('click', function () { setView('tasks'); });
@@ -5456,6 +5855,19 @@
     alertsAdmin.addEventListener('change', function () {
       rememberAdmin(alertsAdmin.value.trim());
       loadAlerts();
+    });
+  }
+  var privacyRefresh = document.getElementById('privacy-refresh');
+  if (privacyRefresh) privacyRefresh.addEventListener('click', function () { loadPrivacy(); });
+  var privacySave = document.getElementById('privacy-save');
+  if (privacySave) privacySave.addEventListener('click', savePrivacySettings);
+  var privacyPreviewRun = document.getElementById('privacy-preview-run');
+  if (privacyPreviewRun) privacyPreviewRun.addEventListener('click', previewPrivacy);
+  var privacyAdmin = document.getElementById('privacy-admin-token');
+  if (privacyAdmin) {
+    privacyAdmin.addEventListener('change', function () {
+      rememberAdmin(privacyAdmin.value.trim());
+      loadPrivacy();
     });
   }
   var alertsForm = document.getElementById('alerts-channel-form');

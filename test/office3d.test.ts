@@ -26,6 +26,7 @@ function bot(id: string, patch: Partial<BotPublic> = {}): BotPublic {
     name: id,
     vendor: 'custom',
     wakeMode: 'poll',
+    trustLevel: 'cloud',
     lastSeenAt: null,
     enabled: true,
     paused: false,

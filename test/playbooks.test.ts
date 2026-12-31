@@ -80,3 +80,21 @@ describe('human alerts playbooks', () => {
     expect(zh).not.toMatch(/服务器|默认|内存|软件|信息|视频/);
   });
 });
+
+describe('privacy shield playbooks', () => {
+  it('ships bilingual Privacy Shield limits and the default-off rule', () => {
+    const en = readFileSync(new URL('../docs/playbooks/privacy-shield.md', import.meta.url), 'utf8');
+    const zh = readFileSync(new URL('../docs/playbooks/privacy-shield.zh-TW.md', import.meta.url), 'utf8');
+    for (const text of [en, zh]) {
+      expect(text).toContain('privacy_status');
+      expect(text).toContain('[REDACTED:TYPE#3f2a]');
+      expect(text).toContain('cloud');
+      expect(text).toContain('untrusted');
+    }
+    expect(en).toContain('off');
+    expect(en).toContain('not a compliance certification');
+    expect(zh).toContain('預設關閉');
+    expect(zh).toContain('不是合規認證');
+    expect(zh).not.toMatch(/服务器|默认|内存|软件|信息|视频/);
+  });
+});

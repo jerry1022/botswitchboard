@@ -6,7 +6,7 @@ import { ServiceError } from './errors.js';
 import { connectPresets, type ConnectPreset } from './presets.js';
 import { resolveWebhook, WebhookUrlError, type LookupAddresses } from './ssrf.js';
 import type { Store } from './store.js';
-import { LIMITS, VENDORS, type WakeMode } from './types.js';
+import { LIMITS, TRUST_LEVELS, VENDORS, type TrustLevel, type WakeMode } from './types.js';
 
 const blankToUndefined = (value: unknown): unknown => {
   if (typeof value !== 'string') return value;
@@ -28,6 +28,7 @@ export const registerBotSchema = z
     wakeSecret: z.preprocess(blankToUndefined, z.string().min(1).max(512).optional()),
     wakeAuthorization: z.preprocess(blankToUndefined, z.string().min(1).max(512).optional()),
     email: z.preprocess(blankToUndefined, z.string().min(1).max(320).optional()),
+    trustLevel: z.enum(TRUST_LEVELS).default('cloud'),
   })
   .strict();
 
@@ -36,6 +37,7 @@ export interface RegisteredBot {
   name: string;
   vendor: (typeof VENDORS)[number];
   wakeMode: WakeMode;
+  trustLevel: TrustLevel;
   token: string;
   wakeSecret: string | null;
   presets: ConnectPreset[];
@@ -85,6 +87,7 @@ export async function createRegisteredBot(deps: RegisterDeps, raw: unknown): Pro
     vendor: input.vendor,
     token,
     wakeMode: input.wakeMode,
+    trustLevel: input.trustLevel,
     ...(input.wakeUrl ? { wakeUrl: input.wakeUrl } : {}),
     ...(wakeSecret ? { wakeSecret } : {}),
     ...(input.wakeAuthorization ? { wakeAuthorization: input.wakeAuthorization } : {}),
@@ -105,6 +108,7 @@ export async function createRegisteredBot(deps: RegisterDeps, raw: unknown): Pro
         wakeAuthorization: file.wakeAuthorization ?? null,
         email: file.email ?? null,
         enabled: true,
+        trustLevel: file.trustLevel ?? 'cloud',
       });
     } catch (error) {
       if (constraintError(error)) throw new ServiceError('duplicate_bot', 'Bot already exists', 409);
@@ -132,6 +136,7 @@ export async function createRegisteredBot(deps: RegisterDeps, raw: unknown): Pro
     name: file.name,
     vendor: file.vendor,
     wakeMode: file.wakeMode,
+    trustLevel: file.trustLevel ?? 'cloud',
     token,
     wakeSecret,
     presets: connectPresets({

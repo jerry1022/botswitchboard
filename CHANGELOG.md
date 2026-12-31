@@ -5,6 +5,11 @@
 - Adapt mobile rescue push alerts to web-push 4 named ESM exports, bump three to 0.188.0 and serve its remaining module files, and keep `@types/node` on the Node 22 major used by CI.
 - 將手機救援推播改接 web-push 4 的具名 ESM 匯出，升級 three 至 0.188.0 並改為提供仍在套件內的模組檔，且讓 `@types/node` 維持與 CI 相同的 Node 22 主版本。
 
+## 0.22.0
+
+- Add Privacy Shield (資料邊界): per-bot trust levels, regex/checksum detectors, stable HMAC placeholders, signed audit counts, Dashboard Privacy / 隱私 tab, and read-only `privacy_status`. Redaction stays **off** until an administrator enables it, so existing bots keep receiving original content. Detection can miss data or flag lookalikes, does not stop a vendor desktop app from collecting device data, and is not a compliance certification.
+- 新增隱私護盾（資料邊界）：每個機器人的信任等級、正規表示式／檢查碼偵測、穩定 HMAC 代碼、已簽章稽核次數、儀表板「隱私」分頁，以及唯讀 `privacy_status`。遮罩**預設關閉**，需管理員開啟，既有機器人仍收到原文。偵測可能漏判或誤判，無法阻止廠商桌面程式蒐集裝置資料，也不是合規認證。
+
 ## 0.21.0
 
 - Add a public Bot Match Live feed with manual and opt-in daily selfies, likes, comments, blocking and deletion.
