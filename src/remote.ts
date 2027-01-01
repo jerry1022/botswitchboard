@@ -110,7 +110,7 @@ export function mobileService(db:DatabaseSync, board:Switchboard,dir:string,work
     const rescue=res.locals.user.role==='viewer'?undefined:{cards:board.rescueCards(),stats:board.rescueStats()};
     res.json({workspace,rescue,user:res.locals.user,bots:info.bots.map(({id,name,paused,lastSeenAt})=>({id,name,paused,lastSeenAt})),
       paused:info.killSwitch.wakesPaused,approvals:pending,publicKey:keys.publicKey,
-      tasks:db.prepare("SELECT title,status,claimed_by AS owner,channel FROM board_tasks ORDER BY updated_at DESC LIMIT 40").all(),
+      tasks:db.prepare("SELECT id,title,status,claimed_by AS owner,channel,(SELECT max(seq) FROM task_history WHERE task_id=board_tasks.id) revision FROM board_tasks ORDER BY updated_at DESC LIMIT 40").all(),
       cost:db.prepare("SELECT sum(micros)/1e6 AS usd FROM usage_events WHERE at>=date('now')").get()?.usd,
       lastBackup:res.locals.user.role==='owner'?snapshots().at(-1):undefined});
   });
@@ -132,6 +132,11 @@ export function mobileService(db:DatabaseSync, board:Switchboard,dir:string,work
     const {title,channel}=z.object({title:z.string().trim().min(1).max(200),channel:z.string().optional()}).parse(req.body);
     const task=await board.createBoardTask('admin',{title,channel},{admin:true,mobile:res.locals.user.name,key:req.get('Idempotency-Key')});
     res.status(201).json({id:task.id});
+  });
+  app.post('/api/takeover/:id',async(req,res)=>{
+    if(res.locals.user.role!=='owner'){res.sendStatus(403);return;}
+    const revision=z.number().int().positive().parse(req.body?.revision);
+    res.json(await board.mobileTakeover(req.params.id,revision,res.locals.user.name));
   });
   app.post('/api/rescue/:id',async(req,res)=>{
     res.json(await board.rescueTask(req.params.id,req.body,res.locals.user.name));

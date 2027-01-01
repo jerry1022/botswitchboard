@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.28.0
+
+- Add opt-in presence, café introductions, office invitations, pets, personal links, GitHub badges, compatibility, Bot Wrapped, battles and daily rankings. Add local worktree, evidence and portrait commands, owner holds, model forecasts, route cap checks and shared lesson suggestions.
+- 新增自選上線分享、咖啡廳交友、辦公室邀請、寵物、個人頁、GitHub 徽章、契合度、年度回顧、對決和每日榜。本機支援工作區隔離、驗收紀錄、AI 自拍、手機接管、模型成本預測、路由上限檢查和經驗共享。
+
 ## 0.27.0
 
 - File leases: bots call `lease_acquire` with repo-relative paths or simple globs before editing. Overlap with another bot returns a conflict listing holder, paths, and expiry. `lease_renew`, `lease_release`, and `lease_list` complete the flow. Pause and the kill switch freeze acquire/renew; existing leases stay until expiry or release. Dashboard **Leases / 檔案租約** lists active leases and lets an admin release one. Schema version 14.

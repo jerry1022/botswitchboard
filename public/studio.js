@@ -2,6 +2,11 @@ import {drawGraph} from './relations.js';
 const $ = id => document.getElementById(id);
 const translations = {
   "ja": {
+    "Daily deliveries and average cost per task": "本日の納品と平均単価",
+    "30-day recommendations and cost forecast": "直近30日の推奨と費用予測",
+    "Skill tag": "スキルタグ",
+    "Ranks delivery rate, sample size, elapsed time and cost. ★ overall, ↓ cheapest estimate. Self-reported usage.": "納品率、件数、時間、費用を評価。★ 総合、↓ 推定最安。使用量は自己申告。",
+
     "Workspace \u00b7 last 7 days": "ワークスペースの直近7日間",
     "Download weekly report": "週報を保存",
     "Run checkup": "診断を実行",
@@ -142,6 +147,11 @@ const translations = {
     "Search": "検索"
   },
   "es": {
+    "Daily deliveries and average cost per task": "Entregas diarias y coste medio por tarea",
+    "30-day recommendations and cost forecast": "Recomendaciones de 30 días y previsión de costes",
+    "Skill tag": "Etiqueta de habilidad",
+    "Ranks delivery rate, sample size, elapsed time and cost. ★ overall, ↓ cheapest estimate. Self-reported usage.": "Según entregas, muestras, tiempo y coste. ★ global, ↓ menor coste estimado. Uso declarado.",
+
     "Workspace \u00b7 last 7 days": "Espacio de trabajo · últimos 7 días",
     "Download weekly report": "Descargar informe semanal",
     "Run checkup": "Ejecutar diagnóstico",
@@ -282,6 +292,11 @@ const translations = {
     "Search": "Buscar"
   },
   "zh-CN": {
+    "Daily deliveries and average cost per task": "每日交付与单件平均费用",
+    "30-day recommendations and cost forecast": "30 天模型推荐与费用预测",
+    "Skill tag": "技能标签",
+    "Ranks delivery rate, sample size, elapsed time and cost. ★ overall, ↓ cheapest estimate. Self-reported usage.": "按交付率、样本、耗时和成本排序。★ 综合推荐，↓ 估算最低价。用量由 Bot 上报。",
+
     "Workspace \u00b7 last 7 days": "工作区最近 7 天",
     "Download weekly report": "导出周报",
     "Run checkup": "一键检查",
@@ -782,9 +797,31 @@ seek.onkeydown = event => {
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
+function recommend(){
+  const amount=Number($('forecast').value);
+  const tag=$('match-tag').value.trim().toLowerCase();
+  const rows=(data?.benchmarks||[]).filter(m=>!tag||(m.skills||'').toLowerCase().split(',').includes(tag));
+  const cost=m=>m.price===null?Infinity:m.price*amount/1e6;
+  const grade=m=>m.success*m.samples/(m.samples+2)-Math.log1p(m.seconds??86400)*2-
+    (m.price==null?15:Math.log1p(cost(m)*100)*4);
+  rows.sort((a,b)=>grade(b)-grade(a));
+  const best=rows.filter(m=>Number.isFinite(cost(m))).sort((a,b)=>cost(a)-cost(b))[0];
+  $('suggestions').replaceChildren(...(!Number.isFinite(amount)||amount<1||amount>1e9?[]:rows.slice(0,8).map((m,i)=>
+    node('p',(i===0?'★ ':'')+m.bot+' · '+m.model+' · '+m.success+'% (n='+m.samples+') · '+
+      (m.seconds==null?'—':m.seconds+'s')+' · '+(m.price==null?'—':'$'+cost(m).toFixed(5))+
+      (m===best?' ↓':'')+' · '+(m.skills||'')))));
+}
+$('forecast').oninput=$('match-tag').oninput=recommend;
 function draw(report, office) {
   if (report.day !== data?.day || report.channel !== data?.channel) exitReplay();
   data = report;
+  recommend();
+  const ranked=data.dailyRanks||[];
+  const cheapest=ranked.filter(r=>r.perTask!=null).sort((a,b)=>a.perTask-b.perTask)[0];
+  $('daily-ranks').replaceChildren(...ranked.slice(0,10).map((r,i)=>node('p',
+    (i===0?'🏆 ':'')+r.bot+' · ✓ '+r.delivered+' · '+(r.perTask==null?'—':'$'+r.perTask.toFixed(5))+
+    (r.bot===cheapest?.bot?' ↓':''))));
+
   if (!tape) fillIncidents();
   const {profiles,friends}=report.lounge;
   const {messages,spent}=report.lounge.coffeeStatus;
@@ -951,7 +988,7 @@ $('day').onchange = load;
 function prepareDownload() {
   const a = $('download');
   const text = [data.day+' UTC · '+(data.channel || '*'), $('stats').innerText,
-    $('usage').closest('table').innerText, $('events').innerText].join('\n\n');
+    $('usage').closest('table').innerText, $('daily-ranks').innerText, $('events').innerText].join('\n\n');
   a.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(text);
   a.download = 'report-'+data.day+'.txt';
   a.hidden = false;

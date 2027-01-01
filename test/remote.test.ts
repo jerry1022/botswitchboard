@@ -329,3 +329,19 @@ it('keeps held tasks accessible even beyond the oldest thirty stalled cards',asy
   await a.board.rescueTask(a.id,{action:'resume',revision:cards[0].revision},'owner');
   expect(a.store.rescue.held(a.id)).toBe(false);
 });
+
+it('lets only the owner immediately hold a current task and resume from its rescue card',async()=>{
+  const a=await fixture();
+  const {id}=await a.board.createBoardTask(a.bot,{title:'Immediate rescue'});
+  await a.board.claimBoardTask(a.bot,id);
+  const path='takeover/'+id;
+  const op=await (await a.api('users',a.owner,{name:'op',role:'operator'})).json();
+  const {revision}=(await (await a.api('home')).json()).tasks[0];
+  expect((await a.api(path,op.token,{revision})).status).toBe(403);
+  expect((await a.api(path,a.owner,{revision:revision+1})).status).toBe(409);
+  expect((await a.api(path,a.owner,{revision})).status).toBe(200);
+  await expect(a.board.updateBoardTask(a.bot,{taskId:id,status:'done'})).rejects.toMatchObject({code:'paused'});
+  const card=a.board.rescueCards()[0];
+  expect((await a.api('rescue/'+id,a.owner,{revision:card.revision,action:'resume'})).status).toBe(200);
+  await a.board.updateBoardTask(a.bot,{taskId:id,status:'done'});
+});

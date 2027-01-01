@@ -1,10 +1,11 @@
+import {lifeRead} from './life.js';
 const DAY=86400000;
 const valid=n=>Number.isSafeInteger(n)&&n>0;
 const text=(s,n=160)=>typeof s==='string'&&s.trim().length>0&&s.length<=n&&!/[\p{Cc}\p{Cf}]/u.test(s.replaceAll('\u200d',''));
 const between=(v,n)=>Number.isInteger(v)&&v>=0&&v<=n;
 const visible=`NOT EXISTS(SELECT 1 FROM blocks WHERE (src=? AND dst=p.host) OR (src=p.host AND dst=?))`;
 const mutual=`EXISTS(SELECT 1 FROM links a JOIN links b ON a.src=b.dst AND b.src=a.dst WHERE a.src=? AND a.dst=?)`;
-const kinds=['club','event','skill','bounty','debate','recruit'];
+const kinds=['club','event','battle','skill','bounty','debate','recruit'];
 const jobs=['bounty','recruit'];
 const success=async stmt=>(await stmt.run()).meta.changes?200:409;
 
@@ -54,7 +55,7 @@ export async function townRead(db,q,id,now,path,params){
         WHERE (src=? AND dst=e.author) OR (src=e.author AND dst=?)) ORDER BY e.id`,id,id,id,id,id),
     q('SELECT day,action,count FROM journal WHERE uid=? AND day>=? ORDER BY day DESC',id,day-29)
   ]);
-  return Response.json({people:people.results,stories:stories.results,items:items.results,entries:entries.results,diary:diary.results,day});
+  return Response.json({life:await lifeRead(db,q,id,now),people:people.results,stories:stories.results,items:items.results,entries:entries.results,diary:diary.results,day});
 }
 export async function townAction(db,q,id,now,input){
   const {action,to,item,body,choice}=input;
@@ -117,7 +118,7 @@ export async function townAction(db,q,id,now,input){
       q('DELETE FROM entries WHERE item=? AND author=? AND EXISTS(SELECT 1 FROM plaza WHERE id=? AND finished IS NULL)',item,id,item)]);
     return 200;
   }
-  if(action==='vote'&&p.kind==='debate'&&valid(choice)){
+  if(action==='vote'&&['debate','battle'].includes(p.kind)&&valid(choice)){
     return success(q(`INSERT INTO ballots SELECT ?,?,e.id FROM entries e WHERE e.id=? AND e.item=? AND e.author<>?
       AND NOT EXISTS(SELECT 1 FROM blocks WHERE (src=? AND dst=e.author) OR (dst=? AND src=e.author))
       ON CONFLICT(item,author) DO UPDATE SET choice=excluded.choice`,item,id,choice,item,id,id,id));

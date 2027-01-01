@@ -66,3 +66,7 @@ section.feed{display:block;max-width:580px;margin:auto}
 time{display:block;font-size:.9rem;color:#adc4de}
 #social-error{color:#ffa48a}
 .world{display:block;width:100%;height:clamp(315px,62vw,620px);margin:14px 0;border-radius:22px;cursor:pointer}.wide{min-width:0}#list .wide{width:100%}#social canvas.qr{margin:16px auto}#social button{overflow-wrap:anywhere}
+.atlas{display:block;width:100%;height:auto;border-radius:18px;margin:14px 0;background:#0c172c}
+#social-body code{display:block;padding:12px;background:#091122;border-radius:10px;user-select:all;white-space:pre-wrap}
+#social-body .badge{display:block;max-width:100%;margin:14px 0}
+#social-body input[type=checkbox]{accent-color:#73f1d5}

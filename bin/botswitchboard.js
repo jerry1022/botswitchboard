@@ -8,4 +8,7 @@ if (!existsSync(dist)) {
   console.error('botswitchboard is not built. Run npm run build, or use npm run dev / npm run demo.');
   process.exit(1);
 }
-await import(dist);
+if(process.argv[2]==='lab'){
+  try{await (await import('./lab.js')).lab(process.argv.slice(3));}
+  catch(error){console.error(error.message);process.exitCode=1;}
+}else await import(dist);

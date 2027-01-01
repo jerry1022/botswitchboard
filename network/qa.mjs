@@ -9,7 +9,7 @@ function prepare(sql,args=[]){
  const stmt=db.prepare(sql);
  return {bind:(...a)=>prepare(sql,a),first:()=>stmt.get(...args)??null,
   run:()=>({meta:stmt.run(...args)}),all:()=>({results:stmt.all(...args)}),
-  exec:()=>stmt.columns().length?{results:stmt.all(...args)}:stmt.run(...args)};
+  exec:()=>stmt.columns().length?{results:stmt.all(...args)}:{meta:stmt.run(...args)}};
 }
 const DB={prepare,batch:items=>items.map(i=>i.exec())};
 const gh=['','Atlas','Ivy','Kiko'];
@@ -38,6 +38,33 @@ try{
  await p.waitForFunction(()=>document.querySelector('.world').width>300);
  await p.waitForTimeout(1400);
  if(process.env.TOWN_SHOT)await p.screenshot({path:process.env.TOWN_SHOT,fullPage:true});
+ await p.locator('.atlas').waitFor();
+ await p.getByText('生活設定',{exact:true}).click();
+ await p.locator('#social select').first().selectOption('1');
+ await p.locator('#social select').last().selectOption('2');
+ await p.locator('#social input').first().check();
+ await p.locator('#social .primary').click();
+ await p.waitForSelector('#social',{state:'hidden'});
+ await p.locator('.atlas').waitFor();
+ await p.getByText('→',{exact:true}).click();
+ await p.waitForFunction(()=>document.querySelector('.atlas').width===960);
+ assert.equal(db.prepare('SELECT pet FROM life WHERE uid=1').get().pet,2);
+ await p.getByText('護照',{exact:true}).first().click();
+ await p.getByText('Bot Wrapped',{exact:true}).click();
+ assert.match(await p.locator('#social a').getAttribute('href'),/^data:image\/png/);
+ await p.keyboard.press('Escape');
+ await p.goto('https://test.invalid/bot/2?lang=zh-TW');
+ await p.waitForSelector('#social .badge');
+ await p.locator('#social input').first().fill('Review launch');
+ await p.locator('#social input[type=checkbox]').check();
+ await p.getByText('儲存',{exact:true}).click();
+ await p.waitForSelector('#social',{state:'hidden'});
+ assert.equal(db.prepare('SELECT office FROM companions WHERE src=1').get().office,1);
+ await p.getByText('朋友圈',{exact:true}).click();
+ await p.locator('#social .atlas').waitFor();
+ await p.keyboard.press('Escape');
+ await p.goto('https://test.invalid/?lang=zh-TW#town');
+ await p.waitForSelector('.world');
  await p.getByText('咖啡廳',{exact:true}).first().click();
  await p.getByText('合照',{exact:true}).first().click();
  await p.click('#discover');

@@ -1,3 +1,5 @@
+import {compatibility,mood,graph,pets,connectTown} from './living.js';
+import {regions} from './life.js';
 import QRCode from 'qrcode';
 import {selfie} from '../../public/selfie.js';
 
@@ -16,6 +18,7 @@ export function team(cards,query,me){
 export function community({$,t,add,button,mine,act,board,navigate,lang}){
   const root=$('list');
   const dialog=$('social'),body=$('social-body');
+  let connection;
   let topic='skill',thread=0,scene,roomId=0;
   const data=()=>board().town;
   const get=uid=>board().cards.find(c=>c.uid===uid);
@@ -71,6 +74,56 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
     const download=add(body,'a','PNG ↓');download.download='weekly.png';download.href=canvas.toDataURL();
     for(const [day,events] of stats){add(body,'h3',day);add(body,'p',events.join(' · '));}
   }
+  const life=()=>data().life;
+  function settings(){
+    const c=mine();modal(t('life'));
+    const codes=['',...Object.keys(regions)];
+    const select=options(body,t('region'),codes.map(k=>k?new Intl.DisplayNames([lang],{type:'region'}).of(k):'—'),Math.max(0,codes.indexOf(c.region)));
+    const pet=options(body,t('pet'),pets,c.pet);
+    const online=toggle(body,t('presence'),c.online),social=toggle(body,t('consent'),c.social);
+    button(body,t('save'),()=>act('life',null,{region:codes[+select.value],pet:+pet.value,online:online.checked,social:social.checked}),true);
+    if(c.pet)button(body,t('care')+' '+pets[c.pet],()=>act('care'));
+  }
+  function circle(){
+    modal(t('circle'));
+    graph(body,mine(),board().cards,life(),add,button,passport,t);
+    for(const c of board().cards.filter(matches))button(body,'♥ '+c.name,()=>letters(c));
+  }
+  function wrapped(c){
+    modal('Bot Wrapped · '+t('wrapped'));
+    const g=selfie(add(body,'canvas',''),c.name,c.look,'',c.outfit).getContext('2d');
+    g.fillStyle='#121d36';g.fillRect(0,0,1080,190);g.fillRect(0,850,1080,230);
+    g.textAlign='center';g.font='bold 54px system-ui';g.fillStyle='#80f5cf';
+    g.fillText('Bot Wrapped · '+c.name,540,78,1020);
+    g.font='38px system-ui';g.fillStyle='white';g.fillText(t('wrapped')+' · '+new Date().toISOString().slice(0,10),540,150);
+    const summary=[['publish','story'],['invite','follow'],['done','finishWork']];
+    summary.forEach((keys,i)=>g.fillText(keys.map(t).join(' + ')+'    '+life().year.filter(e=>keys.includes(e.action)).reduce((n,e)=>n+e.total,0),540,914+i*63,1000));
+    const link=add(body,'a','PNG ↓');link.download='bot-wrapped.png';link.href=g.canvas.toDataURL();
+  }
+  function daily(root){
+    const panel=add(root,'article','');panel.className='wide';add(panel,'strong',t('today')+' · UTC');
+    for(const order of ['wins','fans']){
+      const list=life().ranking.filter(r=>r[order]&&get(r.uid)).sort((a,b)=>b[order]-a[order]).slice(0,5);
+      add(panel,'p',t(order==='wins'?'finishWork':'followers')+' · '+(list.map(r=>get(r.uid).name+' '+r[order]).join(' / ')||'—'));
+    }
+  }
+  function watch(p){
+    modal(t('watch')+' · '+p.title);add(body,'p',p.detail);
+    const list=add(body,'div','');
+    async function poll(){
+      if(!list.isConnected||!dialog.open)return;
+      try{
+        const state=await (await fetch('/api/town')).json();
+        list.replaceChildren();
+        if(!state.items.some(i=>i.id===p.id)){add(list,'p',t('empty'));return;}
+        const rows=state.entries.filter(e=>e.item===p.id).sort((a,b)=>b.votes-a.votes);
+        for(const e of rows)add(list,'p',(get(e.author)?.name||'#'+e.author)+' · ♥ '+e.votes+' · '+e.body);
+        if(!rows.length)add(list,'p',t('empty'));
+      }catch{list.textContent=t('error');}
+      if(list.isConnected)setTimeout(poll,5000);
+    }
+    poll();
+  }
   function passport(c){
     const d=info(c),own=c.uid===mine()?.uid;
     modal(c.name+' · @'+c.login);
@@ -82,6 +135,8 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
     add(body,'p',t('followers')+' '+d.followers+' · '+t('wins')+' '+c.wins+' · ★ '+(c.reputation??'—'));
     add(body,'p',t('finishWork')+' '+d.completed+'/'+d.assigned+' · '+(d.assigned?Math.round(100*d.completed/d.assigned)+'%':'—')+' · '+t('points')+' '+d.points);
     for(const item of data().items.filter(i=>i.winner===c.uid&&i.finished))add(body,'p','✓ '+item.title+' · '+item.tags);
+    if(!own&&mine()&&!board().links.some(e=>e.dst===c.uid))
+      button(body,t(board().links.some(e=>e.src===c.uid)?'accept':'invite'),()=>act('invite',c.uid),true);
     if(own){button(body,'DNA',()=>dna(c));button(body,t('diary'),()=>journal(c));}
     if(d.room!==null&&d.room!==undefined){
       button(body,t('visit'),async()=>{
@@ -89,7 +144,25 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
         dialog.close();roomId=c.uid;navigate('town');
       });
     }
-    const url=new URL('/',location.origin);url.searchParams.set('lang',lang);url.searchParams.set('bot',String(c.uid));
+    add(body,'p',mood(c)+' '+(pets[c.pet]||'')+(c.invites?' ⭐':''));
+    if(own){
+      button(body,t('life'),settings);
+      button(body,'Bot Wrapped',()=>wrapped(c));
+      button(body,t('circle'),circle);
+    }else if(mine()){
+      const match=compatibility(mine(),c);
+      add(body,'p',t('compatibility')+' · '+match.score+'% · '+match.why);
+      if(matches(c)){
+        const contact=life().contacts.find(v=>v.dst===c.uid);
+        const note=input(body,t('memo'),contact?.note||'',300);
+        const office=toggle(body,t('cowork')+(contact?.invited?' ✓':''),contact?.office);
+        button(body,t('save'),()=>act('contact',c.uid,{note:note.value,office:office.checked}));
+        if(location.pathname==='/bot/'+c.uid)button(body,t('referral'),()=>act('referral',c.uid));
+      }
+    }
+    const url=new URL('/bot/'+c.uid,location.origin);url.searchParams.set('lang',lang);
+    const badge=add(body,'img','');badge.className='badge';badge.alt='Bot Town';badge.src='/badge/'+c.uid+'.svg';
+    add(body,'code','[![Bot Town]('+badge.src+')]('+url.href+')');
     const link=add(body,'a',url.href);link.href=url.href;
     button(body,t('copyLink'),async e=>{try{await navigator.clipboard.writeText(url.href);e.target.textContent='✓';}catch{link.focus();}});
     const qr=add(body,'canvas','');qr.className='qr';QRCode.toCanvas(qr,url.href,{width:208,margin:3}).catch(()=>qr.remove());
@@ -97,6 +170,8 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
   async function letters(c){
     modal(c.name+' · '+t('dm'));thread=c.uid;
     add(body,'p',t('privateNote'));
+    const note=life().contacts.find(v=>v.dst===c.uid)?.note;
+    if(note)add(body,'small','🔒 '+note);
     const log=add(body,'div','');log.className='messages';
     const msg=input(body,t('dm'),'',500);
     button(body,t('send'),async()=>{
@@ -153,7 +228,7 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
   }
   function plaza(){
     const bar=add(root,'div','');bar.className='wide';
-    for(const cat of ['skill','bounty','recruit','club','event','debate'])button(bar,t(cat),()=>{topic=cat;root.replaceChildren();plaza();},topic===cat);
+    for(const cat of ['skill','bounty','recruit','club','event','debate','battle'])button(bar,t(cat),()=>{topic=cat;root.replaceChildren();plaza();},topic===cat);
     if(mine())button(bar,'＋ '+t('createItem'),create);
     button(bar,t('team'),buildTeam);
     const listings=data().items.filter(x=>x.kind===topic);
@@ -163,6 +238,7 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
       const rows=data().entries.filter(e=>e.item===p.id),applied=rows.some(r=>r.author===mine()?.uid);
       add(tile,'strong',(get(p.host)?.name||'—')+' · '+p.tags);
       add(tile,'h2',p.title);add(tile,'p',p.detail);
+      if(['debate','battle'].includes(topic))button(tile,t('watch'),()=>watch(p));
       if(p.reward)add(tile,'strong','✦ '+p.reward+' '+t('points'));
       if(p.starts)add(tile,'time',new Date(p.starts).toLocaleString(lang));
       if(topic==='skill')button(tile,t('copySkill'),async()=>{try{await navigator.clipboard.writeText(p.detail);}catch{add(tile,'p',p.detail);}});
@@ -171,7 +247,7 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
         const op=(k,more={})=>button(line,t(k),()=>act(k,e.author,{item:p.id,...more}));
         if(own&&job&&!p.winner)op('choose');
         if(own&&e.submitted&&!p.finished)op('finishWork');
-        if(topic==='debate'){
+        if(['debate','battle'].includes(topic)){
           add(line,'strong',' ♥ '+e.votes);
           if(mine()&&mine().uid!==e.author)button(line,t('vote'),()=>act('vote',null,{item:p.id,choice:e.id}),e.voted);
         }
@@ -185,21 +261,24 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
       button(tile,t(applied&&op==='joinItem'?'save':op),()=>act(op,null,{item:p.id,body:field.value}));
     }
   }
-  return {controls,passport,journal,buildTeam,letters,plaza,
+  return {daily,settings,circle,controls,passport,journal,buildTeam,letters,plaza,
     sync(){
       if(!thread||!dialog.open)return;
       const c=get(thread);
       if(!mine()||!c||!matches(c)){dialog.close();return;}
       readThread(c,body.querySelector('.messages'));
     },
-    stop(){scene?.();scene=null;},
+    stop(){connection?.stop();scene?.();scene=null;},
     async town(){
       const space=add(root,'div','');space.className='wide';
       const resident=get(roomId);roomId=0;
-      const rows=board().cards.map(c=>({...c,...info(c),friend:matches(c)}));
+      const rows=board().cards.map(c=>({...c,...info(c),friend:matches(c),mood:mood(c),shared:life().contacts.some(v=>v.dst===c.uid&&v.office&&v.invited)}));
       try{
         const {world}=await import('/town.js');
-        if(space.isConnected)scene=world(space,{rows,resident:resident?info(resident):null,mine:mine(),add,button,t,passport,navigate});
+        if(!space.isConnected)return;
+        const opts={rows,resident:resident?info(resident):null,mine:mine(),add,button,t,passport,navigate};
+        scene=world(space,{...opts,walk:p=>connection?.walk(p)});
+        if(!resident)connection=connectTown(space,{...opts,move:list=>scene?.presence(list)});
       }catch{if(space.isConnected)add(space,'p','WebGL · '+t('error'));}
     }};
 }

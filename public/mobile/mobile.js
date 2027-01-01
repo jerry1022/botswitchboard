@@ -1,6 +1,8 @@
 const $=id=>document.getElementById(id);
 const translations = {
   "ja": {
+    "Take over and hold (external work may continue)": "引き継いで保留（外部処理は継続する場合があります）",
+
     "Handoff preview": "引き継ぎプレビュー",
     "Channel read/write verified": "チャンネルの読み書き権限を確認済み",
     "Active tasks": "進行中のタスク",
@@ -71,6 +73,8 @@ const translations = {
     "Recent activity": "最近のアクティビティ"
   },
   "es": {
+    "Take over and hold (external work may continue)": "Tomar control y pausar (el trabajo externo puede continuar)",
+
     "Handoff preview": "Vista previa del traspaso",
     "Channel read/write verified": "Lectura y escritura del canal verificadas",
     "Active tasks": "Tareas activas",
@@ -141,6 +145,8 @@ const translations = {
     "Recent activity": "Actividad reciente"
   },
   "zh-CN": {
+    "Take over and hold (external work may continue)": "接管并保留进度（外部工作可能继续）",
+
     "Handoff preview": "交接预演",
     "Channel read/write verified": "已确认频道读写权限",
     "Active tasks": "进行中的任务",
@@ -372,7 +378,9 @@ async function refresh(){
     }));
     if(!cards.length)$('rescues').textContent=t('目前沒有卡關任務','No stalled tasks');
   }
-  $('tasks').replaceChildren(...tasks.map(x=>row('#'+x.channel+' · '+x.title+' · '+x.status+' '+(x.owner||''))));
+  $('tasks').replaceChildren(...tasks.map(x=>row('#'+x.channel+' · '+x.title+' · '+x.status+' '+(x.owner||''),
+    ...user.role==='owner'&&['claimed','in_progress'].includes(x.status)&&!data.rescue?.cards.some(c=>c.id===x.id&&c.held)?
+      [action(t('接管並保留進度（外部工作可能繼續）','Take over and hold (external work may continue)'),()=>api('takeover/'+x.id,{revision:x.revision}))]:[])));
   $('approvals').replaceChildren(...approvals.map(a=>row(a.botId+' · '+a.action+' · '+a.summary,
     ...edit?['approved','rejected'].map(d=>action(d==='approved'?t('批准','Approve'):t('拒絕','Reject'),
       ()=>api('approvals/'+encodeURIComponent(a.id),{decision:d}))):[])));
