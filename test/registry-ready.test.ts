@@ -48,6 +48,10 @@ const EXPECTED_TOOLS = [
   'usage_report',
   'usage_summary',
   'privacy_status',
+  'lease_acquire',
+  'lease_renew',
+  'lease_release',
+  'lease_list',
 ] as const;
 
 const handles: AppHandle[] = [];

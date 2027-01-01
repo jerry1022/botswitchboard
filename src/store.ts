@@ -95,6 +95,7 @@ import {
   normalizeTrustLevel,
   type PrivacySettings,
 } from './privacy.js';
+import type { FileLease } from './lease.js';
 
 interface BotRow {
   id: string;
@@ -1171,7 +1172,8 @@ export class Store {
       version.value !== '10' &&
       version.value !== '11' &&
       version.value !== '12' &&
-      version.value !== '13'
+      version.value !== '13' &&
+      version.value !== '14'
     ) {
       throw new Error(`Unsupported database schema version ${version.value}`);
     }
@@ -1254,11 +1256,29 @@ export class Store {
     this.ensureMeetingTables();
     this.ensureBoardTaskTables();
     this.ensureUsageTables();
+    this.ensureLeaseTables();
     if (!version) {
-      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '13')`).run();
-    } else if (version.value !== '13') {
-      this.db.prepare(`UPDATE schema_meta SET value = '13' WHERE key = 'version'`).run();
+      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '14')`).run();
+    } else if (version.value !== '14') {
+      this.db.prepare(`UPDATE schema_meta SET value = '14' WHERE key = 'version'`).run();
     }
+  }
+
+  private ensureLeaseTables(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS file_leases (
+        id TEXT PRIMARY KEY,
+        bot_id TEXT NOT NULL,
+        workspace TEXT NOT NULL,
+        paths_json TEXT NOT NULL,
+        note TEXT,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        FOREIGN KEY (bot_id) REFERENCES bots(id)
+      )
+    `);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_file_leases_workspace_expires ON file_leases(workspace, expires_at)`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_file_leases_bot_expires ON file_leases(bot_id, expires_at)`);
   }
 
   private ensurePrivacyTables(): void {
@@ -2154,6 +2174,86 @@ export class Store {
 
   usageDayWindow(now: Date): { today: string; weekFrom: string } {
     return { today: utcDayFrom(now), weekFrom: utcDaysAgo(now, 6) };
+  }
+
+  insertFileLease(lease: FileLease): FileLease {
+    this.db
+      .prepare(
+        `INSERT INTO file_leases (id, bot_id, workspace, paths_json, note, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        lease.id,
+        lease.botId,
+        lease.workspace,
+        JSON.stringify(lease.paths),
+        lease.note,
+        lease.createdAt,
+        lease.expiresAt,
+      );
+    return lease;
+  }
+
+  getFileLease(id: string): FileLease | null {
+    const row = this.db.prepare(`SELECT * FROM file_leases WHERE id = ?`).get(id) as FileLeaseRow | undefined;
+    return row ? mapFileLease(row) : null;
+  }
+
+  listActiveFileLeases(options: {
+    nowIso: string;
+    workspace: string | null;
+    botId: string | null;
+    limit: number;
+  }): FileLease[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM file_leases
+         WHERE expires_at > ?
+           AND (? IS NULL OR workspace = ?)
+           AND (? IS NULL OR bot_id = ?)
+         ORDER BY expires_at ASC, created_at ASC
+         LIMIT ?`,
+      )
+      .all(
+        options.nowIso,
+        options.workspace,
+        options.workspace,
+        options.botId,
+        options.botId,
+        options.limit,
+      ) as unknown as FileLeaseRow[];
+    return rows.map(mapFileLease).filter((lease): lease is FileLease => lease !== null);
+  }
+
+  countActiveFileLeasesForBot(botId: string, nowIso: string): number {
+    const row = asObject<{ n: number }>(
+      this.db
+        .prepare(`SELECT COUNT(*) AS n FROM file_leases WHERE bot_id = ? AND expires_at > ?`)
+        .get(botId, nowIso),
+    );
+    return Number(row?.n ?? 0);
+  }
+
+  listExpiredFileLeases(nowIso: string): FileLease[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM file_leases WHERE expires_at <= ?`)
+      .all(nowIso) as unknown as FileLeaseRow[];
+    return rows.map(mapFileLease).filter((lease): lease is FileLease => lease !== null);
+  }
+
+  deleteExpiredFileLeases(nowIso: string): number {
+    const result = this.db.prepare(`DELETE FROM file_leases WHERE expires_at <= ?`).run(nowIso);
+    return Number(result.changes ?? 0);
+  }
+
+  updateFileLeaseExpiry(id: string, expiresAt: string): FileLease | null {
+    this.db.prepare(`UPDATE file_leases SET expires_at = ? WHERE id = ?`).run(expiresAt, id);
+    return this.getFileLease(id);
+  }
+
+  deleteFileLease(id: string): boolean {
+    const result = this.db.prepare(`DELETE FROM file_leases WHERE id = ?`).run(id);
+    return Number(result.changes ?? 0) > 0;
   }
 
   close(): void {
@@ -3811,5 +3911,34 @@ function mapAlertDelivery(row: AlertDeliveryRow): AlertDelivery | null {
     host: row.host,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+interface FileLeaseRow {
+  id: string;
+  bot_id: string;
+  workspace: string;
+  paths_json: string;
+  note: string | null;
+  created_at: string;
+  expires_at: string;
+}
+
+function mapFileLease(row: FileLeaseRow): FileLease | null {
+  let paths: unknown;
+  try {
+    paths = JSON.parse(row.paths_json);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(paths) || paths.some((item) => typeof item !== 'string')) return null;
+  return {
+    id: row.id,
+    botId: row.bot_id,
+    workspace: row.workspace,
+    paths,
+    note: row.note,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
   };
 }

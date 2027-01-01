@@ -49,6 +49,11 @@ export const AUDIT_EVENT_TYPES = [
   'privacy_redact',
   'privacy_settings',
   'bot_trust',
+  'lease_acquire',
+  'lease_renew',
+  'lease_release',
+  'lease_expire',
+  'lease_conflict',
 ] as const;
 
 export type AuditEventType = (typeof AUDIT_EVENT_TYPES)[number];

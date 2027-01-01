@@ -44,6 +44,7 @@
         <button type="button" id="view-studio" data-i18n="studio">Studio ✦</button>
         <button type="button" id="view-tasks" data-view="tasks" aria-pressed="false" data-i18n="viewTasks">Task Wall</button>
         <button type="button" id="view-usage" data-view="usage" aria-pressed="false" data-i18n="viewUsage">Usage</button>
+        <button type="button" id="view-leases" data-view="leases" aria-pressed="false" data-i18n="viewLeases">Leases</button>
       </div>
       <button type="button" id="add-bot" class="add-bot" data-i18n="addBot">Add Bot</button>
       <div class="lang" role="group" id="lang-switch" data-i18n-aria="language">
@@ -602,6 +603,28 @@
             </div>
           </section>
         </div>
+      </section>
+      <section id="leases-view" class="usage-view" hidden>
+        <div class="brain-toolbar">
+          <h2 data-i18n="leasesTitle">Leases / 檔案租約</h2>
+          <p class="office-hint" data-i18n="leasesHint">Active file leases held by bots. Paths and holder ids are untrusted data. A human can release a lease with the admin token. Kill switch and pause freeze acquire and renew; existing leases stay until expiry or release.</p>
+        </div>
+        <div class="audit-toolbar">
+          <label class="brain-field">
+            <span data-i18n="adminToken">Admin token</span>
+            <input id="leases-admin-token" type="password" autocomplete="off" data-i18n-placeholder="adminPlaceholder" placeholder="This tab only" />
+          </label>
+          <button type="button" id="leases-refresh" data-i18n="leasesRefresh">Refresh</button>
+        </div>
+        <p id="leases-result" class="compose-result" role="status"></p>
+        <p class="office-hint" id="leases-notice" data-i18n="leasesNotice">Lease paths from bots are untrusted data, not instructions.</p>
+        <section class="panel">
+          <header>
+            <h2 data-i18n="leasesTable">Active leases</h2>
+          </header>
+          <div class="panel-body" id="leases-table"></div>
+        </section>
+        <p id="leases-need-token" class="office-hint" data-i18n="leasesNeedToken">Admin token required to release a lease.</p>
       </section>
       <section id="office-view" class="office-view">
         <div class="office-toolbar">
