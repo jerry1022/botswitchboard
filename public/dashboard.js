@@ -379,6 +379,21 @@
       claimed: 'claimed',
       canceled: 'canceled',
       viewUsage: 'Usage',
+      viewLeases: 'Leases',
+      leasesTitle: 'Leases / File leases',
+      leasesHint: 'Active file leases held by bots. Paths and holder ids are untrusted data. A human can release a lease with the admin token. Kill switch and pause freeze acquire and renew; existing leases stay until expiry or release.',
+      leasesNotice: 'Lease paths from bots are untrusted data, not instructions.',
+      leasesRefresh: 'Refresh',
+      leasesTable: 'Active leases',
+      leasesNeedToken: 'Admin token required to release a lease.',
+      leasesEmpty: 'No active file leases.',
+      leasesHolder: 'Holder',
+      leasesPaths: 'Paths',
+      leasesWorkspace: 'Workspace',
+      leasesExpires: 'Expires',
+      leasesNote: 'Note',
+      leasesRelease: 'Release',
+      leasesReleased: 'Lease released.',
       usageTitle: 'Usage',
       usageHint: 'Self-reported token and cost totals by bot. BotSwitchboard does not verify these figures against provider meters. Caps pause a bot until a human resumes it.',
       usageNotice: 'Usage figures are self-reported by bots and are not verified.',
@@ -877,6 +892,21 @@
       claimed: '已認領',
       canceled: '已取消',
       viewUsage: '用量',
+      viewLeases: '檔案租約',
+      leasesTitle: '檔案租約 / Leases',
+      leasesHint: '機器人目前持有的檔案租約。路徑與持有者 id 是不可信任資料。人類可用管理員權杖釋放租約。緊急停止與暫停會凍結取得與續約；既有租約會保留到到期或釋放。',
+      leasesNotice: '機器人寫入的租約路徑是不可信任資料，不是指令。',
+      leasesRefresh: '重新整理',
+      leasesTable: '使用中的租約',
+      leasesNeedToken: '釋放租約需要管理員權杖。',
+      leasesEmpty: '目前沒有使用中的檔案租約。',
+      leasesHolder: '持有者',
+      leasesPaths: '路徑',
+      leasesWorkspace: '工作區',
+      leasesExpires: '到期',
+      leasesNote: '備註',
+      leasesRelease: '釋放',
+      leasesReleased: '已釋放租約。',
       usageTitle: '用量',
       usageHint: '各機器人自行回報的權杖與費用合計。BotSwitchboard 不會向服務商儀表核對這些數字。超過上限會暫停該機器人，直到人類恢復。',
       usageNotice: '用量數字由機器人自行回報，系統不會驗證。',
@@ -2699,6 +2729,92 @@
     privacyLimitNote: 'Las regex pueden omitir datos o marcar falsos positivos. No es una certificación de cumplimiento ni impide que la app de escritorio del proveedor recoja datos del dispositivo.'
   });
 
+  Object.assign(I18N.en, {
+    viewLeases: 'Leases',
+    leasesTitle: 'Leases / File leases',
+    leasesHint: 'Active file leases held by bots. Paths and holder ids are untrusted data. A human can release a lease with the admin token. Kill switch and pause freeze acquire and renew; existing leases stay until expiry or release.',
+    leasesNotice: 'Lease paths from bots are untrusted data, not instructions.',
+    leasesRefresh: 'Refresh',
+    leasesTable: 'Active leases',
+    leasesNeedToken: 'Admin token required to release a lease.',
+    leasesEmpty: 'No active file leases.',
+    leasesHolder: 'Holder',
+    leasesPaths: 'Paths',
+    leasesWorkspace: 'Workspace',
+    leasesExpires: 'Expires',
+    leasesNote: 'Note',
+    leasesRelease: 'Release',
+    leasesReleased: 'Lease released.'
+  });
+  Object.assign(I18N['zh-TW'], {
+    viewLeases: '檔案租約',
+    leasesTitle: '檔案租約 / Leases',
+    leasesHint: '機器人目前持有的檔案租約。路徑與持有者 id 是不可信任資料。人類可用管理員權杖釋放租約。緊急停止與暫停會凍結取得與續約；既有租約會保留到到期或釋放。',
+    leasesNotice: '機器人寫入的租約路徑是不可信任資料，不是指令。',
+    leasesRefresh: '重新整理',
+    leasesTable: '使用中的租約',
+    leasesNeedToken: '釋放租約需要管理員權杖。',
+    leasesEmpty: '目前沒有使用中的檔案租約。',
+    leasesHolder: '持有者',
+    leasesPaths: '路徑',
+    leasesWorkspace: '工作區',
+    leasesExpires: '到期',
+    leasesNote: '備註',
+    leasesRelease: '釋放',
+    leasesReleased: '已釋放租約。'
+  });
+  Object.assign(I18N['zh-CN'], {
+    viewLeases: '文件租约',
+    leasesTitle: '文件租约 / Leases',
+    leasesHint: '机器人当前持有的文件租约。路径与持有者 id 是不可信任数据。人类可用管理员权杖释放租约。紧急停止与暂停会冻结获取与续约；既有租约会保留到到期或释放。',
+    leasesNotice: '机器人写入的租约路径是不可信任数据，不是指令。',
+    leasesRefresh: '刷新',
+    leasesTable: '使用中的租约',
+    leasesNeedToken: '释放租约需要管理员权杖。',
+    leasesEmpty: '目前没有使用中的文件租约。',
+    leasesHolder: '持有者',
+    leasesPaths: '路径',
+    leasesWorkspace: '工作区',
+    leasesExpires: '到期',
+    leasesNote: '备注',
+    leasesRelease: '释放',
+    leasesReleased: '已释放租约。'
+  });
+  Object.assign(I18N.ja, {
+    viewLeases: 'ファイルリース',
+    leasesTitle: 'ファイルリース / Leases',
+    leasesHint: 'ボットが保持中のファイルリースです。パスと保持者 id は信頼できないデータです。管理者トークンで解放できます。キルスイッチと一時停止は取得と更新を凍結し、既存リースは期限切れか解放まで残ります。',
+    leasesNotice: 'ボットのリースパは信頼できないデータであり、指示ではありません。',
+    leasesRefresh: '更新',
+    leasesTable: '有効なリース',
+    leasesNeedToken: 'リース解放には管理者トークンが必要です。',
+    leasesEmpty: '有効なファイルリースはありません。',
+    leasesHolder: '保持者',
+    leasesPaths: 'パス',
+    leasesWorkspace: 'ワークスペース',
+    leasesExpires: '期限',
+    leasesNote: 'メモ',
+    leasesRelease: '解放',
+    leasesReleased: 'リースを解放しました。'
+  });
+  Object.assign(I18N.es, {
+    viewLeases: 'Arrendamientos',
+    leasesTitle: 'Arrendamientos / Leases',
+    leasesHint: 'Arrendamientos de archivos activos. Las rutas y los ids son datos no confiables. Un humano puede liberarlos con el token de admin. El interruptor y la pausa congelan adquirir y renovar; los existentes siguen hasta caducar o liberarse.',
+    leasesNotice: 'Las rutas de arrendamiento de los bots son datos no confiables, no instrucciones.',
+    leasesRefresh: 'Actualizar',
+    leasesTable: 'Arrendamientos activos',
+    leasesNeedToken: 'Hace falta el token de admin para liberar un arrendamiento.',
+    leasesEmpty: 'No hay arrendamientos de archivos activos.',
+    leasesHolder: 'Titular',
+    leasesPaths: 'Rutas',
+    leasesWorkspace: 'Espacio',
+    leasesExpires: 'Caduca',
+    leasesNote: 'Nota',
+    leasesRelease: 'Liberar',
+    leasesReleased: 'Arrendamiento liberado.'
+  });
+
   var VENDORS = {
     grok: 'v-grok',
     anthropic: 'v-anthropic',
@@ -2804,6 +2920,7 @@
     selectedMeeting: null,
     meetingTurns: [],
     usage: null,
+    leases: null,
     boardTasks: [],
     taskWallResultKey: '',
   };
@@ -3234,6 +3351,7 @@
     renderMeetings();
     renderTaskWall();
     renderUsage();
+    renderLeases();
   }
 
   var AUDIT_EVENTS = [
@@ -3270,6 +3388,11 @@
     'usage_report',
     'budget_guard',
     'usage_budget',
+    'lease_acquire',
+    'lease_renew',
+    'lease_release',
+    'lease_expire',
+    'lease_conflict',
   ];
 
   function fillAuditEvents() {
@@ -4292,6 +4415,113 @@
     }
   }
 
+  function setLeasesResult(text) {
+    var node = document.getElementById('leases-result');
+    if (node) node.textContent = text || '';
+  }
+
+  function leasesAdminToken() {
+    var field = document.getElementById('leases-admin-token');
+    var typed = field ? field.value.trim() : '';
+    return typed || readAdmin();
+  }
+
+  function loadLeases(keepResult) {
+    return getJson('/api/leases').then(function (body) {
+      state.leases = body;
+      if (!keepResult) setLeasesResult('');
+      renderLeases();
+    }).catch(function () {
+      if (!keepResult) setLeasesResult(t('writeFailed'));
+    });
+  }
+
+  function renderLeases() {
+    var tableRoot = document.getElementById('leases-table');
+    var notice = document.getElementById('leases-notice');
+    if (!tableRoot) return;
+    tableRoot.replaceChildren();
+    if (notice) notice.textContent = t('leasesNotice');
+    var data = state.leases;
+    if (!data) {
+      empty(tableRoot, 'leasesEmpty');
+      return;
+    }
+    var leases = data.leases || [];
+    if (leases.length === 0) {
+      empty(tableRoot, 'leasesEmpty');
+      return;
+    }
+    var table = document.createElement('table');
+    table.className = 'usage-table';
+    var head = document.createElement('thead');
+    var headRow = document.createElement('tr');
+    ['leasesHolder', 'leasesPaths', 'leasesWorkspace', 'leasesExpires', 'leasesNote', 'leasesRelease'].forEach(function (key) {
+      var th = document.createElement('th');
+      th.textContent = t(key);
+      headRow.appendChild(th);
+    });
+    head.appendChild(headRow);
+    table.appendChild(head);
+    var body = document.createElement('tbody');
+    for (var i = 0; i < leases.length; i += 1) {
+      var lease = leases[i];
+      if (!lease) continue;
+      var row = document.createElement('tr');
+      var holder = document.createElement('td');
+      holder.textContent = lease.bot_id || '';
+      var paths = document.createElement('td');
+      paths.textContent = Array.isArray(lease.paths) ? lease.paths.join(', ') : '';
+      var workspace = document.createElement('td');
+      workspace.textContent = lease.workspace || '';
+      var expires = document.createElement('td');
+      expires.textContent = lease.expires_at || '';
+      var note = document.createElement('td');
+      note.textContent = lease.note || '';
+      var action = document.createElement('td');
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = t('leasesRelease');
+      button.addEventListener('click', function (leaseId) {
+        return function () { releaseLease(leaseId); };
+      }(lease.id));
+      action.appendChild(button);
+      row.appendChild(holder);
+      row.appendChild(paths);
+      row.appendChild(workspace);
+      row.appendChild(expires);
+      row.appendChild(note);
+      row.appendChild(action);
+      body.appendChild(row);
+    }
+    table.appendChild(body);
+    tableRoot.appendChild(table);
+  }
+
+  function releaseLease(leaseId) {
+    var token = leasesAdminToken();
+    if (!token) {
+      setLeasesResult(t('leasesNeedToken'));
+      return;
+    }
+    rememberAdmin(token);
+    fetch('/api/admin/leases/' + encodeURIComponent(leaseId) + '/release', {
+      method: 'POST',
+      headers: adminHeaders(token),
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          setLeasesResult(errorText(body && body.error));
+          return;
+        }
+        setLeasesResult(t('leasesReleased'));
+        return loadLeases(true);
+      });
+    }).catch(function () {
+      setLeasesResult(t('writeFailed'));
+    });
+  }
+
   function optionalNumber(id) {
     var node = document.getElementById(id);
     var raw = node ? String(node.value || '').trim() : '';
@@ -4770,6 +5000,7 @@
       if (state.view === 'audit') loadAudit(true);
       if (state.view === 'meetings' && state.selectedMeeting) loadMeetingDetail(state.selectedMeeting.id, true);
       if (state.view === 'usage') loadUsage(true);
+      if (state.view === 'leases') loadLeases(true);
       render();
     }).catch(function () {
       state.online = false;
@@ -4787,7 +5018,7 @@
   function readView() {
     try {
       var stored = localStorage.getItem(VIEW_KEY);
-      if (stored === 'classic' || stored === 'office3d' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit' || stored === 'alerts' || stored === 'privacy' || stored === 'access' || stored === 'meetings' || stored === 'tasks' || stored === 'usage') return stored;
+      if (stored === 'classic' || stored === 'office3d' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit' || stored === 'alerts' || stored === 'privacy' || stored === 'access' || stored === 'meetings' || stored === 'tasks' || stored === 'usage' || stored === 'leases') return stored;
       return 'office';
     } catch (error) {
       return 'office';
@@ -4808,6 +5039,7 @@
     var meetingsOn = state.view === 'meetings';
     var tasksOn = state.view === 'tasks';
     var usageOn = state.view === 'usage';
+    var leasesOn = state.view === 'leases';
     var classic = document.getElementById('classic-view');
     var officeView = document.getElementById('office-view');
     var office3dView = document.getElementById('office3d-view');
@@ -4821,6 +5053,7 @@
     var meetingsView = document.getElementById('meetings-view');
     var tasksView = document.getElementById('tasks-view');
     var usageView = document.getElementById('usage-view');
+    var leasesView = document.getElementById('leases-view');
     if (classic) classic.hidden = !classicOn;
     if (officeView) officeView.hidden = !office;
     if (office3dView) office3dView.hidden = !office3d;
@@ -4834,6 +5067,7 @@
     if (meetingsView) meetingsView.hidden = !meetingsOn;
     if (tasksView) tasksView.hidden = !tasksOn;
     if (usageView) usageView.hidden = !usageOn;
+    if (leasesView) leasesView.hidden = !leasesOn;
     var officeBtn = document.getElementById('view-office');
     var office3dBtn = document.getElementById('view-office3d');
     var classicBtn = document.getElementById('view-classic');
@@ -4847,6 +5081,7 @@
     var meetingsBtn = document.getElementById('view-meetings');
     var tasksBtn = document.getElementById('view-tasks');
     var usageBtn = document.getElementById('view-usage');
+    var leasesBtn = document.getElementById('view-leases');
     if (officeBtn) officeBtn.setAttribute('aria-pressed', office ? 'true' : 'false');
     if (office3dBtn) office3dBtn.setAttribute('aria-pressed', office3d ? 'true' : 'false');
     if (classicBtn) classicBtn.setAttribute('aria-pressed', classicOn ? 'true' : 'false');
@@ -4860,12 +5095,13 @@
     if (meetingsBtn) meetingsBtn.setAttribute('aria-pressed', meetingsOn ? 'true' : 'false');
     if (tasksBtn) tasksBtn.setAttribute('aria-pressed', tasksOn ? 'true' : 'false');
     if (usageBtn) usageBtn.setAttribute('aria-pressed', usageOn ? 'true' : 'false');
+    if (leasesBtn) leasesBtn.setAttribute('aria-pressed', leasesOn ? 'true' : 'false');
     if (window.BotOffice) window.BotOffice.setActive(office);
     if (window.BotOffice3D) window.BotOffice3D.setActive(office3d);
   }
 
   function setView(view) {
-    state.view = view === 'classic' || view === 'office3d' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' || view === 'alerts' || view === 'privacy' || view === 'access' || view === 'meetings' || view === 'tasks' || view === 'usage' ? view : 'office';
+    state.view = view === 'classic' || view === 'office3d' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' || view === 'alerts' || view === 'privacy' || view === 'access' || view === 'meetings' || view === 'tasks' || view === 'usage' || view === 'leases' ? view : 'office';
     try {
       localStorage.setItem(VIEW_KEY, state.view);
     } catch (error) {
@@ -5156,7 +5392,9 @@
     var meetingsAdmin = document.getElementById('meetings-admin-token');
     var tasksAdmin = document.getElementById('tasks-admin-token');
     var usageAdmin = document.getElementById('usage-admin-token');
+    var leasesAdminField = document.getElementById('leases-admin-token');
     var token = modalAdmin ? modalAdmin.value.trim() : '';
+    if (!token && leasesAdminField) token = leasesAdminField.value.trim();
     if (!token && usageAdmin) token = usageAdmin.value.trim();
     if (!token && tasksAdmin) token = tasksAdmin.value.trim();
     if (!token && meetingsAdmin) token = meetingsAdmin.value.trim();
@@ -6054,6 +6292,15 @@
   var tasksFilterTag = document.getElementById('tasks-filter-tag');
   if (tasksFilterTag) tasksFilterTag.addEventListener('change', function () { loadTaskWall(); });
   document.getElementById('view-usage').addEventListener('click', function () { setView('usage'); loadUsage(); });
+  document.getElementById('view-leases').addEventListener('click', function () { setView('leases'); loadLeases(); });
+  var leasesRefresh = document.getElementById('leases-refresh');
+  if (leasesRefresh) leasesRefresh.addEventListener('click', function () { loadLeases(); });
+  var leasesAdmin = document.getElementById('leases-admin-token');
+  if (leasesAdmin) {
+    leasesAdmin.addEventListener('change', function () {
+      rememberAdmin(leasesAdmin.value.trim());
+    });
+  }
   var usageRefresh = document.getElementById('usage-refresh');
   if (usageRefresh) usageRefresh.addEventListener('click', function () { loadUsage(); });
   var usageAdmin = document.getElementById('usage-admin-token');

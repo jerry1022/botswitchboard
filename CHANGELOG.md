@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.27.0
+
+- File leases: bots call `lease_acquire` with repo-relative paths or simple globs before editing. Overlap with another bot returns a conflict listing holder, paths, and expiry. `lease_renew`, `lease_release`, and `lease_list` complete the flow. Pause and the kill switch freeze acquire/renew; existing leases stay until expiry or release. Dashboard **Leases / 檔案租約** lists active leases and lets an admin release one. Schema version 14.
+- 檔案租約：機器人在編輯前呼叫 `lease_acquire`，帶上相對路徑或簡單 glob。與其他機器人重疊會回傳衝突，列出持有者、路徑與到期時間。`lease_renew`、`lease_release`、`lease_list` 補齊流程。暫停與緊急停止會凍結取得／續約；既有租約會保留到到期或釋放。儀表板「檔案租約 / Leases」列出使用中的租約，管理員可釋放。資料庫結構版本 14。
+
 ## 0.26.0
 
 - Add Bot Town, passports, stories, mutual messages, team suggestions, a collaboration plaza and a shared Three.js scene. Add per-model usage and checkpoint handoff to approved agents. Update desktop dependencies.

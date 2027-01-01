@@ -792,6 +792,22 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     res.json(switchboard.usageDashboard());
   });
 
+  app.get('/api/leases', (_req, res) => {
+    res.setHeader('cache-control', 'no-store');
+    res.json(switchboard.listLeasesDashboard());
+  });
+
+  app.post('/api/admin/leases/:id/release', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const id = typeof req.params.id === 'string' ? req.params.id : '';
+      res.json(switchboard.adminReleaseLease(id));
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.get('/api/admin/usage/export', (req, res, next) => {
     try {
       res.setHeader('cache-control', 'no-store');
