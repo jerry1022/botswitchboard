@@ -496,6 +496,7 @@ describe('Studio', () => {
     expect(report.people[0]).toMatchObject({bot:'reader',xp:10});
     expect(report.skills[0]).toMatchObject({skill:'plan',wins:1});
     expect(report.totals).toMatchObject({created:2,done:1});
+    expect(report.benchmarks[0]).toMatchObject({samples:1});
     expect(store.studio.report(day,'other').usage).toHaveLength(0);
     await board.adminUpdateBoardTask(taskId,{action:'reopen'});
     await board.claimBoardTask('writer',taskId);

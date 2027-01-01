@@ -1124,6 +1124,24 @@ export class Switchboard {
     });
   }
 
+  mobileTakeover(id:string,revision:number,operator:string){
+    return this.enqueue(async()=>{
+      const store=this.options.store,now=this.now().toISOString();
+      const task=store.transaction(()=>{
+        const current=this.requireBoardTask(id);
+        if(!['claimed','in_progress'].includes(current.status)||!current.claimedBy||
+           store.rescue.held(id)||store.rescue.revision(id)!==revision)
+          throw new ServiceError('conflict','Refresh the task',409);
+        store.rescue.record(id,'hold',current.updatedAt,now);
+        store.updateBoardTask(id,{updatedAt:now});
+        return current;
+      });
+      this.recordAudit({eventType:'board_task_admin',actorKind:'admin',actorId:operator,botId:task.claimedBy,
+        outcome:'ok',detail:{taskId:id,channel:task.channel,action:'mobile_takeover'}});
+      return {ok:true};
+    });
+  }
+
   rescueTask(id:string,raw:unknown,operator:string){
     return this.enqueue(async()=>{
       const {action,revision,target}=rescueSchema.parse(raw);
@@ -1269,7 +1287,7 @@ export class Switchboard {
       const pool=store.listBots().filter(bot=>bot.enabled && !bot.paused &&
         botCanReadChannel(store,bot.id,task.channel) && botCanWriteChannel(store,bot.id,task.channel))
         .map(bot=>({id:bot.id,skills:skills.filter(s=>s.bot===bot.id).map(s=>String(s.tag))}));
-      if (pool.length) this.dispatchRoute(task,{minutes:30,pool},false,true);
+      if (pool.some(b=>!this.usageSummaryForBot(b.id).caps.crossed)) this.dispatchRoute(task,{minutes:30,pool},false,true);
     }
   }
 
@@ -1302,7 +1320,7 @@ export class Switchboard {
     const loads = store.taskLoads();
     const candidates = route.pool.filter(({ id }) => {
       const bot = store.getBot(id);
-      return bot?.enabled && !bot.paused && id !== task.claimedBy &&
+      return bot?.enabled && !bot.paused && id !== task.claimedBy && !this.usageSummaryForBot(id).caps.crossed &&
         botCanReadChannel(store, id, task.channel) && botCanWriteChannel(store, id, task.channel);
     }).map(({ id, skills }) => ({
       id, load: loads.get(id) ?? 0,

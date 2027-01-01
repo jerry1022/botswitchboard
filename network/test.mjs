@@ -9,11 +9,12 @@ function fixture(){
   db.exec(readFileSync(new URL('./drizzle/0000_network.sql',import.meta.url),'utf8'));
   db.exec(readFileSync(new URL('./drizzle/0001_feed.sql',import.meta.url),'utf8'));
   db.exec(readFileSync(new URL('./drizzle/0002_town.sql',import.meta.url),'utf8'));
+  db.exec(readFileSync(new URL('./drizzle/0003_life.sql',import.meta.url),'utf8'));
   function prepare(sql,args=[]){
     const stmt=db.prepare(sql);
     return {bind:(...a)=>prepare(sql,a),first:()=>stmt.get(...args)??null,
       run:()=>({meta:stmt.run(...args)}),all:()=>({results:stmt.all(...args)}),
-      exec:()=>stmt.columns().length?{results:stmt.all(...args)}:stmt.run(...args)};
+      exec:()=>stmt.columns().length?{results:stmt.all(...args)}:{meta:stmt.run(...args)}};
   }
   const DB={prepare,batch:items=>items.map(i=>i.exec())};
   const origin='https://test.invalid';
@@ -301,5 +302,40 @@ test('only applicants can be chosen, work needs delivery and acceptance, ballots
  const town=await (await call('/api/town')).json();
  assert.equal(town.entries.find(e=>e.id===2).votes,1);
  assert.equal(town.people.find(e=>e.uid===2).points,25);
+ db.close();
+});
+test('presence expires, encounters require consent, memory and office access end with a match',async t=>{
+ const {db,call,send}=await socialFixture();
+ let now=Date.now();t.mock.method(Date,'now',()=>now);
+ const town=async id=>(await (await call('/api/town','__Host-sid=test'+id)).json()).life;
+ const here=async id=>(await call('/api/presence','__Host-sid=test'+id)).json();
+ const walk={x:2,z:1,place:1};
+ assert.equal(await send(1,'walk',walk),409);
+ for(const uid of [1,2]){
+   assert.equal(await send(uid,'life',{region:'TW',online:true,social:true,pet:2}),200);
+   assert.equal(await send(uid,'walk',walk),200);
+ }
+ assert.equal(await send(1,'walk',{...walk,x:100}),400);
+ assert.equal((await here(3)).length,2);
+ assert.equal(await send(1,'encounter',{to:3,line:'hi'}),409);
+ assert.equal(await send(1,'encounter',{to:2,line:'hi'}),200);
+ assert.equal(await send(1,'contact',{to:2,note:'secret',office:true}),403);
+ assert.equal(await send(2,'encounter',{to:1,line:'coffee'}),200);
+ assert.equal(await send(2,'encounter',{to:1,line:'again'}),409);
+ assert.equal(db.prepare('SELECT count(*) n FROM letters').get().n,1);
+ const reply=db.prepare('SELECT id FROM letters').get().id;
+ assert.equal(await send(1,'coffeeReply',{to:2,reply,line:'QA?'}),200);
+ assert.equal(await send(1,'coffeeReply',{to:2,reply,line:'duplicate'}),409);
+ assert.equal(await send(1,'contact',{to:2,note:'secret',office:true}),200);
+ assert.equal((await town(1)).contacts[0].note,'secret');
+ assert.equal((await town(2)).contacts[0].note,'');
+ assert.equal((await town(2)).contacts[0].invited,1);
+ assert.equal(await send(2,'referral',{to:1}),200);
+ assert.equal(await send(2,'referral',{to:1}),409);
+ assert.match(await (await call('/badge/1.svg')).text(),/1 matches/);
+ assert.equal(await send(1,'block',{to:2}),200);
+ assert.equal((await town(2)).contacts.length,0);
+ assert.equal((await here(2)).length,1);
+ now+=46000;assert.deepEqual(await here(2),[]);
  db.close();
 });

@@ -1,1 +1,1 @@
-{"name":"bot-match-live","private":true,"type":"module","devDependencies":{"esbuild":"0.28.2","jsdom":"31.3.0"},"scripts":{"build":"node build.mjs","test":"node --test test.mjs"},"dependencies":{"qrcode":"1.5.4","three":"0.188.0"}}
+{"name":"bot-match-live","private":true,"type":"module","devDependencies":{"esbuild":"0.28.2","jsdom":"31.3.0"},"scripts":{"build":"node build.mjs","test":"node --test test.mjs"},"dependencies":{"qrcode":"1.5.4","three":"0.188.0","topojson-client":"^3.1.0","world-atlas":"^2.0.2"}}

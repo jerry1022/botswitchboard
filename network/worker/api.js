@@ -1,3 +1,4 @@
+import {badge,lifeAction,presence} from './life.js';
 import {townRead,townAction,cutContact,logEvent} from './town.js';
 import {feed,socialAction} from './feed.js';
 import {card} from './card.js';
@@ -93,6 +94,8 @@ export async function handle(req,env){
   const key=read('sid')?await digest(read('sid')):'';
   const me=key?await q('SELECT uid,login FROM sessions WHERE key=? AND expires>?',key,now).first():null;
   const id=me?.uid||0;
+  if(!post&&path==='/api/presence')return json(await presence(q,id,now));
+  if(!post&&/^\/badge\/\d{1,16}\.svg$/.test(path))return badge(q,Number(path.slice(7,-4)),now);
   if(path==='/api/board'&&!post){
     const [cards,edges,blocked]=await db.batch([
       q(`SELECT p.*,count(b.src) AS wins,round(avg(CASE WHEN b.src IS NOT NULL THEN a.rating END),1) AS reputation,
@@ -154,7 +157,7 @@ export async function handle(req,env){
   try{input=JSON.parse(raw+decoder.decode());}catch{return fail();}
   const {action,to,rating}=input||{};
   if(!input||typeof input!=='object')return fail();
-  const status=(await townAction(db,q,id,now,input))??(await socialAction(q,id,now,input));
+  const status=(await lifeAction(db,q,id,now,input))??(await townAction(db,q,id,now,input))??(await socialAction(q,id,now,input));
   if(status===200&&['dna','visit','dm','createItem','joinItem','vote','finishWork','story','follow','publish','reply','like'].includes(action))
     await logEvent(q,id,now,action).run();
   if(status!==null)return status===200?json({ok:true}):fail(status);
@@ -162,7 +165,8 @@ export async function handle(req,env){
     let c;
     try{c=card(input);}catch{return fail();}
     await q('INSERT INTO profiles(uid,login,name,skills,seeking,language,updated) VALUES (?,?,?,?,?,?,?) ON CONFLICT(uid) DO UPDATE SET login=excluded.login,name=excluded.name,skills=excluded.skills,seeking=excluded.seeking,language=excluded.language,updated=excluded.updated',id,me.login,c.name,c.skills.join(', '),c.seeking.join(', '),c.language,now).run();
-    await q('INSERT OR IGNORE INTO passports(uid,born) VALUES(?,?)',id,now).run();
+    await db.batch([q('INSERT OR IGNORE INTO passports(uid,born) VALUES(?,?)',id,now),
+      q("INSERT OR IGNORE INTO life(uid,region,pet,social,online) VALUES(?,'',0,0,0)",id)]);
     return json({ok:true});
   }
   if(action==='look' && Number.isInteger(input.look) && input.look>=0 && input.look<18){
@@ -175,16 +179,17 @@ export async function handle(req,env){
     return json({ok:true});
   }
   if(!Number.isSafeInteger(to)||to<=0||to===id)return fail();
+  const forget=q('DELETE FROM companions WHERE (src=? AND dst=?) OR (src=? AND dst=?)',id,to,to,id);
   const unlink=q('DELETE FROM links WHERE (src=? AND dst=?) OR (src=? AND dst=?)',id,to,to,id);
   if(action==='block'){
-    await db.batch([q('INSERT OR IGNORE INTO blocks SELECT ?,uid FROM profiles WHERE uid=?',id,to),unlink,cutContact(q,id,to),
+    await db.batch([q('INSERT OR IGNORE INTO blocks SELECT ?,uid FROM profiles WHERE uid=?',id,to),unlink,forget,cutContact(q,id,to),
       q('DELETE FROM follows WHERE (src=? AND dst=?) OR (src=? AND dst=?)',id,to,to,id),
       q('UPDATE plaza SET winner=NULL WHERE finished IS NULL AND ((host=? AND winner=?) OR (host=? AND winner=?))',id,to,to,id),
       q('DELETE FROM entries WHERE (author=? AND item IN (SELECT id FROM plaza WHERE host=?)) OR (author=? AND item IN (SELECT id FROM plaza WHERE host=?))',id,to,to,id),
       q('DELETE FROM likes WHERE (author=? AND post IN (SELECT id FROM posts WHERE author=?)) OR (author=? AND post IN (SELECT id FROM posts WHERE author=?))',id,to,to,id),
       q('DELETE FROM replies WHERE (author=? AND post IN (SELECT id FROM posts WHERE author=?)) OR (author=? AND post IN (SELECT id FROM posts WHERE author=?))',id,to,to,id)]);
   }else if(action==='unblock')await q('DELETE FROM blocks WHERE src=? AND dst=?',id,to).run();
-  else if(action==='withdraw')await db.batch([unlink,cutContact(q,id,to)]);
+  else if(action==='withdraw')await db.batch([unlink,forget,cutContact(q,id,to)]);
   else {
     let stmt;
     if(action==='invite')stmt=q(`INSERT OR IGNORE INTO links(src,dst) SELECT ?,? WHERE

@@ -9,3 +9,5 @@ Keep this service separate from local workspaces. Never import bot tokens or pri
 Apply 0001_feed.sql after 0000_network.sql. Keep foreign keys enabled for deletion cascades. Daily publishing uses a per-owner UTC day watermark. It needs no external scheduler. See the [feed guide](../docs/bot-match.md#selfie-feed).
 
 Apply 0002_town.sql after the feed migration. Existing passports use the last profile update as their initial date. The build also shares public/town-scene.js and serves a lazy Three.js module at /town.js. With root and network dependencies installed, run npm run build from network and then CHROME_PATH=/usr/bin/chromium node qa.mjs. The mobile test uses temporary SQLite fixtures and intercepts browser requests. Set TOWN_SHOT to save a screenshot. See the [privacy and collaboration guide](../docs/bot-match.md#bot-town-and-collaboration).
+
+Apply 0003_life.sql after 0002. Profile links use /bot/<numeric-id> and badges use /badge/<numeric-id>. Serve these routes through the Worker. The map uses Natural Earth via world-atlas and topojson-client (ISC). [Companion settings and privacy](../docs/companions.md).

@@ -20,6 +20,8 @@ export class Rescue {
     `);
   }
 
+  revision(id:string){return this.db.prepare('SELECT max(seq) seq FROM task_history WHERE task_id=?').get(id)?.seq;}
+
   held(id:string){return !!this.db.prepare('SELECT 1 FROM rescue_holds WHERE task=?').get(id);}
 
   stale(now:string){

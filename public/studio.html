@@ -94,6 +94,12 @@
 </article>
 <article><h2 data-zh="模型成本與健康檢查">Models &amp; health</h2>
 <p class="hint" data-zh="依已計價的用量估算每百萬 Token 成本。標記逾時、同名工作及超過七日活躍日均值兩倍的費用。">USD per million priced tokens. Flags stalled tasks, duplicate titles and spend above twice the recent active-day average.</p>
+<details><summary data-zh="30 日模型推薦與費用預測">30-day recommendations and cost forecast</summary>
+<label>Tokens <input id="forecast" type="number" min="1" max="1000000000" value="10000"></label>
+<label><span data-zh="技能標籤">Skill tag</span> <input id="match-tag" maxlength="32"></label>
+<p class="hint" data-zh="依交付率、樣本數、耗時及單價排序。★ 綜合推薦，↓ 預測最低價。用量由 Bot 回報。">Ranks delivery rate, sample size, elapsed time and cost. ★ overall, ↓ cheapest estimate. Self-reported usage.</p>
+<div id="suggestions"></div></details>
+<h3 data-zh="每日交付與每件平均費用">Daily deliveries and average cost per task</h3><div id="daily-ranks"></div>
 <div id="model-health"></div></article>
 <article><h2 data-zh="每日活動 · 最近 100 筆">Daily activity · last 100</h2><div id="events"></div></article>
 <article><h2 data-zh="記憶知識圖譜">Memory graph</h2><p data-zh="作者 → 最近五筆符合的記憶 → 命名空間" class="hint">Author → latest five matching memories → namespace</p>

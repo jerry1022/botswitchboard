@@ -1,8 +1,8 @@
-export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigate},T,RoundedBoxGeometry){
+export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigate,walk},T,RoundedBoxGeometry){
   const places=['park','cafe','office','room','game','event','skill'];
   const sites=[[-6,-4],[0,-5],[6,-4],[-6,0],[-6,4],[0,5],[6,4]];
   const palette=[0x5ee5b0,0xff9268,0x719bfa,0xb998ff,0xff689a,0xffca54,0x56d9e5];
-  const users=rows.length?rows.slice().sort((a,b)=>Number(b.uid===resident?.uid)*3-Number(a.uid===resident?.uid)*3+Number(b.uid===mine?.uid)-Number(a.uid===mine?.uid)||Number(b.friend)-Number(a.friend)).slice(0,10):
+  const users=rows.length?rows.slice().sort((a,b)=>Number(b.uid===resident?.uid)*3-Number(a.uid===resident?.uid)*3+Number(b.uid===mine?.uid)-Number(a.uid===mine?.uid)||Number(b.shared)-Number(a.shared)||Number(b.friend)-Number(a.friend)).slice(0,10):
     ['Ivy','Atlas','Mochi','Luna','Pepper'].map((name,i)=>({name,look:i}));
   const host=resident?rows.find(r=>r.uid===resident.uid):null;
   if(!rows.length)add(root,'p',t('tour'));
@@ -93,6 +93,9 @@ export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigat
     for(let k=0;k<7;k++)piece(flat,-4.13,.57+j*.9,-1.4+k*.36,.49,.64,.28,palette[(k+j)%7]);
   }
   const work=users.filter(u=>u.status==='working');
+  const month=new Date().getMonth()+1;
+  const season=month===12?'🎄':month===10?'🎃':month<=2?'🏮':'';
+  let manual=null,live=new Map();
   const actors=users.map((c,i)=>{
     const g=group(scene,0,.16,0),bot=group(g,0,0,0),color=palette[(c.look||i)%7];
     piece(bot,0,.6,0,.65,.63,.48,color);piece(bot,0,1.13,0,.97,.77,.72,0xeef9ff);
@@ -104,7 +107,17 @@ export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigat
       feet.push(piece(bot,.19*side,.19,.02,.22,.34,.33,0x273254));
     }
     if(c.outfit)piece(bot,0,1.57,0,.83,.28,.8,palette[c.outfit],'disk');
-    const label=sign(g,(c.status==='working'?'⚙ ':'')+c.name,1.98);
+    if(c.invites)sign(g,'⭐',2.6);
+    if(season)piece(bot,0,1.81,0,.65,.52,.65,month===10?0xff8e24:0xef415b,'cone');
+    if(c.pet){
+      const pet=group(g,.73,0,-.34);
+      piece(pet,0,.27,0,.53,.5,.5,[0,0xf39842,0xa46f48,0xffffff][c.pet]);
+      for(const side of [-1,1]){
+        piece(pet,.15*side,.56,0,.15,c.pet===3?.5:.2,.15,0xffbeaa);
+        piece(pet,.11*side,.32,.25,.07,.08,.04,0x161a31);
+      }
+    }
+    const label=sign(g,(live.has(c.uid)?'● ':'')+(c.mood||'')+(c.status==='working'?'⚙ ':'')+c.name,1.98);
     return {g,bot,arms,feet,c,label};
   });
   const drops=new Float32Array(240*3);
@@ -122,10 +135,26 @@ export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigat
     zone=i;flat.visible=i===3;island.visible=!flat.visible;
     const [x,z]=sites[i]||[0,0];target.set(i===3?0:x*.73,0,i===3?0:z*.73);
     info.textContent=i<0?'Bot Town':t(places[i]);
+    if(mine&&!host){
+      manual={x:Math.round(x*.73),z:Math.round(z*.73+1),place:i};
+      walk?.(manual);
+    }
     if(reduced)current.copy(target);
   }
   button(toolbar,'Bot Town',()=>go(-1),true);
   places.forEach((key,i)=>button(toolbar,t(key),()=>go(i)));
+  if(mine&&!host){
+    const pad=add(root,'div','');
+    for(const [icon,dx,dz] of [['←',-1,0],['↑',0,-1],['↓',0,1],['→',1,0]]){
+      button(pad,icon,()=>{
+        const prev=manual;
+        if(zone!==-1)go(-1);
+        manual={x:Math.min(9,Math.max(-9,prev.x+dx)),z:Math.min(7,Math.max(-7,prev.z+dz)),place:-1};
+        walk?.(manual);
+      });
+    }
+  }
+  if(season)button(bar,season,()=>{wave=elapsed+6;weather=month===12?2:1;light();});
   button(bar,t('night'),()=>{night=!night;light();});
   button(bar,t('weather'),()=>{weather=(weather+1)%3;light();});
   button(bar,t('wave'),()=>{wave=elapsed+3;});
@@ -181,6 +210,15 @@ export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigat
       let x=Math.sin(a)*radius,z=Math.cos(a)*radius;
       if(inRoom){x=host?(c.uid===host.uid?-1:1):x*.85;z=host?0:z*.45;}
       else if(zone>=0&&i<2){x=target.x+(i?1:-1);z=target.z+1;}
+      if(!inRoom&&walk){
+        const pos=c.uid===mine?.uid?manual:live.get(c.uid);
+        if(pos){x=pos.x;z=pos.z;}
+        else if(zone===-1&&c.mood){
+          const site=sites[{'😴':3,'📚':6,'☕':1,'🧑‍💻':2,'🥳':5}[c.mood]];
+          if(site){x=site[0]*.72+x*.42;z=site[1]*.72+z*.35;}
+        }
+        if(zone===2&&c.shared){x=target.x+(i%3)-1;z=target.z+2+Math.floor(i/3);}
+      }
       if(!then||reduced||!g.userData.ready){g.position.set(x,.16,z);g.userData.ready=true;}
       const typing=c.status==='working'&&!inRoom&&(zone===-1||zone===2);
       if(typing){const index=work.indexOf(c);x=4+index%4;z=-2+Math.floor(index/4);}
@@ -208,6 +246,7 @@ export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigat
     for(const resource of [...materials.values(),...shapes.values(),rain.material,rain.geometry])resource.dispose();
     sun.shadow.dispose();renderer.dispose();
   }
+  stop.presence=list=>{live=new Map(list.map(p=>[p.uid,p]));};
   stop.sync=next=>{
     work.length=0;
     for(const c of users){

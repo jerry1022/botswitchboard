@@ -167,6 +167,34 @@ export class Studio {
     return {from,until,...wakes,...recovery};
   }
 
+  benchmarks(end:string,channel:string){
+    // One sample per task and reporting bot/model. A transfer away counts as a missed delivery.
+    return this.db.prepare(`WITH samples AS (
+      SELECT t.id,u.bot,coalesce(m.model,'—') model,t.tags,
+        max(CASE WHEN h.status='done' AND h.owner=u.bot THEN 1 ELSE 0 END) delivered,
+        max(unixepoch(h.at)-unixepoch(t.created_at)) seconds
+      FROM usage_events u JOIN board_tasks t ON t.id=u.task
+        JOIN task_history h ON h.task_id=t.id AND h.status IN ('done','canceled') AND h.at<?
+        LEFT JOIN usage_models m ON m.bot=u.bot AND m.event_id=u.event_id
+      WHERE u.at>=date(?,'-30 days') AND u.at<? AND (?='' OR t.channel=?)
+      GROUP BY t.id,u.bot,m.model
+    ), prices AS (
+      SELECT u.bot,coalesce(m.model,'—') model,
+        sum(u.micros)*1.0/nullif(sum(u.input+u.output),0) price
+      FROM usage_events u JOIN board_tasks t ON t.id=u.task LEFT JOIN usage_models m
+        ON u.bot=m.bot AND u.event_id=m.event_id
+      WHERE u.at>=date(?,'-30 days') AND u.at<? AND u.micros IS NOT NULL AND (?='' OR t.channel=?)
+      GROUP BY u.bot,m.model
+    )
+    SELECT s.bot,s.model,count(*) samples,round(avg(delivered)*100) success,
+      round(avg(CASE WHEN delivered THEN seconds END)) seconds,p.price,
+      (SELECT group_concat(DISTINCT j.value) FROM samples z,json_each(z.tags) j
+       WHERE z.bot=s.bot AND z.model=s.model AND z.delivered) skills
+    FROM samples s LEFT JOIN prices p ON p.bot=s.bot AND p.model=s.model
+    GROUP BY s.bot,s.model ORDER BY success DESC,samples DESC LIMIT 100`)
+      .all(end,end,end,channel,channel,end,end,channel,channel);
+  }
+
   report(day: string, channel: string) {
     const start = day + 'T00:00:00.000Z';
     const end = new Date(Date.parse(start) + 86400000).toISOString();
@@ -220,13 +248,23 @@ export class Studio {
       FROM active a LEFT JOIN task_routes r ON r.task_id=a.id
       WHERE NOT EXISTS(SELECT 1 FROM rescue_holds WHERE task=a.id) AND (stale OR duplicate)
       LIMIT 100`).all(channel,channel);
+    const dailyRanks=this.db.prepare(`WITH done AS (
+       SELECT DISTINCT t.id,t.title,t.claimed_by bot,t.result_summary result
+       FROM board_tasks t WHERE t.status='done' AND t.completed_at>=? AND t.completed_at<?
+       AND t.claimed_by IS NOT NULL AND (?='' OR t.channel=?)
+    ), cost AS (
+       SELECT task,sum(micros) micros FROM usage_events GROUP BY task HAVING count(*)=count(micros)
+    )
+    SELECT d.bot,count(*) delivered,CASE WHEN count(*)=count(c.micros) THEN avg(c.micros)/1e6 END perTask
+    FROM done d LEFT JOIN cost c ON c.task=d.id GROUP BY d.bot ORDER BY delivered DESC,d.bot`)
+      .all(start,end,channel,channel);
     const spikes=this.db.prepare(`WITH spend AS (
         SELECT u.bot,substr(u.at,1,10) d,sum(u.micros)/1e6 cost FROM usage_events u
         JOIN board_tasks t ON t.id=u.task WHERE u.at>=date(?,'-7 days') AND u.at<? AND u.micros IS NOT NULL
         AND (?='' OR t.channel=?) GROUP BY u.bot,d)
       SELECT bot, max(CASE WHEN d=? THEN cost END) today,avg(CASE WHEN d<? THEN cost END) baseline
       FROM spend GROUP BY bot HAVING count(*)>=3 AND today>2*baseline AND today>0`).all(start,end,channel,channel,day,day);
-    return { day, channel, usage, models, warnings, spikes, events, totals, people, skills, flows,
+    return { day, channel, dailyRanks, benchmarks:this.benchmarks(end,channel), usage, models, warnings, spikes, events, totals, people, skills, flows,
       projects: this.db.prepare('SELECT DISTINCT channel FROM board_tasks ORDER BY channel').all() };
   }
 }

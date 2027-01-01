@@ -94,6 +94,15 @@ function photo(other){
     button($('studio'),t('story')+' · 24 h',()=>act('story',null,{body:caption.value.trim()||'📷',look:selected()}));
     add($('studio'),'p','').id='photo-error';
   }
+  if(!other){
+    const panel=add($('studio'),'details','');
+    add(panel,'summary','AI · Stable Diffusion WebUI (localhost)');
+    const prompt=add(panel,'code','');
+    const scenes=['cafe','park','office','festival'];
+    prompt.textContent='botswitchboard lab selfie "'+(c?.wins?'proud':'curious')+'" "'+scenes[(c?.look||0)%4]+'" portrait.png';
+    const help=add(panel,'a',' GitHub ↗');
+    help.href='https://github.com/jerry1022/botswitchboard/blob/main/docs/companions.md';
+  }
   $('picture').showModal();
 }
 function render(){
@@ -108,6 +117,8 @@ function render(){
   if(board.me)button($('actions'),t('profile')+' · @'+board.me.login,edit,true);
   button($('actions'),t('selfie'),()=>photo(),!self);
   if(self)button($('actions'),t('passport'),()=>hub.passport(self));
+  if(self&&tab==='town')button($('actions'),t('life'),hub.settings);
+  if(self&&tab==='discover')button($('actions'),t('circle'),hub.circle);
   if(tab==='discover')button($('actions'),t('team'),hub.buildTeam);
   $('query').hidden=['feed','town','plaza'].includes(tab);
   if(tab==='feed'){wall.show();return;}
@@ -115,6 +126,7 @@ function render(){
   root.replaceChildren();
   if(tab==='town'){hub.town();return;}
   if(tab==='plaza'){hub.plaza();return;}
+  if(tab==='top')hub.daily(root);
   if(tab==='top')add(root,'p',t('rank'));
   let count=0,rank=0;
   for(const c of board.cards){
@@ -180,7 +192,8 @@ async function refresh(force=false){
     if(!townRes.ok)throw Error();
     next.town=await townRes.json();
     const people=new Map(next.town.people.map(p=>[p.uid,p]));
-    next.cards=next.cards.map(c=>({...c,...people.get(c.uid)}));
+    const pets=new Map(next.town.life.pets.map(p=>[p.uid,p]));
+    next.cards=next.cards.map(c=>({...c,...people.get(c.uid),...pets.get(c.uid)}));
     if(n!==seq)return;
     if(board?.me&&next.me)for(const c of next.cards){
       if(c.lastLetter&&c.lastLetter>(board.cards.find(old=>old.uid===c.uid)?.lastLetter||0))
@@ -199,7 +212,7 @@ async function refresh(force=false){
     if(changed||force===true)render();
     if(!opened){
       opened=true;
-      const profile=board.cards.find(c=>c.uid===Number(new URLSearchParams(location.search).get('bot')));
+      const profile=board.cards.find(c=>c.uid===Number(new URLSearchParams(location.search).get('bot')||location.pathname.split('/')[2]));
       if(profile)hub.passport(profile);
     }
     if(board.me&&!stream){stream=new EventSource('/api/events');stream.onmessage=refresh;}
