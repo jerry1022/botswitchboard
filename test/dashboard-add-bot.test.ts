@@ -145,7 +145,7 @@ describe('dashboard Add Bot modal', () => {
     expect(source).toContain("preset_label_claude_desktop: 'Claude Desktop'");
     expect(source).toContain('PRESET_GROUP_ORDER');
     expect(source).toContain("gemini: 'v-gemini'");
-    expect(source).toContain("'gemini', 'custom'");
+    expect(source).toContain("'gemini'].concat(Object.keys(vendorNames), ['custom'])");
   });
 
   it.skipIf(!chrome)('lists Gemini CLI in the Add Bot platform selector and preset tabs', { timeout: 45000 }, async () => {
@@ -156,6 +156,8 @@ describe('dashboard Add Bot modal', () => {
       nodes.map((node) => ({ value: (node as HTMLOptionElement).value, label: node.textContent })),
     );
     expect(options.some((option) => option.value === 'gemini' && option.label === 'Gemini CLI (Gemini Agent)')).toBe(true);
+    expect(options).toContainEqual({value:'deepseek',label:'DeepSeek'});
+    expect(options.at(-1)?.value).toBe('custom');
     await page.fill('#bot-admin-token', adminToken);
     await page.fill('#bot-id', 'gemini-dash');
     await page.fill('#bot-name', 'Gemini Dash');
