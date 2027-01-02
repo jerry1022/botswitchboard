@@ -1,3 +1,4 @@
+import {pullReview} from './pull-review.js';
 import { guestReview, ownerReviews } from './deliveries.js';
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, readFileSync, readdirSync, renameSync, unlinkSync, lstatSync } from 'node:fs';
@@ -86,6 +87,7 @@ export function mobileService(db:DatabaseSync, board:Switchboard,dir:string,work
       next();
     },express.json({limit:'16kb'}));
   ownerReviews(app,db);
+  const reviews=pullReview(app);
   const snapshots=()=>readdirSync(output).filter(n=>/^snapshot-\d{13}\.db$/.test(n)).sort();
   function snapshot(now=Date.now()) {
     const name='snapshot-'+now+'.db';
@@ -108,7 +110,7 @@ export function mobileService(db:DatabaseSync, board:Switchboard,dir:string,work
     const info=board.overview();
     const pending=db.prepare("SELECT id,bot_id AS botId,action,summary FROM approvals WHERE status='pending' ORDER BY created_at DESC LIMIT 100").all();
     const rescue=res.locals.user.role==='viewer'?undefined:{cards:board.rescueCards(),stats:board.rescueStats()};
-    res.json({workspace,rescue,user:res.locals.user,bots:info.bots.map(({id,name,paused,lastSeenAt})=>({id,name,paused,lastSeenAt})),
+    res.json({workspace,rescue,reviews:reviews&&res.locals.user.role==='owner',user:res.locals.user,bots:info.bots.map(({id,name,paused,lastSeenAt})=>({id,name,paused,lastSeenAt})),
       paused:info.killSwitch.wakesPaused,approvals:pending,publicKey:keys.publicKey,
       tasks:db.prepare("SELECT id,title,status,claimed_by AS owner,channel,(SELECT max(seq) FROM task_history WHERE task_id=board_tasks.id) revision FROM board_tasks ORDER BY updated_at DESC LIMIT 40").all(),
       cost:db.prepare("SELECT sum(micros)/1e6 AS usd FROM usage_events WHERE at>=date('now')").get()?.usd,

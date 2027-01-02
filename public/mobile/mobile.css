@@ -28,3 +28,4 @@ textarea{font:inherit;display:block;background:#17253a;color:inherit;border:1px 
 #rescues details{margin:12px 0;padding:12px;background:#0c1320;border-radius:12px}
 #rescues summary{color:#80f6d4;cursor:pointer}
 #rescues details p{margin:6px 0;white-space:pre-wrap}
+#pull-view pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#11223b;padding:12px;color:#d1f6ee}#pull-view{overflow-wrap:anywhere}

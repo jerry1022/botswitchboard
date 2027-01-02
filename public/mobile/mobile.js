@@ -254,6 +254,7 @@ if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catc
 $('push').disabled=!supported;
 function signOut(){
   generation++;
+  $('pull-view').replaceChildren();
   token='';
   $('key').value='';
   $('login').hidden=false;
@@ -385,6 +386,7 @@ async function refresh(){
     ...edit?['approved','rejected'].map(d=>action(d==='approved'?t('批准','Approve'):t('拒絕','Reject'),
       ()=>api('approvals/'+encodeURIComponent(a.id),{decision:d}))):[])));
   if(!approvals.length)$('approvals').textContent=t('目前沒有待審項目','All caught up');
+  $('pull-panel').hidden=!data.reviews;
   $('admin').hidden=user.role!=='owner';
   if(user.role==='owner'){
     const [accounts,items]=await Promise.all([api('users'),api('deliveries')]);
@@ -468,6 +470,32 @@ $('invite').onsubmit=async e=>{
     setTimeout(()=>{if($('issued').textContent===issued.token)$('issued').textContent='';},60000);
     await refresh();
   }catch{fail();}
+};
+$('pull-form').onsubmit=async e=>{
+  e.preventDefault();
+  const view=$('pull-view'),path='pull/'+$('pull-id').value,session=token;
+  view.replaceChildren();
+  try{
+    const pr=await api(path);
+    if(session!==token||!token)return;
+    const title=document.createElement('h3');
+    title.textContent=pr.repo+' · '+pr.title+' · '+pr.head.slice(0,10);
+    view.append(title);
+    for(const [label,url] of [['GitHub ↗',pr.url],[t('網站預覽','Site preview')+' ↗',pr.preview]]){
+      if(!url)continue;
+      const link=document.createElement('a');link.href=url;link.textContent=label;link.rel='noopener noreferrer';link.target='_blank';
+      view.append(link,document.createElement('br'));
+    }
+    for(const file of pr.files){
+      const box=document.createElement('details'),label=document.createElement('summary'),patch=document.createElement('pre');
+      label.textContent=file.name;patch.textContent=file.patch||'—';box.append(label,patch);view.append(box);
+    }
+    if(pr.complete)view.append(action(t('核准 PR','Approve PR')+' '+pr.repo+' #'+path.split('/')[1]+' · '+pr.head.slice(0,10),async()=>{
+      await api(path,{head:pr.head,base:pr.base,repo:pr.repo,approve:true});
+      view.textContent='✓ '+pr.head;
+    }));
+    else view.append(document.createTextNode(t('部分差異未顯示，請到 GitHub 檢查','Partial diff. Review on GitHub.')));
+  }catch{view.textContent=t('無法取得 PR','PR unavailable');}
 };
 run($('backup'),()=>api('backup',{}));
 run($('push'),async()=>{

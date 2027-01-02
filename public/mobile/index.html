@@ -31,6 +31,7 @@
 <input id="version" required maxlength="60" aria-label="Version" placeholder="版本 / Version">
 <textarea id="content" required maxlength="3000" rows="4" aria-label="Content" placeholder="交付內容 / Content"></textarea>
 <button data-en="Create private link">建立專用連結</button></form><output id="share"></output><div id="reviews"></div></details>
+<details id="pull-panel" hidden><summary>GitHub PR</summary><form id="pull-form"><input id="pull-id" type="number" min="1" required placeholder="PR #"><button data-en="Review">檢查</button></form><div id="pull-view"></div></details>
 <form id="invite"><input id="name" aria-label="Name" placeholder="User ID" pattern="[a-z][a-z0-9_\-]{0,39}" required>
 <select id="role"><option value="viewer" data-en="Viewer">唯讀</option><option value="operator" data-en="Operator">操作員</option></select><button data-en="Create account">建立帳號</button></form>
 <output id="issued"></output><div id="users"></div><p id="last"></p>

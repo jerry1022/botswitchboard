@@ -345,3 +345,32 @@ it('lets only the owner immediately hold a current task and resume from its resc
   expect((await a.api('rescue/'+id,a.owner,{revision:card.revision,action:'resume'})).status).toBe(200);
   await a.board.updateBoardTask(a.bot,{taskId:id,status:'done'});
 });
+
+it('requires an owner, a complete diff and current commits to approve a configured PR',async()=>{
+  vi.stubEnv('BSB_REVIEW_TOKEN','fixture-only');
+  vi.stubEnv('BSB_REVIEW_REPO','example/project');
+  const original=globalThis.fetch;
+  let posts=0,head='a'.repeat(40),complete=true;
+  const base='b'.repeat(40);
+  try{
+    const a=await fixture();
+    const op=await (await a.api('users',a.owner,{name:'op',role:'operator'})).json();
+    vi.stubGlobal('fetch',async(url:string,options:RequestInit)=>{
+      if(!String(url).startsWith('https://api.github.com/'))return original(url,options);
+      if(url.endsWith('/reviews')){
+        posts++;expect(JSON.parse(String(options.body)).commit_id).toBe(head);
+        return Response.json({state:'APPROVED',commit_id:head});
+      }
+      if(url.includes('/files?'))return Response.json([{filename:'x',changes:1,patch:complete?'+x':undefined}]);
+      return Response.json({state:'open',draft:false,title:'Fix',changed_files:1,head:{sha:head},base:{sha:base,repo:{full_name:'example/project'}}});
+    });
+    expect((await a.api('pull/8',op.token)).status).toBe(403);
+    const data=await (await a.api('pull/8')).json();
+    expect(data.complete).toBe(true);expect(JSON.stringify(data)).not.toContain('fixture-only');
+    const body={repo:data.repo,base,head,approve:true};
+    complete=false;expect((await a.api('pull/8',a.owner,body)).status).toBe(409);
+    complete=true;head='c'.repeat(40);expect((await a.api('pull/8',a.owner,body)).status).toBe(409);
+    expect((await a.api('pull/8',a.owner,{...body,head})).status).toBe(200);
+    expect(posts).toBe(1);
+  }finally{vi.unstubAllGlobals();vi.unstubAllEnvs();}
+});

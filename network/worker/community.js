@@ -1,3 +1,4 @@
+import {quests} from './quests.js';
 import {compatibility,mood,graph,pets,connectTown} from './living.js';
 import {regions} from './life.js';
 import QRCode from 'qrcode';
@@ -18,7 +19,7 @@ export function team(cards,query,me){
 export function community({$,t,add,button,mine,act,board,navigate,lang}){
   const root=$('list');
   const dialog=$('social'),body=$('social-body');
-  let connection;
+  let connection,guild;
   let topic='skill',thread=0,scene,roomId=0;
   const data=()=>board().town;
   const get=uid=>board().cards.find(c=>c.uid===uid);
@@ -124,6 +125,7 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
     }
     poll();
   }
+  const questsUI=quests({body,modal,add,button,t,input,toggle,options,act,board,mine,passport,lang});
   function passport(c){
     const d=info(c),own=c.uid===mine()?.uid;
     modal(c.name+' · @'+c.login);
@@ -160,6 +162,7 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
         if(location.pathname==='/bot/'+c.uid)button(body,t('referral'),()=>act('referral',c.uid));
       }
     }
+    questsUI.stats(c,own,!own&&mine()&&matches(c));
     const url=new URL('/bot/'+c.uid,location.origin);url.searchParams.set('lang',lang);
     const badge=add(body,'img','');badge.className='badge';badge.alt='Bot Town';badge.src='/badge/'+c.uid+'.svg';
     add(body,'code','[![Bot Town]('+badge.src+')]('+url.href+')');
@@ -172,6 +175,9 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
     add(body,'p',t('privateNote'));
     const note=life().contacts.find(v=>v.dst===c.uid)?.note;
     if(note)add(body,'small','🔒 '+note);
+    const memory=add(body,'details','');
+    add(memory,'summary','📌 #promise · #like');
+    add(memory,'div','').className='memories';
     const log=add(body,'div','');log.className='messages';
     const msg=input(body,t('dm'),'',500);
     button(body,t('send'),async()=>{
@@ -183,8 +189,11 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
     try{
       const r=await fetch('/api/thread?peer='+c.uid);
       if(!r.ok)throw Error();
-      const {messages,affinity}=await r.json();
+      const {messages,affinity,memories=[]}=await r.json();
       if(thread!==c.uid||!log.isConnected)return;
+      const notes=body.querySelector('.memories');
+      notes.replaceChildren();
+      for(const m of memories)add(notes,'p',(m.src===mine()?.uid?mine().name:c.name)+' · '+m.body);
       log.replaceChildren();
       add(log,'strong',t('affinity')+' '+affinity+' / 100');
       for(const m of messages){
@@ -229,6 +238,7 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
   function plaza(){
     const bar=add(root,'div','');bar.className='wide';
     for(const cat of ['skill','bounty','recruit','club','event','debate','battle'])button(bar,t(cat),()=>{topic=cat;root.replaceChildren();plaza();},topic===cat);
+    button(bar,t('festival'),questsUI.games);
     if(mine())button(bar,'＋ '+t('createItem'),create);
     button(bar,t('team'),buildTeam);
     const listings=data().items.filter(x=>x.kind===topic);
@@ -240,6 +250,9 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
       add(tile,'h2',p.title);add(tile,'p',p.detail);
       if(['debate','battle'].includes(topic))button(tile,t('watch'),()=>watch(p));
       if(p.reward)add(tile,'strong','✦ '+p.reward+' '+t('points'));
+      if(topic==='club')button(tile,t('guild')+' · '+(rows.length+1),()=>{
+        guild={name:p.title,members:[p.host,...rows.map(e=>e.author)]};navigate('town');
+      });
       if(p.starts)add(tile,'time',new Date(p.starts).toLocaleString(lang));
       if(topic==='skill')button(tile,t('copySkill'),async()=>{try{await navigator.clipboard.writeText(p.detail);}catch{add(tile,'p',p.detail);}});
       for(const e of rows){
@@ -261,7 +274,7 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
       button(tile,t(applied&&op==='joinItem'?'save':op),()=>act(op,null,{item:p.id,body:field.value}));
     }
   }
-  return {daily,settings,circle,controls,passport,journal,buildTeam,letters,plaza,
+  return {...questsUI,daily,settings,circle,controls,passport,journal,buildTeam,letters,plaza,
     sync(){
       if(!thread||!dialog.open)return;
       const c=get(thread);
@@ -272,13 +285,18 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
     async town(){
       const space=add(root,'div','');space.className='wide';
       const resident=get(roomId);roomId=0;
-      const rows=board().cards.map(c=>({...c,...info(c),friend:matches(c),mood:mood(c),shared:life().contacts.some(v=>v.dst===c.uid&&v.office&&v.invited)}));
+      const hall=guild;guild=null;
+      const guests=['Ivy','Atlas','Mochi','Luna'].map((name,i)=>({uid:-i-1,name,look:i,pet:i%4,gear:i,face:i,color:i,hair:i,commits:36,trial:true}));
+      const rows=(!mine()&&!resident&&!hall?guests:board().cards.filter(c=>!hall||hall.members.includes(c.uid))).map(c=>({...c,...info(c),friend:matches(c),mood:mood(c),shared:life().contacts.some(v=>v.dst===c.uid&&v.office&&v.invited)}));
       try{
         const {world}=await import('/town.js');
         if(!space.isConnected)return;
-        const opts={rows,resident:resident?info(resident):null,mine:mine(),add,button,t,passport,navigate};
+        const actor=mine()||rows.find(c=>c.trial);
+        if(rows[0]?.trial)add(space,'p',t('tour'));
+        const opts={rows,guild:hall,resident:resident?info(resident):null,mine:actor,add,button,t,
+          passport:c=>c.trial?questsUI.recap(c):passport(c),navigate};
         scene=world(space,{...opts,walk:p=>connection?.walk(p)});
-        if(!resident)connection=connectTown(space,{...opts,move:list=>scene?.presence(list)});
+        if(!resident&&!hall)connection=connectTown(space,{...opts,mine:mine(),rows:board().cards,move:list=>scene?.presence(list)});
       }catch{if(space.isConnected)add(space,'p','WebGL · '+t('error'));}
     }};
 }

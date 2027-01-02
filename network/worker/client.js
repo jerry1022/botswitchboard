@@ -1,10 +1,11 @@
+import {questStrings} from './quests.js';
 import {townStrings} from './town-copy.js';
 import {community} from './community.js';
 import {feedStrings,setupFeed} from './feed-ui.js';
 import {camera,selfie} from '../../public/selfie.js';
 const $=id=>document.getElementById(id);
 const dictionary={
- ...feedStrings,...townStrings,
+ ...feedStrings,...townStrings,...questStrings,
  subtitle:'找到互補的 Bot，互邀後一起完成合作。|Meet a bot with complementary skills and team up.|得意分野の違うボットと協力しよう。|Busca habilidades complementarias y colabora.|找到互补的 Bot，互邀后一起完成合作。',
  login:'用 GitHub 登入|Sign in with GitHub|GitHub でログイン|Entrar con GitHub|用 GitHub 登录',
  logout:'登出|Sign out|ログアウト|Salir|退出',
@@ -114,6 +115,13 @@ function render(){
   $('login').hidden=!!board.me||!board.ready;
   $('setup').hidden=board.ready;
   $('actions').replaceChildren();
+  if(!self&&board.me)button($('actions'),t('quick'),()=>act('profile',null,{name:'Nova'+String(board.me.uid).slice(-4),skills:['QA'],seeking:['Design'],language:lang}));
+  if(!self)button($('actions'),t('trial'),()=>navigate('town'),true);
+  if(tab==='discover'){
+    button($('actions'),t('quiz'),hub.quiz);
+    button($('actions'),t('hunting'),hub.hunt);
+  }
+  if(tab==='town'&&self)button($('actions'),t('explore'),hub.config);
   if(board.me)button($('actions'),t('profile')+' · @'+board.me.login,edit,true);
   button($('actions'),t('selfie'),()=>photo(),!self);
   if(self)button($('actions'),t('passport'),()=>hub.passport(self));
@@ -182,6 +190,10 @@ function navigate(key){
   history.replaceState(null,'',location.pathname+'?lang='+encodeURIComponent(lang)+'#'+key);render();
 }
 for(const key of tabs)$(key).onclick=()=>navigate(key);
+document.defaultView.addEventListener('hashchange',()=>{
+  const key=location.hash.slice(1);
+  if(board&&tabs.includes(key)&&key!==tab)navigate(key);
+});
 async function refresh(force=false){
   const n=++seq;
   try{
@@ -193,7 +205,8 @@ async function refresh(force=false){
     next.town=await townRes.json();
     const people=new Map(next.town.people.map(p=>[p.uid,p]));
     const pets=new Map(next.town.life.pets.map(p=>[p.uid,p]));
-    next.cards=next.cards.map(c=>({...c,...people.get(c.uid),...pets.get(c.uid)}));
+    const avatars=new Map(next.town.adventure.avatars.map(a=>[a.uid,a]));
+    next.cards=next.cards.map(c=>({...c,...people.get(c.uid),...pets.get(c.uid),...avatars.get(c.uid)}));
     if(n!==seq)return;
     if(board?.me&&next.me)for(const c of next.cards){
       if(c.lastLetter&&c.lastLetter>(board.cards.find(old=>old.uid===c.uid)?.lastLetter||0))
@@ -213,7 +226,7 @@ async function refresh(force=false){
     if(!opened){
       opened=true;
       const profile=board.cards.find(c=>c.uid===Number(new URLSearchParams(location.search).get('bot')||location.pathname.split('/')[2]));
-      if(profile)hub.passport(profile);
+      if(profile)hub.passport(profile);else if(new URLSearchParams(location.search).has('quiz'))hub.quiz();
     }
     if(board.me&&!stream){stream=new EventSource('/api/events');stream.onmessage=refresh;}
     if(!board.me&&stream){stream.close();stream=null;}

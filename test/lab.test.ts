@@ -22,6 +22,10 @@ it('isolates branches, detects conflicting commits and produces clean verificati
     }
     commit(root,'base');
     expect(lab('split','../bad').status).not.toBe(0);
+    const point=JSON.parse(lab('save').stdout);
+    commit(root,'work');
+    expect(lab('restore',point.id).status).toBe(0);
+    expect(JSON.parse(lab('save').stdout).commit).toBe(point.commit);
     const result=lab('split','alpha','beta');
     expect(result.status,result.stderr).toBe(0);
     for(const plan of JSON.parse(result.stdout))commit(plan.path,plan.branch);
@@ -50,5 +54,24 @@ it('requests robot art from loopback only and preserves existing files',async()=
     const args=['proud','cafe',output];
     expect((await portrait(args,request)).bytes).toBeGreaterThan(32);
     await expect(portrait(args,request)).rejects.toMatchObject({code:'EEXIST'});
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+it('keeps the blind key separate, estimates unique context and returns failed work for repair',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'bsb-eval-'));
+  try{
+    const {blind,compact,report}=await import(new URL('../bin/night.js',import.meta.url).href);
+    const prompt=join(dir,'prompt'),key=join(dir,'mapping');
+    writeFileSync(prompt,'one\ntwo\none\n');
+    expect(compact([prompt,'2']).body).toBe('one\ntwo');
+    const answers=await blind([prompt,key,'first','second'],async(url:string)=>{
+      expect(url).toBe('http://127.0.0.1:11434/api/generate');
+      return Response.json({response:'example',eval_count:10});
+    });
+    expect(answers).toEqual([{label:'A',answer:'example'},{label:'B',answer:'example'}]);
+    const call=async(tool:string,args:unknown)=>({tool,args});
+    const evidence={commit:'a',passed:false,commandHash:'abcd',stderrHash:'123',stdoutHash:'456'};
+    expect(await report('x',evidence,call)).toMatchObject({tool:'board_task_update',args:{task_id:'x',failure:'verify.abcd',checkpoint:{tests:['123']}}});
+    expect(await report('x',{...evidence,passed:true},call)).toMatchObject({args:{status:'done'}});
   }finally{rmSync(dir,{recursive:true,force:true});}
 });

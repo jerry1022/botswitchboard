@@ -15,9 +15,12 @@ export const usageSchema = z.object({
 export const resumeSchema = z.object({
   progress: z.string().trim().min(1).max(2000),
   next: z.string().trim().min(1).max(1000),
+  decisions:z.array(z.string().trim().min(1).max(240)).max(8).optional(),
+  tests:z.array(z.string().trim().min(1).max(160)).max(8).optional(),
   files: z.array(z.string().max(256)).max(20).optional(),
 }).strict();
 export type Progress = {
+  failure?:string;
   unavailable?: 'quota' | 'outage';
   resultSummary?: string;
   usage?: z.infer<typeof usageSchema>;
@@ -37,6 +40,9 @@ export const workflowSchema = z.object({
 export class Studio {
   constructor(private db: DatabaseSync) {
     db.exec(`
+      CREATE TABLE IF NOT EXISTS task_failures(
+        task TEXT REFERENCES board_tasks(id) ON DELETE CASCADE, author TEXT, code TEXT, at TEXT, attempts INTEGER,
+        PRIMARY KEY(task,author,code));
       CREATE TABLE IF NOT EXISTS usage_events(
         bot TEXT, event_id TEXT, task TEXT REFERENCES board_tasks(id), at TEXT,
         input INTEGER, output INTEGER, micros INTEGER, estimated INTEGER,
@@ -126,6 +132,21 @@ export class Studio {
 
   }
 
+  priorFailures(task:BoardTask){
+    return this.db.prepare(`SELECT f.code,sum(f.attempts) attempts,max(f.at) last
+      FROM task_failures f JOIN board_tasks t ON t.id=f.task
+      WHERE t.channel=? AND (t.id=? OR EXISTS(SELECT 1 FROM json_each(t.tags) a
+      JOIN json_each(?) b ON a.value=b.value)) GROUP BY f.code ORDER BY last DESC LIMIT 5`)
+      .all(task.channel,task.id,JSON.stringify(task.tags));
+  }
+
+  failed(id:string,author:string,code:string,at:string){
+    const r=this.db.prepare(`INSERT INTO task_failures VALUES(?,?,?,?,1)
+      ON CONFLICT(task,author,code) DO UPDATE SET at=excluded.at,attempts=attempts+1 RETURNING attempts`)
+      .get(id,author,code,at);
+    return Number(r?.attempts);
+  }
+
   save(task: BoardTask, author: string, at: string, progress: Progress) {
     if (progress.usage) {
       const u = usageSchema.parse(progress.usage);
@@ -151,7 +172,11 @@ export class Studio {
     const rows = this.db.prepare('SELECT * FROM task_resume WHERE task IN (SELECT value FROM json_each(?))')
       .all(JSON.stringify(active.map(t => t.id)));
     const byId = new Map(rows.map(r => [r.task, { author: r.author, at: r.at, ...JSON.parse(String(r.snapshot)) }]));
-    return tasks.map(t => byId.has(t.id) ? { ...t, resume: byId.get(t.id) } : t);
+    return tasks.map(t=>{
+      if(t.claimedBy!==actor||!['claimed','in_progress'].includes(t.status))return t;
+      const prior=this.priorFailures(t);
+      return {...t,...(byId.has(t.id)?{resume:byId.get(t.id)}:{}),...(prior.length?{priorFailures:prior}:{})};
+    });
   }
 
   // Workspace totals for a rolling seven-day window. Recovery is counted

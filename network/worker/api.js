@@ -1,3 +1,5 @@
+import {adventureAction,forgetTrips,pulse} from './adventure.js';
+import {directory,socket} from './bridge.js';
 import {badge,lifeAction,presence} from './life.js';
 import {townRead,townAction,cutContact,logEvent} from './town.js';
 import {feed,socialAction} from './feed.js';
@@ -30,7 +32,7 @@ export async function handle(req,env){
   const post=req.method==='POST';
   // The manifest requires a URL even when webhook delivery is disabled. Never process payloads.
   if(path==='/github-hook'&&post)return new Response(null,{status:204});
-  if(post && req.headers.get('origin')!==u.origin)return fail(403);
+  if(post && req.headers.get('origin')!==u.origin && !(path==='/a2a'&&!req.headers.has('origin')))return fail(403);
   if(!post && req.method!=='GET')return fail(405);
   const config=await q('SELECT client,secret FROM app WHERE id=1').first();
   if(post || ['/login','/callback','/register'].includes(path)){
@@ -40,6 +42,8 @@ export async function handle(req,env){
     if(limit.n>40)return fail(429);
     if(limit.n===1)await q('DELETE FROM limits WHERE minute<?',minute-1).run();
   }
+  const publicDirectory=await directory(q,req,u);
+  if(publicDirectory)return publicDirectory;
   if(path==='/setup'&&!post){
     if(config)return redirect('/');
     const state=token();
@@ -94,6 +98,8 @@ export async function handle(req,env){
   const key=read('sid')?await digest(read('sid')):'';
   const me=key?await q('SELECT uid,login FROM sessions WHERE key=? AND expires>?',key,now).first():null;
   const id=me?.uid||0;
+  if(!post&&path==='/api/world')return socket(req,q,key,id);
+  if(!post&&path==='/api/board')await pulse(db,q,now);
   if(!post&&path==='/api/presence')return json(await presence(q,id,now));
   if(!post&&/^\/badge\/\d{1,16}\.svg$/.test(path))return badge(q,Number(path.slice(7,-4)),now);
   if(path==='/api/board'&&!post){
@@ -157,7 +163,7 @@ export async function handle(req,env){
   try{input=JSON.parse(raw+decoder.decode());}catch{return fail();}
   const {action,to,rating}=input||{};
   if(!input||typeof input!=='object')return fail();
-  const status=(await lifeAction(db,q,id,now,input))??(await townAction(db,q,id,now,input))??(await socialAction(q,id,now,input));
+  const status=(await adventureAction(db,q,id,now,input))??(await lifeAction(db,q,id,now,input))??(await townAction(db,q,id,now,input))??(await socialAction(q,id,now,input));
   if(status===200&&['dna','visit','dm','createItem','joinItem','vote','finishWork','story','follow','publish','reply','like'].includes(action))
     await logEvent(q,id,now,action).run();
   if(status!==null)return status===200?json({ok:true}):fail(status);
@@ -182,14 +188,14 @@ export async function handle(req,env){
   const forget=q('DELETE FROM companions WHERE (src=? AND dst=?) OR (src=? AND dst=?)',id,to,to,id);
   const unlink=q('DELETE FROM links WHERE (src=? AND dst=?) OR (src=? AND dst=?)',id,to,to,id);
   if(action==='block'){
-    await db.batch([q('INSERT OR IGNORE INTO blocks SELECT ?,uid FROM profiles WHERE uid=?',id,to),unlink,forget,cutContact(q,id,to),
+    await db.batch([q('INSERT OR IGNORE INTO blocks SELECT ?,uid FROM profiles WHERE uid=?',id,to),unlink,forget,...forgetTrips(q,id,to),cutContact(q,id,to),
       q('DELETE FROM follows WHERE (src=? AND dst=?) OR (src=? AND dst=?)',id,to,to,id),
       q('UPDATE plaza SET winner=NULL WHERE finished IS NULL AND ((host=? AND winner=?) OR (host=? AND winner=?))',id,to,to,id),
       q('DELETE FROM entries WHERE (author=? AND item IN (SELECT id FROM plaza WHERE host=?)) OR (author=? AND item IN (SELECT id FROM plaza WHERE host=?))',id,to,to,id),
       q('DELETE FROM likes WHERE (author=? AND post IN (SELECT id FROM posts WHERE author=?)) OR (author=? AND post IN (SELECT id FROM posts WHERE author=?))',id,to,to,id),
       q('DELETE FROM replies WHERE (author=? AND post IN (SELECT id FROM posts WHERE author=?)) OR (author=? AND post IN (SELECT id FROM posts WHERE author=?))',id,to,to,id)]);
   }else if(action==='unblock')await q('DELETE FROM blocks WHERE src=? AND dst=?',id,to).run();
-  else if(action==='withdraw')await db.batch([unlink,forget,cutContact(q,id,to)]);
+  else if(action==='withdraw')await db.batch([unlink,forget,...forgetTrips(q,id,to),cutContact(q,id,to)]);
   else {
     let stmt;
     if(action==='invite')stmt=q(`INSERT OR IGNORE INTO links(src,dst) SELECT ?,? WHERE
@@ -201,6 +207,8 @@ export async function handle(req,env){
     else return fail();
     if(!(await stmt.run()).meta.changes)return fail(409);
     if(action==='invite'){
+      await q(`INSERT OR IGNORE INTO keepsakes(uid,peer,since) SELECT a.src,a.dst,? FROM links a JOIN links b ON b.src=a.dst AND b.dst=a.src
+        WHERE (a.src=? AND a.dst=?) OR (a.src=? AND a.dst=?)`,Math.floor(now/86400000),id,to,to,id).run();
       // Optional templated greeting, sent once for each consenting account.
       await db.batch([logEvent(q,id,now,'invite'),q(`INSERT INTO letters(src,dst,body,at,greeting)
         SELECT a.src,a.dst,'👋',?,1 FROM links a JOIN links b ON b.src=a.dst AND b.dst=a.src

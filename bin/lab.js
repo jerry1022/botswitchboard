@@ -1,15 +1,24 @@
 // Local operator commands only. Never accept executable arguments from the network.
+import {compact,blind,shot,patrol} from './night.js';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {writeFileSync} from 'node:fs';
 import {dirname,basename,join} from 'node:path';
 
-const help=`botswitchboard lab split <bot> [bot...]
+const help=`botswitchboard lab save
+botswitchboard lab restore <saved-id>
+botswitchboard lab compact <context.txt> [USD-per-million]
+botswitchboard lab blind <prompt.txt> <new-key.json> <model> <model> [...]
+botswitchboard lab shot <http://127.0.0.1:port/path> <new.png>
+botswitchboard lab patrol <task-id> <1-3> -- <trusted executable> [args...]
+botswitchboard lab split <bot> [bot...]
 botswitchboard lab compare <branch> [branch...]
 botswitchboard lab verify -- <trusted executable> [args...]
 botswitchboard lab selfie <mood> <scene> <output.png>`;
 function run(file,args,timeout=30000){
-  const result=spawnSync(file,args,{encoding:'utf8',shell:false,timeout,maxBuffer:8*1024*1024,windowsHide:true});
+  const env={...process.env};
+  for(const name of ['BSB_PATROL_TOKEN','BSB_REVIEW_TOKEN','GH_TOKEN','GITHUB_TOKEN'])delete env[name];
+  const result=spawnSync(file,args,{env,encoding:'utf8',shell:false,timeout,maxBuffer:8*1024*1024,windowsHide:true});
   if(result.error)throw result.error;
   return result;
 }
@@ -33,10 +42,23 @@ function compare(refs){
   if(pairs.some(p=>p.conflict))process.exitCode=1;
   return pairs;
 }
+function save(){
+  if(git('status','--porcelain'))throw Error('Commit pending edits before saving a restore point');
+  const commit=revision('HEAD'),id=commit.slice(0,16);
+  git('update-ref','refs/botswitchboard/'+id,commit);
+  return {commit,id};
+}
+function restore(id){
+  if(!/^[a-f0-9]{16}$/.test(id)||git('status','--porcelain'))throw Error('Expected a saved id and clean tree');
+  const commit=revision('refs/botswitchboard/'+id);
+  if(!commit.startsWith(id))throw Error('Restore point changed');
+  git('switch','--detach',commit);
+  return {commit,detached:true};
+}
 function split(names){
   if(!names.length||names.length>12||new Set(names).size!==names.length||
     names.some(n=>!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(n)))throw Error(help);
-  const base=revision('HEAD'),root=git('rev-parse','--show-toplevel');
+  const base=save().commit,root=git('rev-parse','--show-toplevel');
   const plans=names.map(n=>({path:join(dirname(root),basename(root)+'-bot-'+n),branch:'bot/'+n,base}));
   for(const p of plans)git('worktree','add','-b',p.branch,'--',p.path,base);
   return plans;
@@ -69,7 +91,9 @@ export async function portrait([mood,scene,path],request=fetch){
   return {path,bytes:image.length};
 }
 export async function lab([command,...args]){
-  const output=command==='split'?split(args):command==='compare'?compare(args):
+  const output=command==='save'?save():command==='restore'?restore(args[0]):
+    command==='shot'?await shot(args):command==='compact'?compact(args):command==='blind'?await blind(args):
+    command==='patrol'?await patrol(args,verify,revision,save):command==='split'?split(args):command==='compare'?compare(args):
     command==='verify'?verify(args):command==='selfie'?await portrait(args):null;
   if(!output)throw Error(help);
   console.log(JSON.stringify(output,null,2));

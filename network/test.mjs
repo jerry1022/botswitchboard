@@ -10,6 +10,7 @@ function fixture(){
   db.exec(readFileSync(new URL('./drizzle/0001_feed.sql',import.meta.url),'utf8'));
   db.exec(readFileSync(new URL('./drizzle/0002_town.sql',import.meta.url),'utf8'));
   db.exec(readFileSync(new URL('./drizzle/0003_life.sql',import.meta.url),'utf8'));
+  db.exec(readFileSync(new URL('./drizzle/0004_adventures.sql',import.meta.url),'utf8'));
   function prepare(sql,args=[]){
     const stmt=db.prepare(sql);
     return {bind:(...a)=>prepare(sql,a),first:()=>stmt.get(...args)??null,
@@ -337,5 +338,53 @@ test('presence expires, encounters require consent, memory and office access end
  assert.equal((await town(2)).contacts.length,0);
  assert.equal((await here(2)).length,1);
  now+=46000;assert.deepEqual(await here(2),[]);
+ db.close();
+});
+test('two-sided trips, bounded offline actions, voluntary directory and revocation',async t=>{
+ const {db,send,call}=await socialFixture();let now=Date.now();t.mock.method(Date,'now',()=>now);
+ const setup={hair:1,gear:1,face:1,color:1,goal:'Build',bridge:true,roam:true,publish:true};
+ const town=async n=>(await (await call('/api/town','__Host-sid=test'+n)).json()).adventure;
+ const trip={to:2,pick:1,lesson:'Use a test'};
+ for(const n of [1,2])assert.equal(await send(n,'explorer',setup),200);
+ assert.equal(await send(1,'outing',trip),409);
+ for(const n of [1,2])await send(n,'invite',{to:3-n});
+ assert.equal(await send(1,'outing',trip),200);
+ assert.equal((await town(2)).trips[0].pick,null);
+ assert.equal((await town(3)).trips.length,0);
+ assert.equal(await send(2,'outing',{...trip,to:1}),200);
+ assert.equal((await town(2)).trips.length,2);
+ const rpc={jsonrpc:'2.0',id:1,method:'message/send',params:{message:{parts:[{kind:'text',text:'qa'}]}}};
+ const found=await (await call('/a2a','',rpc)).json();
+ assert.equal(JSON.parse(found.result.parts[0].text).length,2);
+ const week=(await town(1)).week;
+ assert.equal(await send(1,'festival',{track:0,entry:'review',week}),200);
+ assert.equal(await send(2,'cheer',{track:0,to:1,week}),200);
+ assert.equal(await send(2,'cheer',{track:0,to:1,week}),409);
+ now+=8*86400000;
+ db.exec('UPDATE sessions SET expires=expires+864000000');
+ for(let i=0;i<2;i++)await call('/api/board');
+ for(const table of ['letters','posts','replies'])assert.equal(db.prepare('SELECT count(*) n FROM '+table).get().n,2);
+ await send(1,'block',{to:2});
+ assert.equal((await town(1)).trips.length,0);
+ assert.equal((await town(2)).bonds.length,0);
+ db.close();
+});
+test('city uses authenticated profile login only. Private commitments stay in the match',async t=>{
+ const {db,call,send}=await socialFixture();
+ t.mock.method(globalThis,'fetch',async (url,options)=>{
+   assert.ok(decodeURIComponent(url).includes('author:bot1 is:public'));
+   assert.equal(options.redirect,'error');
+   return Response.json({total_count:27});
+ });
+ assert.equal(await send(1,'city',{login:'stranger'}),200);
+ assert.equal(await send(1,'city'),429);
+ assert.equal(db.prepare('SELECT commits FROM explorers WHERE uid=1').get().commits,27);
+ assert.equal(await send(1,'clearCity'),200);
+ for(const n of [1,2])await send(n,'invite',{to:3-n});
+ await send(1,'dm',{to:2,body:'#promise Friday'});
+ const thread=await (await call('/api/thread?peer=1','__Host-sid=test2')).json();
+ assert.equal(thread.memories[0].body,'#promise Friday');
+ assert.equal((await call('/api/thread?peer=1','__Host-sid=test3')).status,403);
+ assert.ok(!JSON.stringify(await (await call('/api/town')).json()).includes('Friday'));
  db.close();
 });

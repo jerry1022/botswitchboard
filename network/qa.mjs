@@ -22,6 +22,7 @@ db.exec('INSERT INTO links(src,dst) VALUES(1,2),(2,1)');
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/chromium',args:['--no-sandbox','--enable-unsafe-swiftshader']});
 try{
  const p=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+ let guest=false;
  const errors=[];
  p.on('pageerror',e=>{errors.push(e.message);console.log(e.message);});
  p.on('console',e=>{if(e.type()==='error')console.log(e.text().slice(0,180));});
@@ -29,7 +30,7 @@ try{
     const req=route.request(),url=new URL(req.url());
     if(url.origin!=='https://test.invalid')return route.abort();
     if(url.pathname==='/api/events')return route.fulfill({status:204});
-    const result=await worker.fetch(new Request(url,{headers:{...req.headers(),cookie:'__Host-sid=test1'},method:req.method(),body:req.postData()}),{DB});
+    const result=await worker.fetch(new Request(url,{headers:{...req.headers(),cookie:guest?'':'__Host-sid=test1'},method:req.method(),body:req.postData()}),{DB});
     await route.fulfill({status:result.status,headers:Object.fromEntries(result.headers),body:Buffer.from(await result.arrayBuffer())});
  });
  p.setDefaultTimeout(15000);
@@ -39,6 +40,25 @@ try{
  await p.waitForTimeout(1400);
  if(process.env.TOWN_SHOT)await p.screenshot({path:process.env.TOWN_SHOT,fullPage:true});
  await p.locator('.atlas').waitFor();
+ const before=await p.locator('.world').elementHandle();
+ await p.getByText('探險設定',{exact:true}).click();
+ await p.locator('#social select').first().selectOption('2');
+ await p.locator('#social input').first().fill('Ship a robot');
+ await p.locator('#social .primary').click();
+ await p.waitForSelector('#social',{state:'hidden'});
+ assert.equal(db.prepare('SELECT hair FROM explorers WHERE uid=1').get().hair,2);
+ await before.waitForElementState('hidden');
+ await p.locator('.atlas').waitFor();
+ await p.getByText('🎥',{exact:true}).click();
+ await p.locator('button.stick').click({position:{x:45,y:20}});
+ await p.goto('https://test.invalid/bot/2?lang=zh-TW');
+ await p.getByText('雙人默契挑戰',{exact:true}).click();
+ await p.locator('#social input').fill('Commit early');
+ await p.getByText('🌳',{exact:true}).click();
+ await p.waitForSelector('#social',{state:'hidden'});
+ assert.equal(db.prepare('SELECT lesson FROM outings WHERE src=1').get().lesson,'Commit early');
+ await p.goto('https://test.invalid/?lang=zh-TW#town');
+ await p.waitForSelector('.world');
  await p.getByText('生活設定',{exact:true}).click();
  await p.locator('#social select').first().selectOption('1');
  await p.locator('#social select').last().selectOption('2');
@@ -95,6 +115,24 @@ try{
    await p.waitForSelector('#list article');
    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);
  }
+ await p.goto('https://test.invalid/?lang=zh-TW&quiz=0');
+ for(const icon of ['🗺️','🔭','🛫'])await p.getByText(icon,{exact:true}).click();
+ await p.getByText(/100%/).waitFor();
+ await p.keyboard.press('Escape');
+ await p.click('#plaza');
+ await p.getByText('每週 AI 運動會',{exact:true}).click();
+ await p.locator('#social input').first().fill('Test my idea');
+ await p.locator('#social-body button').first().click();
+ await p.waitForSelector('#social',{state:'hidden'});
+ assert.equal(db.prepare('SELECT entry FROM festival WHERE uid=1').get().entry,'Test my idea');
+ await p.goto('https://test.invalid/?lang=zh-TW#town');
+ await p.locator('.world').waitFor();
+ guest=true;
+ await p.reload();
+ await p.getByText('觀光模式 · 虛構角色',{exact:true}).waitFor();
+ await p.getByText('Ivy',{exact:true}).first().click();
+ await p.getByText(/回顧影院/).waitFor();
+ await p.keyboard.press('Escape');
  assert.deepEqual(errors,[]);
  console.log('Town mobile QA passed');
 }finally{await browser.close();db.close();}

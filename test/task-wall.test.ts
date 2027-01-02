@@ -219,6 +219,29 @@ describe('task wall service rules', () => {
 });
 
 describe('task wall mcp, rest, and audit', () => {
+  it('executes a local patrol against the actual MCP task owner',async()=>{
+    const {base,board}=await boot();
+    const {id}=await board.createBoardTask('writer',{title:'Patrol'});
+    await board.claimBoardTask('writer',id);
+    const {patrol}=await import(new URL('../bin/night.js',import.meta.url).href);
+    const oldUrl=process.env.BSB_PATROL_URL,oldToken=process.env.BSB_PATROL_TOKEN,oldCode=process.exitCode;
+    const oldPreview=process.env.BSB_PATROL_PREVIEW;
+    try{
+      process.env.BSB_PATROL_TOKEN='token-writer-wall';
+      process.env.BSB_PATROL_URL=base+'/mcp';
+      delete process.env.BSB_PATROL_PREVIEW;
+      const result=await patrol([id,'1','--','node'],()=>({passed:true,commit:'abc',stdoutHash:'xyz',unchanged:true}),
+        ()=>'abc',()=>({commit:'abc'}));
+      expect(result.runs).toHaveLength(1);
+      expect((await board.getBoardTask('writer',id)).status).toBe('done');
+    }finally{
+      process.exitCode=oldCode;
+      for(const [key,value] of Object.entries({BSB_PATROL_URL:oldUrl,BSB_PATROL_TOKEN:oldToken,BSB_PATROL_PREVIEW:oldPreview})){
+        if(value===undefined)delete process.env[key];else process.env[key]=value;
+      }
+    }
+  });
+
   it('exposes MCP tools, REST admin writes, and signed audit rows', async () => {
     const { base, store } = await boot();
     const writer = await connect(base, 'token-writer-wall');
@@ -374,6 +397,20 @@ describe('Task Wall routing', () => {
   }
 
   const pool = [{ id: 'reader', skills: [] }, { id: 'writer', skills: ['API'] }];
+
+  it('hands off a repeated failure with decisions, then holds unrouted work',async()=>{
+    const {board,store}=fixture();
+    const {id}=await board.createBoardTask('writer',{title:'Retry',tags:['api']});
+    await board.routeBoardTask(id,{minutes:4,pool});
+    const input={taskId:id,failure:'test.timeout',checkpoint:{progress:'timed out',next:'review',decisions:['reuse DB'],tests:['test A']}};
+    for(let i=0;i<3;i++)await board.updateBoardTask('writer',input);
+    const [task]=await board.listBoardTasks('reader',{claimedBy:'me'});
+    expect(task).toMatchObject({id,resume:{decisions:['reuse DB']},priorFailures:[{code:'test.timeout',attempts:3}]});
+    const other=await board.createBoardTask('writer',{title:'Manual'});
+    await board.claimBoardTask('writer',other.id);
+    for(let i=0;i<3;i++)await board.updateBoardTask('writer',{...input,taskId:other.id});
+    expect(store.rescue.held(other.id)).toBe(true);
+  });
 
   it('moves a checkpoint on reported quota only inside the configured route and records model spend', async()=>{
     const {board,store}=fixture();
