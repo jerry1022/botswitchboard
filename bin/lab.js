@@ -2,10 +2,13 @@
 import {compact,blind,shot,patrol} from './night.js';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {writeFileSync} from 'node:fs';
+import {readFileSync,lstatSync,writeFileSync} from 'node:fs';
 import {dirname,basename,join} from 'node:path';
 
-const help=`botswitchboard lab save
+const help=`botswitchboard lab timeline [ref]
+botswitchboard lab fork <ref> <branch>
+botswitchboard lab repair <tracked-text-file> -- <trusted executable> [args...]
+botswitchboard lab save
 botswitchboard lab restore <saved-id>
 botswitchboard lab compact <context.txt> [USD-per-million]
 botswitchboard lab blind <prompt.txt> <new-key.json> <model> <model> [...]
@@ -90,8 +93,40 @@ export async function portrait([mood,scene,path],request=fetch){
   writeFileSync(path,image,{flag:'wx',mode:0o600});
   return {path,bytes:image.length};
 }
+function timeline([ref]){
+  if(!ref)return git('log','-30','--first-parent','--format=%H %cs %s').split('\n');
+  return git('show','--no-ext-diff','--no-textconv','--format=fuller',revision(ref),'--');
+}
+function fork([ref,name]){
+  if(!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(name||''))throw Error(help);
+  save();
+  const commit=revision(ref);
+  git('switch','-c','bot/'+name,commit);
+  return {commit,branch:'bot/'+name};
+}
+function repair([path,separator,exe,...args]){
+  if(!path||separator!=='--'||!exe||path.includes('..')||!/^\w[\w./-]*$/.test(path))throw Error(help);
+  const point=save();
+  git('ls-files','--error-unmatch','--',path);
+  const stat=lstatSync(path);
+  if(!stat.isFile()||stat.nlink!==1||stat.size>1024*1024)throw Error(help);
+  const before=readFileSync(path,'utf8');
+  if(/[\x00\ufffd]/.test(before))throw Error(help);
+  const after=before.split(/\r?\n/).map(line=>line.trimEnd()).join(before.includes('\r\n')?'\r\n':'\n').trimEnd()+(before.includes('\r\n')?'\r\n':'\n');
+  if(before===after)return {...point,changed:false};
+  writeFileSync(path,after);
+  let passed=false;
+  try{
+    passed=run(exe,args,600000).status===0&&revision('HEAD')===point.commit;
+    if(!passed)process.exitCode=1;
+  }finally{
+    if(lstatSync(path).ino!==stat.ino||readFileSync(path,'utf8')!==after)throw Error('File changed during verification. Inspect manually.');
+    if(!passed)writeFileSync(path,before);
+  }
+  return {...point,changed:passed,passed};
+}
 export async function lab([command,...args]){
-  const output=command==='save'?save():command==='restore'?restore(args[0]):
+  const output=command==='timeline'?timeline(args):command==='fork'?fork(args):command==='repair'?repair(args):command==='save'?save():command==='restore'?restore(args[0]):
     command==='shot'?await shot(args):command==='compact'?compact(args):command==='blind'?await blind(args):
     command==='patrol'?await patrol(args,verify,revision,save):command==='split'?split(args):command==='compare'?compare(args):
     command==='verify'?verify(args):command==='selfie'?await portrait(args):null;

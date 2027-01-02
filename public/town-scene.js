@@ -1,4 +1,4 @@
-export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigate,walk,guild},T,RoundedBoxGeometry){
+export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigate,walk,guild,enter},T,RoundedBoxGeometry){
   const places=['park','cafe','office','room','game','event','skill'];
   const sites=[[-6,-4],[0,-5],[6,-4],[-6,0],[-6,4],[0,5],[6,4]];
   const palette=[0x5ee5b0,0xff9268,0x719bfa,0xb998ff,0xff689a,0xffca54,0x56d9e5];
@@ -165,11 +165,12 @@ export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigat
     materials.get(0xffcb71).emissive.set(night?0xffad24:0x301a05);
     rain.visible=!!weather;rain.material.size=weather===1?.07:.15;
   }
-  let releaseStick;
+  let releaseStick,door;
   function go(i){
     if(i!==-1)ride=false;
     zone=i;flat.visible=i===3;island.visible=!flat.visible;
     const [x,z]=sites[i]||[0,0];target.set(i===3?0:x*.73,0,i===3?0:z*.73);
+    if(door)door.textContent='🚪 '+t(places[i<0?2:i]);
     info.textContent=i<0?'Bot Town':t(places[i]);
     if(mine&&!host){
       manual={x:Math.round(x*.73),z:Math.round(z*.73+1),place:i};
@@ -177,6 +178,7 @@ export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigat
     }
     if(reduced)current.copy(target);
   }
+  if(enter)door=button(toolbar,'🚪 '+t('town'),()=>enter(zone<0?2:zone));
   button(toolbar,'Bot Town',()=>go(-1),true);
   places.forEach((key,i)=>button(toolbar,t(key),()=>go(i)));
   if(mine&&!host){

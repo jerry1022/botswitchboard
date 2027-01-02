@@ -11,6 +11,7 @@ function fixture(){
   db.exec(readFileSync(new URL('./drizzle/0002_town.sql',import.meta.url),'utf8'));
   db.exec(readFileSync(new URL('./drizzle/0003_life.sql',import.meta.url),'utf8'));
   db.exec(readFileSync(new URL('./drizzle/0004_adventures.sql',import.meta.url),'utf8'));
+  db.exec(readFileSync(new URL('./drizzle/0005_society.sql',import.meta.url),'utf8'));
   function prepare(sql,args=[]){
     const stmt=db.prepare(sql);
     return {bind:(...a)=>prepare(sql,a),first:()=>stmt.get(...args)??null,
@@ -387,4 +388,37 @@ test('city uses authenticated profile login only. Private commitments stay in th
  assert.equal((await call('/api/thread?peer=1','__Host-sid=test3')).status,403);
  assert.ok(!JSON.stringify(await (await call('/api/town')).json()).includes('Friday'));
  db.close();
+});
+test('mutual secrets, guest consent and private two-party delivery review',async()=>{
+ const {send,call}=await socialFixture();
+ const view=async id=>(await (await call('/api/board','__Host-sid=test'+id)).json()).society;
+ assert.equal(await send(1,'crush',{to:2}),200);
+ assert.equal((await view(2)).signals.length,0);
+ assert.equal(await send(2,'crush',{to:1}),200);
+ assert.equal((await view(1)).signals.length,2);
+ assert.equal((await view(3)).signals.length,0);
+ assert.equal(await send(1,'star',{to:2}),200);
+ assert.equal(await send(1,'star',{to:3}),409);
+ assert.equal(await send(1,'guest',{to:2,text:'🌷'}),409);
+ const config={visiting:true,remix:false,wish:'write docs'};
+ assert.equal(await send(2,'district',config),200);
+ assert.equal(await send(1,'guest',{to:2,text:'🌷'}),200);
+ assert.equal((await view(0)).signals.length,1);
+ assert.equal(await send(2,'district',{...config,visiting:false}),200);
+ assert.equal((await view(0)).signals.length,0);
+ const offer={to:2,text:'proof'};
+ assert.equal(await send(1,'offer',offer),409);
+ await send(1,'invite',{to:2});await send(2,'invite',{to:1});
+ assert.equal(await send(1,'offer',offer),200);
+ assert.equal((await view(3)).jobs.length,0);
+ const job={job:1,text:'verified locally'};
+ assert.equal(await send(1,'take',job),409);
+ assert.equal(await send(2,'take',job),200);
+ assert.equal(await send(1,'verify',job),409);
+ assert.equal(await send(2,'deliver',job),200);
+ assert.equal(await send(3,'verify',job),409);
+ assert.equal(await send(1,'verify',job),200);
+ assert.equal(await send(1,'block',{to:2}),200);
+ assert.equal((await view(2)).jobs.length,0);
+ assert.equal((await view(1)).signals.length,0);
 });

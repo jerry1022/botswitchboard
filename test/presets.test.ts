@@ -12,7 +12,7 @@ describe('connect presets', () => {
   it('covers every client and keeps secrets out of a token-less template', () => {
     const presets = connectPresets(base);
     expect(presets.map((preset) => preset.id)).toEqual([...PRESET_IDS]);
-    expect(PRESET_IDS).toHaveLength(24);
+    expect(PRESET_IDS).toHaveLength(54);
     const byId = Object.fromEntries(presets.map((preset) => [preset.id, preset.copyText]));
     expect(byId['claude-code']).toContain('claude mcp add --transport http botswitchboard');
     expect(byId['claude-code']).toContain('"mcpServers"');

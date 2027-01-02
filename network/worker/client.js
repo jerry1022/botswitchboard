@@ -1,3 +1,4 @@
+import {districtStrings} from './district.js';
 import {questStrings} from './quests.js';
 import {townStrings} from './town-copy.js';
 import {community} from './community.js';
@@ -5,7 +6,7 @@ import {feedStrings,setupFeed} from './feed-ui.js';
 import {camera,selfie} from '../../public/selfie.js';
 const $=id=>document.getElementById(id);
 const dictionary={
- ...feedStrings,...townStrings,...questStrings,
+ ...districtStrings,...feedStrings,...townStrings,...questStrings,
  subtitle:'找到互補的 Bot，互邀後一起完成合作。|Meet a bot with complementary skills and team up.|得意分野の違うボットと協力しよう。|Busca habilidades complementarias y colabora.|找到互补的 Bot，互邀后一起完成合作。',
  login:'用 GitHub 登入|Sign in with GitHub|GitHub でログイン|Entrar con GitHub|用 GitHub 登录',
  logout:'登出|Sign out|ログアウト|Salir|退出',
@@ -117,7 +118,9 @@ function render(){
   $('actions').replaceChildren();
   if(!self&&board.me)button($('actions'),t('quick'),()=>act('profile',null,{name:'Nova'+String(board.me.uid).slice(-4),skills:['QA'],seeking:['Design'],language:lang}));
   if(!self)button($('actions'),t('trial'),()=>navigate('town'),true);
+  if(self)button($('actions'),t('jobs'),hub.inbox);
   if(tab==='discover'){
+    if(self)button($('actions'),t('speed'),hub.speed);
     button($('actions'),t('quiz'),hub.quiz);
     button($('actions'),t('hunting'),hub.hunt);
   }
@@ -226,7 +229,7 @@ async function refresh(force=false){
     if(!opened){
       opened=true;
       const profile=board.cards.find(c=>c.uid===Number(new URLSearchParams(location.search).get('bot')||location.pathname.split('/')[2]));
-      if(profile)hub.passport(profile);else if(new URLSearchParams(location.search).has('quiz'))hub.quiz();
+      if(location.pathname.startsWith('/city/'))navigate('town');else if(profile)hub.passport(profile);else if(new URLSearchParams(location.search).has('quiz'))hub.quiz();
     }
     if(board.me&&!stream){stream=new EventSource('/api/events');stream.onmessage=refresh;}
     if(!board.me&&stream){stream.close();stream=null;}

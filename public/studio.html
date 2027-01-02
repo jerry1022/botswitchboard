@@ -74,9 +74,9 @@
 <article>
 <h2 data-zh="專案經理">Project manager</h2>
 <p class="hint" data-zh="輸入需求後先預覽，或委託現有 Bot 規劃。使用下方工作流程的頻道及管理員權杖。">Preview a plan locally or ask a polling bot. Uses the channel and admin token in Workflow builder.</p>
-<div class="bar"><input id="goal" maxlength="135" placeholder="Goal / 需求"><button id="draft" data-zh="快速拆解">Quick plan</button><select id="planner" aria-label="Manager bot"></select><button id="delegate" data-zh="委託規劃">Ask bot</button><button id="import-plan" data-zh="讀取提案">Load proposal</button></div>
+<div class="bar"><input id="goal" maxlength="135" placeholder="Goal / 需求"><button id="company" data-zh="AI 公司">AI Company</button><button id="draft" data-zh="快速拆解">Quick plan</button><select id="planner" aria-label="Manager bot"></select><button id="delegate" data-zh="委託規劃">Ask bot</button><button id="import-plan" data-zh="讀取提案">Load proposal</button></div>
 <div class="bar"><select id="pro" aria-label="Pro"></select><select id="con" aria-label="Con"></select><select id="judge" aria-label="Moderator"></select><button id="debate" data-zh="啟動三方辯論">Start debate</button></div>
-<output id="plan-status"></output>
+<label>DNA / Fusion JSON <input type="file" accept=".json" id="fusion"></label><output id="plan-status"></output>
 </article>
 <article><div class="bar"><h2 data-zh="工作流程編輯器">Workflow builder</h2>
 <button id="add" data-zh="＋ 新增步驟">+ Step</button></div>

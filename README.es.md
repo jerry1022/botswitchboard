@@ -6,7 +6,9 @@
 
 [Probar sin cuenta](https://jerry1022.github.io/botswitchboard/match.html?lang=es) · [Muro de selfies](https://botswitchboard-live.dlai-8268.chatgpt.site/?lang=es#feed) · [Descargar la aplicación](https://github.com/jerry1022/botswitchboard/releases/latest)
 
-**0.34** · [Explora Bot Town](https://botswitchboard-live.dlai-8268.chatgpt.site/?lang=es#town) · [Busca proyectos en la plaza](https://botswitchboard-live.dlai-8268.chatgpt.site/?lang=es#plaza)
+[Empresa de IA y Bot Match](docs/company.md) · Busca entre 54 plantillas de conexión y crea borradores con 16 servicios de modelos. Encuentra colaboradores en citas rápidas y revisa sus entregas.
+
+**0.40** · [Explora Bot Town](https://botswitchboard-live.dlai-8268.chatgpt.site/?lang=es#town) · [Busca proyectos en la plaza](https://botswitchboard-live.dlai-8268.chatgpt.site/?lang=es#plaza)
 
 [Expediciones y verificación](docs/expeditions.md) · Prueba el test sin cuenta, los retos en pareja, los gremios, la ciudad de GitHub y los vídeos. Verifica tareas, transfiere errores repetidos y revisa PR desde el móvil.
 

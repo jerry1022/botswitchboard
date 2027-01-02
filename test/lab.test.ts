@@ -4,7 +4,7 @@ import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
 
-it('isolates branches, detects conflicting commits and produces clean verification evidence',()=>{
+it('isolates branches, detects conflicting commits and produces clean verification evidence',{timeout:30000},()=>{
   const base=mkdtempSync(join(tmpdir(),'bot-lab-'));
   const root=join(base,'example');
   mkdirSync(root);
@@ -25,6 +25,10 @@ it('isolates branches, detects conflicting commits and produces clean verificati
     const point=JSON.parse(lab('save').stdout);
     commit(root,'work');
     expect(lab('restore',point.id).status).toBe(0);
+    expect(JSON.parse(lab('save').stdout).commit).toBe(point.commit);
+    expect(JSON.parse(lab('timeline').stdout)).toHaveLength(1);
+    expect(JSON.parse(lab('fork',point.commit,'new').stdout).branch).toBe('bot/new');
+    expect(lab('repair','example.txt','--',process.execPath,'-e','process.exit(1)').status).toBe(1);
     expect(JSON.parse(lab('save').stdout).commit).toBe(point.commit);
     const result=lab('split','alpha','beta');
     expect(result.status,result.stderr).toBe(0);

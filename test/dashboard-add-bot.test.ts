@@ -145,7 +145,7 @@ describe('dashboard Add Bot modal', () => {
     expect(source).toContain("preset_label_claude_desktop: 'Claude Desktop'");
     expect(source).toContain('PRESET_GROUP_ORDER');
     expect(source).toContain("gemini: 'v-gemini'");
-    expect(source).toContain("'gemini', 'custom'");
+    expect(source).toContain("'gemini'].concat(Object.keys(vendorNames), ['custom'])");
   });
 
   it.skipIf(!chrome)('lists Gemini CLI in the Add Bot platform selector and preset tabs', { timeout: 45000 }, async () => {
@@ -156,6 +156,8 @@ describe('dashboard Add Bot modal', () => {
       nodes.map((node) => ({ value: (node as HTMLOptionElement).value, label: node.textContent })),
     );
     expect(options.some((option) => option.value === 'gemini' && option.label === 'Gemini CLI (Gemini Agent)')).toBe(true);
+    expect(options).toContainEqual({value:'deepseek',label:'DeepSeek'});
+    expect(options.at(-1)?.value).toBe('custom');
     await page.fill('#bot-admin-token', adminToken);
     await page.fill('#bot-id', 'gemini-dash');
     await page.fill('#bot-name', 'Gemini Dash');
@@ -202,6 +204,9 @@ describe('dashboard Add Bot modal', () => {
     await page.click('#preset-tab-cline');
     expect(await page.textContent('#bot-preset-text')).toContain('"type": "streamableHttp"');
 
+    await page.fill('#bot-search','deepseek');
+    expect(await page.textContent('#bot-preset-text')).toContain('DEEPSEEK_API_KEY');
+    await page.fill('#bot-search','');
     await page.click('#preset-tab-n8n');
     const n8n = await page.textContent('#bot-preset-text');
     expect(n8n).toContain('HTTP Streamable');
@@ -375,6 +380,10 @@ it.skipIf(!chrome)('opens Studio, switches floors, builds a flow and exports a d
   expect(await page.isDisabled('#play')).toBe(true);
   await page.uncheck('#transfers');
   await page.fill('#goal','Build a catalog');
+  await page.click('#company');
+  expect(await page.locator('#steps .step').count()).toBe(9);
+  expect(await page.locator('#steps .step:nth-child(8) input').last().inputValue()).toBe('5,6,7');
+  await page.uncheck('#auto-route');
   await page.click('#draft');
   expect(await page.locator('#steps .step').count()).toBe(4);
   expect(await page.locator('#steps .step:last-child input').last().inputValue()).toBe('2,3');

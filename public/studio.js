@@ -1002,6 +1002,28 @@ function showPlan(steps) {
   for(const s of steps) step(s.title,s.tags.join(','),s.after);
   $('plan-status').textContent=t('Review the draft before launch','請先檢查提案，再啟動流程');
 }
+$('fusion').onchange=async e=>{
+  try{
+    const file=e.target.files[0];
+    if(!file||file.size>16384)throw Error();
+    const {steps}=JSON.parse(await file.text());
+    if(!Array.isArray(steps)||steps.some(s=>!Array.isArray(s?.tags)||s.tags.length>8||
+       s.tags.some(tag=>typeof tag!=='string'||!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(tag))))throw Error();
+    showPlan(steps);
+    $('auto-route').checked=false;
+  }catch{$('plan-status').textContent=t('Invalid plan','提案格式不符');}
+  finally{e.target.value='';}
+};
+$('company').onclick=()=>{
+  const goal=$('goal').value.trim();
+  if(!goal)return $('goal').focus();
+  const roles=[['PM','plan',[]],['UX','design',[1]],['API','backend',[1]],['UI','frontend',[2,3]],
+    ['QA','test',[4]],['Review A','review',[4]],['Review B','review',[4]],
+    ['Consensus','judge',[5,6,7]],['Release checklist · request human approval','release',[8]]];
+  showPlan(roles.map(([role,tag,after])=>({title:role+' · '+goal,tags:[tag],after})));
+  $('auto-route').checked=true;
+  $('budget').focus();
+};
 $('draft').onclick = () => {
   const goal=$('goal').value.trim();
   if(!goal) return $('goal').focus();
@@ -1234,6 +1256,7 @@ $('town-toggle').onclick=async()=>{
     const [{buildTown},T]=await Promise.all([import('./town-scene.js'),import('./three.module.js')]);
     localWorld=buildTown(panel,{rows:bots.map((b,i)=>({uid:b.id,name:b.name,status:b.status,look:i})),add,button,
       t:key=>t(key,labels[key]||key),navigate:()=>$('team').scrollIntoView(),
+      enter:i=>$(['daily-ranks','debate','company','team','stats','events','usage'][i]).scrollIntoView({block:'center'}),
       passport:c=>{const i=bots.findIndex(b=>b.id===c.uid);if(i>=0){$('floor').value=String(Math.floor(i/size));selected=c.uid;floor();$('team').scrollIntoView();}}},T);
     $('town-toggle').setAttribute('aria-expanded','true');
   }catch{panel.textContent=t('WebGL unavailable','無法使用 WebGL');}
