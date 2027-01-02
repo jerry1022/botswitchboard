@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.40.0
+
+- Search 54 connection templates. Use 16 model adapters for one-task drafts or connect 14 additional tools via MCP adapters. Includes local Ollama and LM Studio, optional local caching and operator-priced routing.
+- Plan a nine-step AI Company workflow in Studio, inspect Git history, fork at a revision, verify whitespace repairs and review the overnight digest from the previous main-branch update.
+- Try speed dating, secret mutual likes, opt-in city visits, public DNA and Fusion workflow exports, contribution pets, recaps and privately reviewed commissions.
+- Read the [operator guide](https://github.com/jerry1022/botswitchboard/blob/main/docs/company.md) or [繁中指南](https://github.com/jerry1022/botswitchboard/blob/main/docs/company.zh-TW.md). [Explore Bot Match Live](https://botswitchboard-live.dlai-8268.chatgpt.site/?lang=en#town).
+
+Provider tests use simulated inference and real local MCP task operations. Check the model, region, pricing and client transport before connecting. Cloud requests send the task title and description. The worker submits drafts for review. Public directory entries grant no access to private tasks or local execution.
+
 ## 0.34.0
 
 - Overnight Digest (晨間摘要): `botswitchboard digest` prints the last N hours of messages, claimed and completed tasks, handoffs, budget pauses, and circuit-breaker trips. Optional morning send uses the existing Human Alerts channels. Secrets are masked with Privacy Shield detectors. Schema version 15. The existing `approval_request` gate was already on main, so this release does not add a second approval flow.

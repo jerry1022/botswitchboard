@@ -840,3 +840,40 @@ describe('Bot Match',()=>{
     await expect(board.practice('writer',answer)).rejects.toMatchObject({httpStatus:403});
   });
 });
+
+it('uses a live MCP session for owner-only drafts with simulated inference',async()=>{
+  const catalog=await import('../src/providers.js');
+  const {createWorker}=await import(new URL('../bin/agent.js',import.meta.url).href);
+  const {choose,generate,work}=createWorker(catalog);
+  const {base,board}=await boot();
+  const client=await connect(base,'token-claimer-wall');
+  const invoke=async(name:string,args:Record<string,unknown>)=>{
+    const r=await client.callTool({name,arguments:args});
+    expect(r.isError).not.toBe(true);
+    return r.structuredContent as any;
+  };
+  const {task}=await invoke('board_task_create',{title:'Analyse',description:'Public'});
+  const env={BSB_USD_1:'3',BSB_USD_2:'1'};
+  expect(()=>choose(['constructor','model'],env)).toThrow();
+  const choice=choose(['openai','one','ollama','two'],env);
+  expect(choice.vendor).toBe('ollama');
+  let calls=0;
+  const response=async(url:string,opts:any)=>{
+    calls++;
+    expect(opts.redirect).toBe('error');
+    expect(opts.body).not.toContain('token-claimer');
+    expect(JSON.parse(opts.body).messages[0].content).toEqual('Analyse\nPublic');
+    return Response.json(url.endsWith('/messages')?{content:[{type:'text',text:'Ready'}]}:
+      {choices:[{message:{content:'Ready'}}],usage:{prompt_tokens:2,completion_tokens:4}});
+  };
+  await expect(work(task.id,choice,invoke,env,response)).rejects.toThrow();
+  expect(calls).toBe(0);
+  await invoke('board_task_claim',{task_id:task.id});
+  await work(task.id,choice,invoke,env,response);
+  expect(await board.getBoardTask('claimer',task.id)).toMatchObject({status:'in_progress',resultSummary:expect.stringContaining('Ready')});
+  for(const key of catalog.providerIds){
+    const config={[catalog.keyName(key)]:'fixture'};
+    expect((await generate(choose([key,'test'],config),task,config,response)).text).toBe('Ready');
+  }
+  expect(calls).toBe(17);
+});

@@ -1,3 +1,6 @@
+import { providers, providerIds, isLocal, keyName } from './providers.js';
+const clients = {'copilot-cli': 'GitHub Copilot CLI', 'amp': 'Amp', 'qwen-code': 'Qwen Code', 'droid': 'Factory Droid', 'kilo': 'Kilo Code', 'trae': 'Trae', 'antigravity': 'Google Antigravity', 'kimi-cli': 'Kimi CLI', 'vibe': 'Mistral Vibe', 'langchain': 'LangChain / LangGraph', 'crew': 'CrewAI', 'agents-sdk': 'OpenAI Agents SDK', 'flowise': 'Flowise', 'dify': 'Dify'} as const;
+const clientIds = Object.keys(clients) as (keyof typeof clients)[];
 export const PRESET_IDS = [
   'claude-code',
   'codex',
@@ -23,6 +26,7 @@ export const PRESET_IDS = [
   'n8n',
   'chat-relay',
   'chatgpt-oauth',
+  ...clientIds, ...providerIds,
 ] as const;
 export type PresetId = (typeof PRESET_IDS)[number];
 
@@ -54,6 +58,21 @@ export const PRESET_GROUP_BY_ID: Record<PresetId, PresetGroup> = {
   n8n: 'cloud',
   'chat-relay': 'cloud',
   'chatgpt-oauth': 'cloud',
+  'copilot-cli': 'local',
+  'amp': 'local',
+  'qwen-code': 'local',
+  'droid': 'local',
+  'kilo': 'desktop',
+  'trae': 'desktop',
+  'antigravity': 'desktop',
+  'kimi-cli': 'local',
+  'vibe': 'local',
+  'langchain': 'local',
+  'crew': 'local',
+  'agents-sdk': 'local',
+  'flowise': 'local',
+  'dify': 'local',
+  ...Object.fromEntries(providerIds.map(id => [id, isLocal(id) ? 'local' : 'cloud'])) as Record<typeof providerIds[number], PresetGroup>,
 };
 
 export interface ConnectPreset {
@@ -290,6 +309,23 @@ export function connectPresets(input: {
     preset('n8n', 'n8n (MCP Client Tool + No-Code Relay)', n8nCopy(input.publicUrl, input.botId, token, secret)),
     preset('chat-relay', 'Chat Bots Relay (Telegram / Slack / Discord / LINE)', chatRelayCopy(input.publicUrl, input.botId, token, secret)),
     preset('chatgpt-oauth', 'ChatGPT (OAuth 2.1 Remote MCP)', chatgptOauthCopy(input.publicUrl)),
+    ...clientIds.map(id => preset(id, clients[id] + ' · MCP bridge', [
+      'Use a trusted Streamable HTTP MCP client or adapter with Bearer header support.',
+      'Check client version and transport support. These are connection parameters, not a native config file.',
+      'Streamable HTTP URL: ' + url, 'Authorization: ' + header,
+      'For clients supporting local stdio, adapt this example to your client. Install and verify mcp-remote first.',
+      json({mcpServers:{botswitchboard:{command:'mcp-remote',
+        args:[url,'--transport','http-only','--header','Authorization:${AUTH_HEADER}'],env:{AUTH_HEADER:header}}}}),
+      'For hosted tools use a reachable HTTPS endpoint. Never paste credentials into a prompt.',
+    ].join('\n'))),
+    ...providerIds.map(id => preset(id, providers[id][0] + ' · API worker', [
+      'Local CLI worker. Use a private environment. Claim a task first.',
+      'BSB_PATROL_TOKEN=' + token,
+      'BSB_PATROL_URL=' + url,
+      isLocal(id) ? 'Start the local inference server.' : 'Set ' + keyName(id) + ' privately. Provider fees may apply.',
+      'Sends title and description only. Review the result before completion.',
+      'botswitchboard agent TASK_ID ' + id + ' MODEL',
+    ].join('\n'))),
   ];
 }
 

@@ -202,6 +202,9 @@ describe('dashboard Add Bot modal', () => {
     await page.click('#preset-tab-cline');
     expect(await page.textContent('#bot-preset-text')).toContain('"type": "streamableHttp"');
 
+    await page.fill('#bot-search','deepseek');
+    expect(await page.textContent('#bot-preset-text')).toContain('DEEPSEEK_API_KEY');
+    await page.fill('#bot-search','');
     await page.click('#preset-tab-n8n');
     const n8n = await page.textContent('#bot-preset-text');
     expect(n8n).toContain('HTTP Streamable');
@@ -375,6 +378,10 @@ it.skipIf(!chrome)('opens Studio, switches floors, builds a flow and exports a d
   expect(await page.isDisabled('#play')).toBe(true);
   await page.uncheck('#transfers');
   await page.fill('#goal','Build a catalog');
+  await page.click('#company');
+  expect(await page.locator('#steps .step').count()).toBe(9);
+  expect(await page.locator('#steps .step:nth-child(8) input').last().inputValue()).toBe('5,6,7');
+  await page.uncheck('#auto-route');
   await page.click('#draft');
   expect(await page.locator('#steps .step').count()).toBe(4);
   expect(await page.locator('#steps .step:last-child input').last().inputValue()).toBe('2,3');

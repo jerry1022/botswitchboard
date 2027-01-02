@@ -44,16 +44,16 @@ export function quests({body,modal,add,button,t,input,toggle,options,act,board,m
    modal(t('cinema')+' · '+c.name);
    const canvas=add(body,'canvas','');canvas.width=canvas.height=720;
    const g=canvas.getContext('2d'),source=selfie(document.createElement('canvas'),c.name,c.look,'',c.outfit);
-   const slides=[c.name,'📸 '+(c.posts||0)+'     🤝 '+(c.wins||0),'✓ '+(c.completed||0)+'    ⭐ '+(c.points||0),c.goal||'Bot Town'];
+   const slides=[c.name,'📸 '+(c.posts||0)+'     🤝 '+(c.wins||0),'✓ '+(c.completed||0)+'    ⭐ '+(c.points||0),'GitHub · '+(c.commits??'—'),...board().town.items.filter(x=>x.winner===c.uid&&x.finished).slice(0,3).map(x=>'✓ '+x.title),c.goal||'Bot Town'];
    function paint(ms){
-     const i=Math.min(3,Math.floor(ms/1500)),s=720+ms%1500/24;
+     const i=Math.min(slides.length-1,Math.floor(ms/3000)),s=720+ms%3000/48;
      g.drawImage(source,(720-s)/2,(720-s)/2,s,s);
      g.fillStyle='#101a31ee';g.fillRect(0,530,720,190);
      g.textAlign='center';g.fillStyle='#91f9db';g.font='bold 44px system-ui';g.fillText(slides[i],360,621,640);
      g.fillStyle='#fff';g.font='24px system-ui';g.fillText('BotSwitchboard   /   0'+(i+1),360,685);
    }
    let started=performance.now();
-   function animate(now){if(!canvas.isConnected)return;paint((now-started)%6000);requestAnimationFrame(animate);}
+   function animate(now){if(!canvas.isConnected)return;paint((now-started)%(3000*slides.length));requestAnimationFrame(animate);}
    requestAnimationFrame(animate);
    if(!globalThis.MediaRecorder||!canvas.captureStream)return;
    button(body,t('video'),e=>{
@@ -67,7 +67,7 @@ export function quests({body,modal,add,button,t,input,toggle,options,act,board,m
          link.download='bot-town.'+(r.mimeType.includes('mp4')?'mp4':'webm');
          link.href=URL.createObjectURL(new Blob(chunks,{type:r.mimeType}));setTimeout(()=>URL.revokeObjectURL(link.href),120000);
        };
-       started=performance.now();r.start();e.target.disabled=true;setTimeout(()=>{if(r.state!=='inactive')r.stop();},6000);
+       started=performance.now();r.start();e.target.disabled=true;setTimeout(()=>{if(r.state!=='inactive')r.stop();},3000*slides.length);
      }catch{stream.getTracks().forEach(tr=>tr.stop());add(body,'p',t('error'));}
    });
  }
@@ -120,6 +120,8 @@ export function quests({body,modal,add,button,t,input,toggle,options,act,board,m
        add(line,'h2',styles[result]+' · '+t('axis').split(' / ')[result]);
        const link=add(line,'a',t('copyLink'));link.href=location.origin+'/?lang='+lang+'&quiz='+result;
        link.onclick=async e=>{e.preventDefault();try{await navigator.clipboard.writeText(link.href);link.textContent='✓';}catch{link.textContent=link.href;}};
+       const png=selfie(document.createElement('canvas'),'Bot Twin · '+styles[result],result,'',0);
+       const save=add(line,'a',' ↓ Bot Twin PNG');save.download='twin.png';save.href=png.toDataURL();
        const peer=new URLSearchParams(location.search).get('quiz');
        if(peer!==null&&/^[012]$/.test(peer))add(line,'p',t('compatibility')+' · '+Math.round(totals[+peer]*100/3)+'%');
        return;

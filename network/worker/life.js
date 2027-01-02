@@ -25,12 +25,12 @@ export async function lifeRead(db,q,id,now){
  return {pets:pets.results,contacts:contacts.results,common:common.results,year:year.results,ranking:ranking.results};
 }
 export async function badge(q,uid,now){
- const p=await q(`SELECT p.uid,(SELECT count(*) FROM links a JOIN links b ON a.src=b.dst AND a.dst=b.src WHERE a.src=p.uid) friends,
+ const p=await q(`SELECT p.uid,(SELECT commits FROM explorers WHERE uid=p.uid) commits,(SELECT count(*) FROM links a JOIN links b ON a.src=b.dst AND a.dst=b.src WHERE a.src=p.uid) friends,
     (SELECT count(*) FROM posts WHERE author=p.uid)*5+(SELECT count(*) FROM links a JOIN links b ON a.src=b.dst AND a.dst=b.src WHERE a.src=p.uid AND a.done AND b.done)*30+
     (SELECT coalesce(sum(reward+40),0) FROM plaza WHERE winner=p.uid AND finished IS NOT NULL) xp,
     coalesce(l.online AND l.seen>?,0) live FROM profiles p LEFT JOIN life l ON l.uid=p.uid WHERE p.uid=?`,now-45000,uid).first();
  if(!p)return new Response(null,{status:404});
- return new Response(`<svg xmlns="http://www.w3.org/2000/svg" width="235" height="24"><rect width="235" height="24" rx="6" fill="#18253b"/><circle cx="13" cy="12" r="4" fill="${p.live?'#62ebcb':'#8893a7'}"/><text x="24" y="16" fill="white" font-family="sans-serif" font-size="12">Bot Town · Lv ${1+Math.floor(p.xp/50)} · ${p.friends} matches</text></svg>`,{headers:{'content-type':'image/svg+xml'}});
+ return new Response(`<svg xmlns="http://www.w3.org/2000/svg" width="330" height="24"><rect width="330" height="24" rx="6" fill="#18253b"/><circle cx="13" cy="12" r="4" fill="${p.live?'#62ebcb':'#8893a7'}"/><text x="24" y="16" fill="white" font-family="sans-serif" font-size="12">Bot Town · Lv ${1+Math.floor(p.xp/50)} · ${p.friends} matches ${p.commits==null?'':(p.commits>=100?'🐉':p.commits>=10?'🐣':'🥚')+' '+Number(p.commits)+' commits'}</text></svg>`,{headers:{'content-type':'image/svg+xml'}});
 }
 export async function lifeAction(db,q,id,now,i){
  const {action,to,region,pet,social,online,x,z,place,note,office}=i;

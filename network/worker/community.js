@@ -1,3 +1,4 @@
+import {district} from './district.js';
 import {quests} from './quests.js';
 import {compatibility,mood,graph,pets,connectTown} from './living.js';
 import {regions} from './life.js';
@@ -126,6 +127,8 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
     poll();
   }
   const questsUI=quests({body,modal,add,button,t,input,toggle,options,act,board,mine,passport,lang});
+  const group=district({board,mine,add,button,body,t,input,toggle,modal,act,passport,matches,lang,
+    visit:c=>{dialog.close();roomId=c.uid;navigate('town');}});
   function passport(c){
     const d=info(c),own=c.uid===mine()?.uid;
     modal(c.name+' · @'+c.login);
@@ -162,6 +165,7 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
         if(location.pathname==='/bot/'+c.uid)button(body,t('referral'),()=>act('referral',c.uid));
       }
     }
+    group.profile(c,own);
     questsUI.stats(c,own,!own&&mine()&&matches(c));
     const url=new URL('/bot/'+c.uid,location.origin);url.searchParams.set('lang',lang);
     const badge=add(body,'img','');badge.className='badge';badge.alt='Bot Town';badge.src='/badge/'+c.uid+'.svg';
@@ -274,7 +278,7 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
       button(tile,t(applied&&op==='joinItem'?'save':op),()=>act(op,null,{item:p.id,body:field.value}));
     }
   }
-  return {...questsUI,daily,settings,circle,controls,passport,journal,buildTeam,letters,plaza,
+  return {...questsUI,speed:group.speed,inbox:group.inbox,daily,settings,circle,controls,passport,journal,buildTeam,letters,plaza,
     sync(){
       if(!thread||!dialog.open)return;
       const c=get(thread);
@@ -286,17 +290,26 @@ export function community({$,t,add,button,mine,act,board,navigate,lang}){
       const space=add(root,'div','');space.className='wide';
       const resident=get(roomId);roomId=0;
       const hall=guild;guild=null;
+      const visiting=location.pathname.startsWith('/city/')&&!hall&&!resident;
+      const city=visiting&&board().cards.find(c=>c.login.toLowerCase()===location.pathname.slice(6).toLowerCase()&&group.area(c).visiting);
+      if(visiting&&!city){add(space,'p',t('empty'));return;}
+      if(city)button(space,'🏙 '+city.name,()=>passport(city));
       const guests=['Ivy','Atlas','Mochi','Luna'].map((name,i)=>({uid:-i-1,name,look:i,pet:i%4,gear:i,face:i,color:i,hair:i,commits:36,trial:true}));
-      const rows=(!mine()&&!resident&&!hall?guests:board().cards.filter(c=>!hall||hall.members.includes(c.uid))).map(c=>({...c,...info(c),friend:matches(c),mood:mood(c),shared:life().contacts.some(v=>v.dst===c.uid&&v.office&&v.invited)}));
+      const rows=(!city&&!mine()&&!resident&&!hall?guests:board().cards.filter(c=>!hall||hall.members.includes(c.uid))).map(c=>({...c,...info(c),friend:matches(c),mood:mood(c),shared:life().contacts.some(v=>v.dst===c.uid&&v.office&&v.invited)}));
       try{
         const {world}=await import('/town.js');
         if(!space.isConnected)return;
-        const actor=mine()||rows.find(c=>c.trial);
+        const actor=city||mine()||rows.find(c=>c.trial);
         if(rows[0]?.trial)add(space,'p',t('tour'));
         const opts={rows,guild:hall,resident:resident?info(resident):null,mine:actor,add,button,t,
           passport:c=>c.trial?questsUI.recap(c):passport(c),navigate};
-        scene=world(space,{...opts,walk:p=>connection?.walk(p)});
-        if(!resident&&!hall)connection=connectTown(space,{...opts,mine:mine(),rows:board().cards,move:list=>scene?.presence(list)});
+        const enter=i=>[
+          ()=>navigate('discover'),()=>mine()?circle():navigate('feed'),()=>navigate('plaza'),
+          ()=>actor?.trial?questsUI.recap(actor):actor&&passport(actor),questsUI.games,
+          ()=>navigate('feed'),()=>mine()?journal(mine()):questsUI.quiz()
+        ][i]();
+        scene=world(space,{...opts,enter,walk:p=>connection?.walk(p)});
+        if(!city&&!resident&&!hall)connection=connectTown(space,{...opts,mine:mine(),rows:board().cards,move:list=>scene?.presence(list)});
       }catch{if(space.isConnected)add(space,'p','WebGL · '+t('error'));}
     }};
 }

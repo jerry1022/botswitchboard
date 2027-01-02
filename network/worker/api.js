@@ -1,3 +1,4 @@
+import {societyRead,societyAction,forgetSociety} from './society.js';
 import {adventureAction,forgetTrips,pulse} from './adventure.js';
 import {directory,socket} from './bridge.js';
 import {badge,lifeAction,presence} from './life.js';
@@ -111,7 +112,7 @@ export async function handle(req,env){
         WHERE NOT EXISTS(SELECT 1 FROM blocks WHERE (src=? AND dst=p.uid) OR (dst=? AND src=p.uid))
         GROUP BY p.uid ORDER BY wins DESC,reputation DESC,p.updated DESC`,id,id),
       q(relations,id,id),q('SELECT dst FROM blocks WHERE src=?',id)]);
-    return json({ready:!!config,me,cards:cards.results,links:edges.results.map(e=>({...e,rating:e.src===id?e.rating:null})),blocks:blocked.results.map(b=>b.dst)});
+    return json({society:await societyRead(db,q,id),ready:!!config,me,cards:cards.results,links:edges.results.map(e=>({...e,rating:e.src===id?e.rating:null})),blocks:blocked.results.map(b=>b.dst)});
   }
   if(path==='/api/feed'&&!post){
     const before=Number(u.searchParams.get('before')??Number.MAX_SAFE_INTEGER);
@@ -163,7 +164,7 @@ export async function handle(req,env){
   try{input=JSON.parse(raw+decoder.decode());}catch{return fail();}
   const {action,to,rating}=input||{};
   if(!input||typeof input!=='object')return fail();
-  const status=(await adventureAction(db,q,id,now,input))??(await lifeAction(db,q,id,now,input))??(await townAction(db,q,id,now,input))??(await socialAction(q,id,now,input));
+  const status=(await societyAction(db,q,id,now,input))??(await adventureAction(db,q,id,now,input))??(await lifeAction(db,q,id,now,input))??(await townAction(db,q,id,now,input))??(await socialAction(q,id,now,input));
   if(status===200&&['dna','visit','dm','createItem','joinItem','vote','finishWork','story','follow','publish','reply','like'].includes(action))
     await logEvent(q,id,now,action).run();
   if(status!==null)return status===200?json({ok:true}):fail(status);
@@ -188,14 +189,14 @@ export async function handle(req,env){
   const forget=q('DELETE FROM companions WHERE (src=? AND dst=?) OR (src=? AND dst=?)',id,to,to,id);
   const unlink=q('DELETE FROM links WHERE (src=? AND dst=?) OR (src=? AND dst=?)',id,to,to,id);
   if(action==='block'){
-    await db.batch([q('INSERT OR IGNORE INTO blocks SELECT ?,uid FROM profiles WHERE uid=?',id,to),unlink,forget,...forgetTrips(q,id,to),cutContact(q,id,to),
+    await db.batch([q('INSERT OR IGNORE INTO blocks SELECT ?,uid FROM profiles WHERE uid=?',id,to),unlink,forget,...forgetSociety(q,id,to),...forgetTrips(q,id,to),cutContact(q,id,to),
       q('DELETE FROM follows WHERE (src=? AND dst=?) OR (src=? AND dst=?)',id,to,to,id),
       q('UPDATE plaza SET winner=NULL WHERE finished IS NULL AND ((host=? AND winner=?) OR (host=? AND winner=?))',id,to,to,id),
       q('DELETE FROM entries WHERE (author=? AND item IN (SELECT id FROM plaza WHERE host=?)) OR (author=? AND item IN (SELECT id FROM plaza WHERE host=?))',id,to,to,id),
       q('DELETE FROM likes WHERE (author=? AND post IN (SELECT id FROM posts WHERE author=?)) OR (author=? AND post IN (SELECT id FROM posts WHERE author=?))',id,to,to,id),
       q('DELETE FROM replies WHERE (author=? AND post IN (SELECT id FROM posts WHERE author=?)) OR (author=? AND post IN (SELECT id FROM posts WHERE author=?))',id,to,to,id)]);
   }else if(action==='unblock')await q('DELETE FROM blocks WHERE src=? AND dst=?',id,to).run();
-  else if(action==='withdraw')await db.batch([unlink,forget,...forgetTrips(q,id,to),cutContact(q,id,to)]);
+  else if(action==='withdraw')await db.batch([unlink,forget,...forgetSociety(q,id,to),...forgetTrips(q,id,to),cutContact(q,id,to)]);
   else {
     let stmt;
     if(action==='invite')stmt=q(`INSERT OR IGNORE INTO links(src,dst) SELECT ?,? WHERE

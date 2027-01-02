@@ -2962,7 +2962,8 @@
     hermes: 'v-hermes',
     gemini: 'v-gemini',
   };
-  var VENDOR_ORDER = ['grok', 'anthropic', 'openai', 'meta', 'orca', 'openclaw', 'hermes', 'gemini', 'custom'];
+  var vendorNames = {'deepseek': 'DeepSeek', 'mistral': 'Mistral', 'qwen': 'Qwen International', 'kimi': 'Kimi International', 'glm': 'Z.ai GLM', 'minimax': 'MiniMax', 'sonar': 'Perplexity Sonar', 'groq': 'Groq', 'openrouter': 'OpenRouter', 'together': 'Together AI', 'ollama': 'Ollama', 'lmstudio': 'LM Studio', 'copilot-cli': 'GitHub Copilot CLI', 'amp': 'Amp', 'qwen-code': 'Qwen Code', 'droid': 'Factory Droid', 'kilo': 'Kilo Code', 'trae': 'Trae', 'antigravity': 'Google Antigravity', 'kimi-cli': 'Kimi CLI', 'vibe': 'Mistral Vibe', 'langchain': 'LangChain / LangGraph', 'crew': 'CrewAI', 'agents-sdk': 'OpenAI Agents SDK', 'flowise': 'Flowise', 'dify': 'Dify'};
+  var VENDOR_ORDER = ['grok', 'anthropic', 'openai', 'meta', 'orca', 'openclaw', 'hermes', 'gemini'].concat(Object.keys(vendorNames), ['custom']);
   var WAKE_MODES = ['poll', 'webhook', 'email_webhook'];
   var PRESET_NOTES = {
     'claude-code': 'presetNote_claude_code',
@@ -5458,7 +5459,7 @@
       for (var i = 0; i < VENDOR_ORDER.length; i += 1) {
         var option = document.createElement('option');
         option.value = VENDOR_ORDER[i];
-        option.textContent = t('vendor_' + VENDOR_ORDER[i]);
+        option.textContent = vendorNames[VENDOR_ORDER[i]] || t('vendor_' + VENDOR_ORDER[i]);
         vendor.appendChild(option);
       }
       if (VENDOR_ORDER.indexOf(current) !== -1) vendor.value = current;
@@ -5493,6 +5494,9 @@
     var note = document.getElementById('bot-preset-note');
     var text = document.getElementById('bot-preset-text');
     if (!tabs) return;
+    var search = document.getElementById('bot-search');
+    if (search) search.oninput = renderPresetTabs;
+    var query = search ? search.value.trim().toLowerCase() : '';
     tabs.replaceChildren();
     var selected = null;
     for (var i = 0; i < dialogState.presets.length; i += 1) {
@@ -5505,7 +5509,13 @@
       var preset = dialogState.presets[n];
       var group = preset.group || PRESET_GROUP[preset.id] || 'local';
       if (!grouped[group]) grouped[group] = [];
+      if (query && !(preset.label + ' ' + preset.id).toLowerCase().includes(query)) continue;
       grouped[group].push(preset);
+    }
+    if (query) {
+      var visible = grouped.local.concat(grouped.desktop, grouped.cloud);
+      if (visible.indexOf(selected) === -1) selected = visible[0];
+      if (selected) dialogState.selected = selected.id;
     }
     var table = I18N[state.lang] || I18N.en;
     for (var g = 0; g < PRESET_GROUP_ORDER.length; g += 1) {
@@ -5615,6 +5625,8 @@
   }
 
   function showPresets(presets, options) {
+    var search = document.getElementById('bot-search');
+    if (search) search.value = '';
     dialogState.presets = presets || [];
     dialogState.selected = dialogState.presets.length ? dialogState.presets[0].id : 'claude-code';
     var form = document.getElementById('bot-form');

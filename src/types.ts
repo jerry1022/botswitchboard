@@ -1,4 +1,5 @@
-export const VENDORS = ['grok', 'anthropic', 'openai', 'meta', 'custom', 'orca', 'openclaw', 'hermes', 'gemini'] as const;
+export const VENDORS = ['grok', 'anthropic', 'openai', 'meta', 'custom', 'orca', 'openclaw', 'hermes', 'gemini',
+  'deepseek', 'mistral', 'qwen', 'kimi', 'glm', 'minimax', 'sonar', 'groq', 'openrouter', 'together', 'ollama', 'lmstudio', 'copilot-cli', 'amp', 'qwen-code', 'droid', 'kilo', 'trae', 'antigravity', 'kimi-cli', 'vibe', 'langchain', 'crew', 'agents-sdk', 'flowise', 'dify'] as const;
 export type Vendor = (typeof VENDORS)[number];
 export type WakeMode = 'webhook' | 'poll' | 'email_webhook';
 export const TRUST_LEVELS = ['local', 'cloud', 'untrusted'] as const;
