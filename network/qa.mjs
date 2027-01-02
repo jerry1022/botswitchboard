@@ -125,8 +125,11 @@ try{
  await p.locator('#social-body button').first().click();
  await p.waitForSelector('#social',{state:'hidden'});
  assert.equal(db.prepare('SELECT entry FROM festival WHERE uid=1').get().entry,'Test my idea');
- guest=true;
  await p.goto('https://test.invalid/?lang=zh-TW#town');
+ await p.locator('.world').waitFor();
+ guest=true;
+ await p.reload();
+ await p.getByText('觀光模式 · 虛構角色',{exact:true}).waitFor();
  await p.getByText('Ivy',{exact:true}).first().click();
  await p.getByText(/回顧影院/).waitFor();
  await p.keyboard.press('Escape');

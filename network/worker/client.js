@@ -190,6 +190,10 @@ function navigate(key){
   history.replaceState(null,'',location.pathname+'?lang='+encodeURIComponent(lang)+'#'+key);render();
 }
 for(const key of tabs)$(key).onclick=()=>navigate(key);
+window.addEventListener('hashchange',()=>{
+  const key=location.hash.slice(1);
+  if(board&&tabs.includes(key)&&key!==tab)navigate(key);
+});
 async function refresh(force=false){
   const n=++seq;
   try{
