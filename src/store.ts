@@ -96,6 +96,11 @@ import {
   type PrivacySettings,
 } from './privacy.js';
 import type { FileLease } from './lease.js';
+import {
+  DEFAULT_DIGEST_SETTINGS,
+  mergeDigestSettings,
+  type OvernightDigestSettings,
+} from './digest.js';
 
 interface BotRow {
   id: string;
@@ -1173,7 +1178,8 @@ export class Store {
       version.value !== '11' &&
       version.value !== '12' &&
       version.value !== '13' &&
-      version.value !== '14'
+      version.value !== '14' &&
+      version.value !== '15'
     ) {
       throw new Error(`Unsupported database schema version ${version.value}`);
     }
@@ -1257,11 +1263,37 @@ export class Store {
     this.ensureBoardTaskTables();
     this.ensureUsageTables();
     this.ensureLeaseTables();
+    this.ensureDigestTables();
     if (!version) {
-      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '14')`).run();
-    } else if (version.value !== '14') {
-      this.db.prepare(`UPDATE schema_meta SET value = '14' WHERE key = 'version'`).run();
+      this.db.prepare(`INSERT INTO schema_meta (key, value) VALUES ('version', '15')`).run();
+    } else if (version.value !== '15') {
+      this.db.prepare(`UPDATE schema_meta SET value = '15' WHERE key = 'version'`).run();
     }
+  }
+
+  private ensureDigestTables(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS overnight_digest_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+        hours INTEGER NOT NULL DEFAULT 12 CHECK (hours >= 1 AND hours <= 168),
+        send_hour_utc INTEGER NOT NULL DEFAULT 0 CHECK (send_hour_utc >= 0 AND send_hour_utc <= 23),
+        last_sent_at TEXT,
+        last_sent_day TEXT
+      )
+    `);
+    this.ensureDigestSettingsRow();
+  }
+
+  private ensureDigestSettingsRow(): void {
+    const row = this.db.prepare(`SELECT id FROM overnight_digest_settings WHERE id = 1`).get();
+    if (row) return;
+    this.db
+      .prepare(
+        `INSERT INTO overnight_digest_settings (id, enabled, hours, send_hour_utc, last_sent_at, last_sent_day)
+         VALUES (1, 0, ?, ?, NULL, NULL)`,
+      )
+      .run(DEFAULT_DIGEST_SETTINGS.hours, DEFAULT_DIGEST_SETTINGS.sendHourUtc);
   }
 
   private ensureLeaseTables(): void {
@@ -1782,6 +1814,7 @@ export class Store {
           checkpoint_handoff_unclaimed: parsed.checkpoint_handoff_unclaimed !== false,
           audit_verify_failed: parsed.audit_verify_failed !== false,
           budget_guard_tripped: parsed.budget_guard_tripped !== false,
+          overnight_digest: parsed.overnight_digest !== false,
         },
       }).events;
     } catch {
@@ -2407,6 +2440,69 @@ export class Store {
     return { events: rows.map(mapAudit), total: Number(totalRow?.n ?? 0) };
   }
 
+  listAuditSince(since: string, eventTypes: readonly string[], limit: number): AuditEvent[] {
+    if (eventTypes.length === 0) return [];
+    const allowed = eventTypes.filter((item) => item === 'budget_guard' || item === 'bot_pause' || item === 'overnight_digest');
+    if (allowed.length === 0) return [];
+    const placeholders = allowed.map(() => '?').join(', ');
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM audit_log
+         WHERE created_at >= ? AND event_type IN (${placeholders})
+         ORDER BY seq DESC
+         LIMIT ?`,
+      )
+      .all(since, ...allowed, limit) as unknown as AuditRow[];
+    return rows.map(mapAudit);
+  }
+
+  getDigestSettings(): OvernightDigestSettings {
+    this.ensureDigestTables();
+    const row = asObject<{
+      enabled: number;
+      hours: number;
+      send_hour_utc: number;
+      last_sent_at: string | null;
+      last_sent_day: string | null;
+    }>(this.db.prepare(`SELECT * FROM overnight_digest_settings WHERE id = 1`).get());
+    if (!row) return { ...DEFAULT_DIGEST_SETTINGS };
+    return {
+      enabled: row.enabled === 1,
+      hours: Number(row.hours),
+      sendHourUtc: Number(row.send_hour_utc),
+      lastSentAt: row.last_sent_at,
+      lastSentDay: row.last_sent_day,
+    };
+  }
+
+  setDigestSettings(
+    patch: Partial<Pick<OvernightDigestSettings, 'enabled' | 'hours' | 'sendHourUtc'>>,
+  ): OvernightDigestSettings {
+    const next = mergeDigestSettings(this.getDigestSettings(), patch);
+    if (!Number.isInteger(next.hours) || next.hours < 1 || next.hours > 168) {
+      throw new Error('hours must be an integer from 1 to 168');
+    }
+    if (!Number.isInteger(next.sendHourUtc) || next.sendHourUtc < 0 || next.sendHourUtc > 23) {
+      throw new Error('sendHourUtc must be an integer from 0 to 23');
+    }
+    this.db
+      .prepare(
+        `UPDATE overnight_digest_settings
+         SET enabled = ?, hours = ?, send_hour_utc = ?
+         WHERE id = 1`,
+      )
+      .run(next.enabled ? 1 : 0, next.hours, next.sendHourUtc);
+    return this.getDigestSettings();
+  }
+
+  markDigestSent(sentAt: string, sentDay: string): OvernightDigestSettings {
+    this.ensureDigestTables();
+    this.db
+      .prepare(`UPDATE overnight_digest_settings SET last_sent_at = ?, last_sent_day = ? WHERE id = 1`)
+      .run(sentAt, sentDay);
+    return this.getDigestSettings();
+  }
+
   listAuditForExport(limit: number): AuditEvent[] {
     const rows = this.db
       .prepare(`SELECT * FROM audit_log ORDER BY seq ASC LIMIT ?`)
@@ -2632,6 +2728,13 @@ export class Store {
     return rows.map(mapMessage);
   }
 
+  listMessagesSince(since: string, limit: number): Message[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM messages WHERE created_at >= ? ORDER BY created_at DESC LIMIT ?`)
+      .all(since, limit) as unknown as MessageRow[];
+    return rows.map(mapMessage);
+  }
+
   listRecentMessages(limit: number, channel?: string): Message[] {
     const rows = this.db
       .prepare(`SELECT * FROM messages ${channel ? 'WHERE channel = ?' : ''} ORDER BY seq DESC LIMIT ?`)
@@ -2771,6 +2874,13 @@ export class Store {
     return this.hydrateTasks([row])[0] ?? null;
   }
 
+  listTasksSince(since: string, limit: number): Task[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM tasks WHERE updated_at >= ? ORDER BY updated_at DESC LIMIT ?`)
+      .all(since, limit) as unknown as TaskRow[];
+    return this.hydrateTasks(rows);
+  }
+
   listTasks(options: { status: TaskStatus | null; assigneeId: string | null; unassigned: boolean; limit: number }): Task[] {
     const rows = this.db
       .prepare(
@@ -2890,6 +3000,18 @@ export class Store {
   getBoardTask(id: string): BoardTask | null {
     const row = asObject<BoardTaskRow>(this.db.prepare(`SELECT * FROM board_tasks WHERE id = ?`).get(id));
     return row ? mapBoardTask(row) : null;
+  }
+
+  listBoardTasksSince(since: string, limit: number): BoardTask[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM board_tasks
+         WHERE updated_at >= ? OR (claimed_at IS NOT NULL AND claimed_at >= ?) OR (completed_at IS NOT NULL AND completed_at >= ?)
+         ORDER BY updated_at DESC
+         LIMIT ?`,
+      )
+      .all(since, since, since, limit) as unknown as BoardTaskRow[];
+    return rows.map(mapBoardTask);
   }
 
   listBoardTasks(options: BoardTaskListFilter): BoardTask[] {
@@ -3169,6 +3291,13 @@ export class Store {
         .get(status, sinceIso, botId, botId),
     );
     return Number(row?.n ?? 0);
+  }
+
+  listWakesSince(since: string, limit: number): WakeEvent[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM wake_events WHERE created_at >= ? ORDER BY created_at DESC LIMIT ?`)
+      .all(since, limit) as unknown as WakeRow[];
+    return rows.map(mapWake);
   }
 
   listWakes(limit: number): WakeEvent[] {
@@ -3664,6 +3793,13 @@ export class Store {
   getCheckpoint(id: string): Checkpoint | null {
     const row = asObject<CheckpointRow>(this.db.prepare(`SELECT * FROM checkpoints WHERE id = ?`).get(id));
     return row ? mapCheckpoint(row) : null;
+  }
+
+  listCheckpointsSince(since: string, limit: number): Checkpoint[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM checkpoints WHERE updated_at >= ? ORDER BY updated_at DESC LIMIT ?`)
+      .all(since, limit) as unknown as CheckpointRow[];
+    return rows.map(mapCheckpoint);
   }
 
   listCheckpoints(options: {

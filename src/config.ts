@@ -81,6 +81,7 @@ const fileSchema = z
             checkpoint_handoff_unclaimed: z.boolean().optional(),
             audit_verify_failed: z.boolean().optional(),
             budget_guard_tripped: z.boolean().optional(),
+            overnight_digest: z.boolean().optional(),
           })
           .strict()
           .optional(),
@@ -103,6 +104,14 @@ const fileSchema = z
       .strict()
       .optional(),
     channelAccess: channelAccessFileSchema.optional(),
+    overnightDigest: z
+      .object({
+        enabled: z.boolean().optional(),
+        hours: z.number().int().min(1).max(168).optional(),
+        sendHourUtc: z.number().int().min(0).max(23).optional(),
+      })
+      .strict()
+      .optional(),
     usageBudget: z
       .object({
         globalDailyTokens: z.number().int().min(1).max(1_000_000_000).nullable().optional(),
@@ -143,6 +152,7 @@ export interface LoadedConfig {
   humanAlerts: HumanAlertsFile | undefined;
   channelAccess: ChannelAccessFileEntry[] | undefined;
   usageBudget: UsageBudget | undefined;
+  overnightDigest: { enabled?: boolean; hours?: number; sendHourUtc?: number } | undefined;
 }
 
 export function defaultConfigPath(): string {
@@ -272,6 +282,7 @@ export function loadConfig(configPath: string, overrides?: { host?: string; port
     humanAlerts: file.humanAlerts,
     channelAccess: file.channelAccess ? parseChannelAccessFile(file.channelAccess) : undefined,
     usageBudget: file.usageBudget ? parseLoadedUsageBudget(file.usageBudget, absolute) : undefined,
+    overnightDigest: file.overnightDigest,
   };
 }
 
@@ -342,6 +353,33 @@ export function persistUsageBudget(configPath: string, budget: UsageBudget): voi
 export function syncUsageBudget(store: Store, budget: UsageBudget | undefined): void {
   if (!budget) return;
   store.setUsageBudget(budget);
+}
+
+export function persistOvernightDigest(
+  configPath: string,
+  settings: { enabled: boolean; hours: number; sendHourUtc: number },
+): void {
+  const loaded = loadConfig(configPath);
+  writeConfig(configPath, {
+    ...loaded.file,
+    overnightDigest: {
+      enabled: settings.enabled,
+      hours: settings.hours,
+      sendHourUtc: settings.sendHourUtc,
+    },
+  });
+}
+
+export function syncOvernightDigest(
+  store: Store,
+  file: { enabled?: boolean; hours?: number; sendHourUtc?: number } | undefined,
+): void {
+  if (!file) return;
+  store.setDigestSettings({
+    ...(file.enabled !== undefined ? { enabled: file.enabled } : {}),
+    ...(file.hours !== undefined ? { hours: file.hours } : {}),
+    ...(file.sendHourUtc !== undefined ? { sendHourUtc: file.sendHourUtc } : {}),
+  });
 }
 
 export function persistBotTrust(configPath: string, botId: string, trustLevel: BotFile['trustLevel']): void {

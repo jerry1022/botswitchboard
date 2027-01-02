@@ -69,7 +69,7 @@ export async function patrol([id,attempts,...args],verify,revision,save){
   delete process.env.BSB_PATROL_TOKEN;
   const {Client}=await import('@modelcontextprotocol/sdk/client/index.js');
   const {StreamableHTTPClientTransport}=await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
-  const client=new Client({name:'local-patrol',version:'0.33.0'});
+  const client=new Client({name:'local-patrol',version:'0.34.0'});
   const invoke=async(name,params)=>{
     const r=await client.callTool({name,arguments:params});
     if(r.isError||!r.structuredContent)throw Error('Task unavailable or update rejected');

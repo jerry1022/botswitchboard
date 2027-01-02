@@ -20,6 +20,7 @@ export const ALERT_EVENT_TYPES = [
   'checkpoint_handoff_unclaimed',
   'audit_verify_failed',
   'budget_guard_tripped',
+  'overnight_digest',
   'test',
 ] as const;
 export type AlertEventType = (typeof ALERT_EVENT_TYPES)[number];
@@ -33,6 +34,7 @@ export const ALERT_TOGGLE_EVENTS = [
   'checkpoint_handoff_unclaimed',
   'audit_verify_failed',
   'budget_guard_tripped',
+  'overnight_digest',
 ] as const;
 export type AlertToggleEvent = (typeof ALERT_TOGGLE_EVENTS)[number];
 
@@ -47,6 +49,7 @@ export const DEFAULT_ALERT_EVENTS: Record<AlertToggleEvent, boolean> = {
   checkpoint_handoff_unclaimed: true,
   audit_verify_failed: true,
   budget_guard_tripped: true,
+  overnight_digest: true,
 };
 
 export const DEFAULT_HUMAN_ALERTS: HumanAlertSettings = {
@@ -181,6 +184,7 @@ export const alertSettingsPatchSchema = z
         checkpoint_handoff_unclaimed: z.boolean().optional(),
         audit_verify_failed: z.boolean().optional(),
         budget_guard_tripped: z.boolean().optional(),
+        overnight_digest: z.boolean().optional(),
       })
       .strict()
       .optional(),
@@ -312,7 +316,7 @@ export function truncateText(value: string, max: number): string {
 }
 
 /** Neutralize Slack/Discord mentions and markdown-link injection in bot-supplied text. */
-export function sanitizeUntrustedText(raw: string, max = ALERT_LIMITS.untrusted): string {
+export function sanitizeUntrustedText(raw: string, max: number = ALERT_LIMITS.untrusted): string {
   let text = raw.replace(/\r\n/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
   for (const [pattern, replacement] of MENTION_PATTERNS) {
     text = text.replace(pattern, replacement);
@@ -419,9 +423,10 @@ export function formatAlertPayload(
   publicUrl: string,
   sentAt: string,
 ): { body: string; headers: Record<string, string> } {
-  const untrusted = event.untrustedText ? sanitizeUntrustedText(event.untrustedText) : null;
+  const untrustedMax = event.type === 'overnight_digest' ? 1800 : ALERT_LIMITS.untrusted;
+  const untrusted = event.untrustedText ? sanitizeUntrustedText(event.untrustedText, untrustedMax) : null;
   const title = truncateText(event.title, ALERT_LIMITS.title);
-  const summary = truncateText(event.summary, ALERT_LIMITS.summary);
+  const summary = truncateText(event.summary, event.type === 'overnight_digest' ? 500 : ALERT_LIMITS.summary);
   const notice = untrusted ? UNTRUSTED_ALERT_NOTICE : null;
   const lines = [
     `[BotSwitchboard] ${title}`,

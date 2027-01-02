@@ -797,6 +797,47 @@ export function createApp(switchboard: Switchboard, store: Store, runtime: Runti
     res.json(switchboard.listLeasesDashboard());
   });
 
+  app.get('/api/digest', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      const hours = typeof req.query.hours === 'string' ? req.query.hours : undefined;
+      res.json(switchboard.digestDashboard(hours));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put('/api/admin/digest', (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      res.json({ settings: switchboard.updateDigestSettings(req.body) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post('/api/admin/digest/send', async (req, res, next) => {
+    try {
+      res.setHeader('cache-control', 'no-store');
+      if (!requireAdmin(req, res)) return;
+      const hours =
+        req.body && typeof req.body === 'object' && 'hours' in req.body ? (req.body as { hours?: unknown }).hours : undefined;
+      const result = await switchboard.sendOvernightDigest({ hours, scheduled: false });
+      res.json({
+        digest: result.digest,
+        deliveries: result.deliveries.map((item) => ({
+          id: item.id,
+          channelId: item.channelId,
+          status: item.status,
+          eventType: item.eventType,
+        })),
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.post('/api/admin/leases/:id/release', (req, res, next) => {
     try {
       res.setHeader('cache-control', 'no-store');

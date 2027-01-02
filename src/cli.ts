@@ -10,7 +10,8 @@ import {
   resolveAuditHmacKey,
   verifyAuditChain,
 } from './audit.js';
-import { buildInitialConfig, defaultConfigPath, loadConfig, persistBotTrust, persistChannelAccess, persistHumanAlerts, persistUsageBudget, syncBots, syncChannelAccess, syncHumanAlerts, syncUsageBudget, writeConfig, type BotFile } from './config.js';
+import { buildInitialConfig, defaultConfigPath, loadConfig, persistBotTrust, persistChannelAccess, persistHumanAlerts, persistOvernightDigest, persistUsageBudget, syncBots, syncChannelAccess, syncHumanAlerts, syncOvernightDigest, syncUsageBudget, writeConfig, type BotFile } from './config.js';
+import { formatDigestText, parseDigestHours } from './digest.js';
 import { createSecret, createToken, redactSecrets } from './crypto.js';
 import { ensurePrivateDirectory, protectDesktopScope } from './permissions.js';
 import {
@@ -84,6 +85,9 @@ Usage:
   botswitchboard channel set --channel <name> --mode open|restricted [--member bot:read|write ...] [--config path]
   botswitchboard usage list [--config path]
   botswitchboard usage export --csv [--config path] [--kind events|summary] [--out path]
+  botswitchboard digest [--hours 12] [--json] [--send] [--config path]
+  botswitchboard digest status [--config path]
+  botswitchboard digest enable|disable [--hours 12] [--send-hour-utc 0] [--config path]
 
 Vendors: ${VENDORS.join(', ')}
 Wake modes: webhook, poll, email_webhook
@@ -165,6 +169,7 @@ async function start(flags: Map<string, string | true>): Promise<void> {
   syncHumanAlerts(store, loaded.humanAlerts);
   syncChannelAccess(store, loaded.channelAccess);
   syncUsageBudget(store, loaded.usageBudget);
+  syncOvernightDigest(store, loaded.overnightDigest);
   protectDesktopFiles(loaded.configPath, loaded.databasePath);
   const board = new Switchboard({
     store,
@@ -175,6 +180,7 @@ async function start(flags: Map<string, string | true>): Promise<void> {
     persistHumanAlerts: (file) => persistHumanAlerts(loaded.configPath, file),
     persistChannelAccess: (entries) => persistChannelAccess(loaded.configPath, entries),
     persistUsageBudget: (budget) => persistUsageBudget(loaded.configPath, budget),
+    persistOvernightDigest: (settings) => persistOvernightDigest(loaded.configPath, settings),
   });
   await serve(board, store, {
     host,
@@ -603,6 +609,64 @@ async function usageList(flags: Map<string, string | true>): Promise<void> {
   }
 }
 
+function openDigestBoard(configPath: string): { store: Store; board: Switchboard } {
+  const { store, loaded } = openConfiguredStore(configPath);
+  syncBots(store, loaded.file.bots);
+  syncHumanAlerts(store, loaded.humanAlerts);
+  syncOvernightDigest(store, loaded.overnightDigest);
+  const board = new Switchboard({
+    store,
+    circuit: loaded.circuit,
+    allowPrivateWebhooks: loaded.allowPrivateWebhooks,
+    localWebhookAllowlist: loaded.localWebhookAllowlist,
+    publicUrl: loaded.publicUrl || 'http://127.0.0.1',
+    persistOvernightDigest: (settings) => persistOvernightDigest(loaded.configPath, settings),
+  });
+  return { store, board };
+}
+
+async function digestCommand(flags: Map<string, string | true>, positionals: string[]): Promise<void> {
+  const sub = positionals[1];
+  const configPath = resolve(flagString(flags, 'config') ?? defaultConfigPath());
+  const { store, board } = openDigestBoard(configPath);
+  try {
+    if (sub === 'status') {
+      process.stdout.write(`${JSON.stringify(store.getDigestSettings(), null, 2)}\n`);
+      return;
+    }
+    if (sub === 'enable' || sub === 'disable') {
+      const hoursFlag = flagString(flags, 'hours');
+      const hourFlag = flagString(flags, 'send-hour-utc');
+      const saved = board.updateDigestSettings({
+        enabled: sub === 'enable',
+        ...(hoursFlag !== undefined ? { hours: parseDigestHours(hoursFlag) } : {}),
+        ...(hourFlag !== undefined ? { sendHourUtc: Number(hourFlag) } : {}),
+      });
+      process.stdout.write(`${JSON.stringify(saved, null, 2)}\n`);
+      return;
+    }
+    if (sub && sub !== 'show') {
+      console.error('digest requires show, status, enable, disable, or no subcommand');
+      process.exitCode = 1;
+      return;
+    }
+    const hoursFlag = flagString(flags, 'hours');
+    const hours = hoursFlag !== undefined ? parseDigestHours(hoursFlag) : undefined;
+    if (flags.get('send') === true) {
+      const result = await board.sendOvernightDigest({ hours, scheduled: false });
+      await board.flushAlerts();
+      if (flags.get('json') === true) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      else process.stdout.write(`${formatDigestText(result.digest)}\n`);
+      return;
+    }
+    const digest = board.digestDashboard(hours);
+    if (flags.get('json') === true) process.stdout.write(`${JSON.stringify(digest, null, 2)}\n`);
+    else process.stdout.write(`${formatDigestText(digest)}\n`);
+  } finally {
+    store.close();
+  }
+}
+
 async function privacyCommand(flags: Map<string, string | true>, positionals: string[]): Promise<void> {
   const action = positionals[1] ?? 'status';
   const configPath = resolve(flagString(flags, 'config') ?? defaultConfigPath());
@@ -689,6 +753,7 @@ async function main(): Promise<void> {
   if (command === 'checkpoint') return checkpointCommand(flags, positionals);
   if (command === 'channel') return channelCommand(flags, positionals);
   if (command === 'usage') return usageCommand(flags, positionals);
+  if (command === 'digest') return digestCommand(flags, positionals);
   if (command === 'privacy') return privacyCommand(flags, positionals);
   if (command === 'bot-trust') return botTrustCommand(flags);
   console.error(`Unknown command ${command}`);

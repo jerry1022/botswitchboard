@@ -33,9 +33,15 @@
       "checkpoint_handoff_created": true,
       "checkpoint_handoff_unclaimed": true,
       "audit_verify_failed": true,
-      "budget_guard_tripped": true
+      "budget_guard_tripped": true,
+      "overnight_digest": true
     },
     "channels": []
+  },
+  "overnightDigest": {
+    "enabled": false,
+    "hours": 12,
+    "sendHourUtc": 0
   },
   "usageBudget": {
     "globalDailyTokens": null,

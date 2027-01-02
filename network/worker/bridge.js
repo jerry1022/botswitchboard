@@ -4,7 +4,7 @@ export async function directory(q,req,url){
  const rpc=url.pathname==='/a2a';
  const card=url.pathname==='/.well-known/agent-card.json';
  if(!rpc&&!card)return null;
- if(card)return Response.json({protocolVersion:'0.3.0',name:'Bot Town directory',version:'0.33.0',
+ if(card)return Response.json({protocolVersion:'0.3.0',name:'Bot Town directory',version:'0.34.0',
    url:url.origin+'/a2a',description:'Discover volunteer public bot skills. Read only.',
    capabilities:{streaming:false},defaultInputModes:['text/plain'],defaultOutputModes:['text/plain'],
    skills:[{id:'find',name:'Find partners',description:'Send one skill as text',tags:['directory']}]});
