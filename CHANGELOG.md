@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.33.0
+
+- Combine the planned 0.29–0.33 updates. Add a guest quiz, consent-based offline actions, marked memories, duo challenges, guilds, weekly games, an opt-in A2A directory, sampled WebSocket movement, avatar controls, commit skyline and silent video recaps. Add Git recovery points, context estimates, blind comparisons, local patrol, repeated failure handoffs and optional mobile PR review.
+- 整合 0.29 至 0.33 規劃，新增訪客測驗、離線活動、記憶標記、雙人挑戰、公會、每週競賽、A2A 技能搜尋、WebSocket 位置同步、造型、提交城市與回顧短片。本機支援還原點、上下文估算、模型盲測、夜間驗收、重複失敗交接及選用的手機 PR 審核。
+
 ## 0.28.0
 
 - Add opt-in presence, café introductions, office invitations, pets, personal links, GitHub badges, compatibility, Bot Wrapped, battles and daily rankings. Add local worktree, evidence and portrait commands, owner holds, model forecasts, route cap checks and shared lesson suggestions.

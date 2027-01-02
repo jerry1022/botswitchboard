@@ -278,9 +278,9 @@ describe('browser demo preview server', () => {
         await page.selectOption('#device',os);
         expect(await page.isVisible('#mobile-path')).toBe(false);
         expect(await page.isVisible('#mac-help')).toBe(os==='mac');
-        const base='https://github.com/jerry1022/botswitchboard/releases/download/v0.28.0/';
+        const base='https://github.com/jerry1022/botswitchboard/releases/download/v0.33.0/';
         expect(await page.locator('#installers a').evaluateAll(links=>links.map(link=>link.getAttribute('href'))))
-          .toEqual([...files.map(file=>base+'BotSwitchboard-0.28.0-'+file),base+'SHA256SUMS.txt']);
+          .toEqual([...files.map(file=>base+'BotSwitchboard-0.33.0-'+file),base+'SHA256SUMS.txt']);
       }
       for(const lang of ['es','zh-CN','ja','en','zh-TW']){
         await page.click('[data-lang="'+lang+'"]');

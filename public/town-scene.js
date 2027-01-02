@@ -1,4 +1,4 @@
-export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigate,walk},T,RoundedBoxGeometry){
+export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigate,walk,guild},T,RoundedBoxGeometry){
   const places=['park','cafe','office','room','game','event','skill'];
   const sites=[[-6,-4],[0,-5],[6,-4],[-6,0],[-6,4],[0,5],[6,4]];
   const palette=[0x5ee5b0,0xff9268,0x719bfa,0xb998ff,0xff689a,0xffca54,0x56d9e5];
@@ -77,6 +77,33 @@ export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigat
     sign(b,t(places[i]),i===2?3.7:3.05);
     return b;
   });
+  // The skyline grows logarithmically with the selected account's public commits.
+  const count=mine?.commits||0;
+  if(count){
+    const levels=Math.min(12,1+Math.floor(Math.log2(count)));
+    for(let i=0;i<levels;i++){
+      const h=.8+((i*5+levels)%6)*.55,b=group(island,-8+i*1.4,0,-7.4);
+      piece(b,0,h/2,0,1.2,h,1.1,palette[i%7]);
+      for(let y=.35;y<h;y+=.5)piece(b,0,y,.56,.74,.2,.06,0xffedab);
+    }
+    sign(group(island,0,0,-7.4),'GitHub · '+count,4.5);
+  }
+  if(guild){
+    add(root,'h2',guild.name+' · '+t('guild'));
+    for(let i=0;i<Math.min(24,guild.members.length);i++){
+      const a=i*2.4,r=3.6+(i%3)*.32;
+      piece(island,Math.sin(a)*r,.48,Math.cos(a)*r,.54,.55,.54,palette[guild.members[i]%7]);
+    }
+  }
+  const tram=group(island,0,0,0);
+  piece(tram,0,.55,0,1.85,.72,.84,0xf9835a);
+  piece(tram,0,.93,0,1.75,.12,.94,0xfff6d9);
+  for(const x of [-.58,0,.58])for(const side of [-1,1]){
+    piece(tram,x,.69,side*.43,.42,.28,.03,0x213958);
+    if(x)piece(tram,x,.24,side*.39,.36,.36,.36,0x253245,'ball');
+  }
+  const stops=[[-8,.85],[0,.85],[8,.85],[0,.85]];
+  let ride=false,chase=false;
   const shade=[0x68b598,0x579add,0xf5a9bd,0xffae62,0x857cc2][resident?.room||0];
   piece(flat,0,-.18,0,10,.36,8,0xe2bb90);
   piece(flat,0,1.8,-4,10,3.6,.3,shade);
@@ -97,15 +124,22 @@ export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigat
   const season=month===12?'🎄':month===10?'🎃':month<=2?'🏮':'';
   let manual=null,live=new Map();
   const actors=users.map((c,i)=>{
-    const g=group(scene,0,.16,0),bot=group(g,0,0,0),color=palette[(c.look||i)%7];
+    const g=group(scene,0,.16,0),bot=group(g,0,0,0),color=palette[c.color??((c.look||i)%7)];
     piece(bot,0,.6,0,.65,.63,.48,color);piece(bot,0,1.13,0,.97,.77,.72,0xeef9ff);
     piece(bot,0,1.16,.33,.8,.51,.15,0x152445);
     const arms=[],feet=[];
     for(const side of [-1,1]){
-      piece(bot,.165*side,1.2,.41,.08,.18,.05,0x75ffcd);
+      piece(bot,.165*side,1.2,.41,c.face===2?.17:.08,c.face===2?.05:.18,.05,0x75ffcd);
       const arm=group(bot,.39*side,.8,0);piece(arm,0,-.19,0,.2,.52,.22,color);arms.push(arm);
       feet.push(piece(bot,.19*side,.19,.02,.22,.34,.33,0x273254));
     }
+    if(c.hair){
+      for(let j=-1;j<=1;j++)piece(bot,j*.28,1.59,0,.35,c.hair===1?.58:.36,.51,palette[(c.hair+2)%7],c.hair===1?'cone':c.hair===2?'ball':'box');
+    }
+    if(c.gear===1)for(const s of [-1,1])piece(bot,s*.54,1.1,0,.19,.39,.36,0xfbb550);
+    if(c.gear===2)piece(bot,0,1.19,.44,.85,.18,.07,0x995ded);
+    if(c.gear===3)piece(bot,0,.72,-.35,.61,.68,.36,0xf79566);
+    if(c.face)piece(bot,0,1.01,.42,c.face===3?.14:.26,c.face===3?.14:.05,.04,0xff97ae);
     if(c.outfit)piece(bot,0,1.57,0,.83,.28,.8,palette[c.outfit],'disk');
     if(c.invites)sign(g,'⭐',2.6);
     if(season)piece(bot,0,1.81,0,.65,.52,.65,month===10?0xff8e24:0xef415b,'cone');
@@ -131,7 +165,9 @@ export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigat
     materials.get(0xffcb71).emissive.set(night?0xffad24:0x301a05);
     rain.visible=!!weather;rain.material.size=weather===1?.07:.15;
   }
+  let releaseStick;
   function go(i){
+    if(i!==-1)ride=false;
     zone=i;flat.visible=i===3;island.visible=!flat.visible;
     const [x,z]=sites[i]||[0,0];target.set(i===3?0:x*.73,0,i===3?0:z*.73);
     info.textContent=i<0?'Bot Town':t(places[i]);
@@ -145,9 +181,27 @@ export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigat
   places.forEach((key,i)=>button(toolbar,t(key),()=>go(i)));
   if(mine&&!host){
     const pad=add(root,'div','');
+    button(pad,'🚌',()=>{ride=!ride;if(zone!==-1)go(-1);});
+    button(pad,'🎥',()=>{chase=!chase;});
+    const stick=add(pad,'button','🕹');stick.className='stick';stick.type='button';
+    let dir=null,loop;
+    const steer=e=>{
+      const b=stick.getBoundingClientRect(),x=e.clientX-b.left-b.width/2,z=e.clientY-b.top-b.height/2;
+      dir=Math.hypot(x,z)<6?null:Math.abs(x)>Math.abs(z)?[Math.sign(x),0]:[0,Math.sign(z)];
+    };
+    function steerStep(){
+      if(!dir)return;
+      ride=false;const prev=manual;if(zone!==-1)go(-1);
+      manual={x:Math.min(9,Math.max(-9,prev.x+dir[0])),z:Math.min(7,Math.max(-7,prev.z+dir[1])),place:-1};
+      walk?.(manual);
+    }
+    stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);steer(e);steerStep();clearInterval(loop);loop=setInterval(steerStep,220);};
+    stick.onpointermove=e=>{if(stick.hasPointerCapture(e.pointerId))steer(e);};
+    stick.onlostpointercapture=()=>clearInterval(loop);
+    releaseStick=()=>clearInterval(loop);
     for(const [icon,dx,dz] of [['←',-1,0],['↑',0,-1],['↓',0,1],['→',1,0]]){
       button(pad,icon,()=>{
-        const prev=manual;
+        ride=false;const prev=manual;
         if(zone!==-1)go(-1);
         manual={x:Math.min(9,Math.max(-9,prev.x+dx)),z:Math.min(7,Math.max(-7,prev.z+dz)),place:-1};
         walk?.(manual);
@@ -193,13 +247,19 @@ export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigat
   if(holiday)for(let i=0;i<16;i++)piece(island,Math.sin(i)*4,.42,Math.cos(i)*4,.36,.36,.36,palette[i%7]);
   function draw(ms){
     frame=requestAnimationFrame(draw);
-    if(document.hidden||ms-then<(reduced?160:32))return;
+    if(document.hidden||ms-then<(reduced?400:32))return;
     const dt=Math.min(.1,(ms-then)/1000);then=ms;elapsed+=dt;
-    const time=reduced?0:elapsed;
+    const time=reduced&&!ride?0:elapsed;
     current.lerp(target,1-Math.exp(-dt*6));
     zoom+=((zone===-1?1:zone===3?1.85:2.3)-zoom)*(reduced?1:1-Math.exp(-dt*6));
     camera.zoom=zoom;camera.updateProjectionMatrix();
-    camera.position.set(current.x+10,18,current.z+24);camera.lookAt(current);
+    const phase=time/3.2%4,segment=Math.floor(phase),frac=phase-segment;
+    const from=stops[segment],to=stops[(segment+1)%4];
+    tram.position.set(from[0]+(to[0]-from[0])*frac,0,from[1]);
+    if(chase&&manual&&zone===-1){
+      const {x,z}=ride?tram.position:manual;
+      camera.zoom=3.2;camera.updateProjectionMatrix();camera.position.set(x,4.6,z+9);camera.lookAt(x,1,z);
+    }else{camera.position.set(current.x+10,18,current.z+24);camera.lookAt(current);}
     sculpture.rotation.y=time;
     const inRoom=zone===3;
     actors.forEach(({g,bot,c,feet,arms,label},i)=>{
@@ -219,9 +279,16 @@ export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigat
         }
         if(zone===2&&c.shared){x=target.x+(i%3)-1;z=target.z+2+Math.floor(i/3);}
       }
+      const aboard=ride&&c.uid===mine?.uid&&!inRoom;
+      if(aboard){x=tram.position.x;z=tram.position.z;}
+      g.position.y=aboard?1.02:.16;
       if(!then||reduced||!g.userData.ready){g.position.set(x,.16,z);g.userData.ready=true;}
       const typing=c.status==='working'&&!inRoom&&(zone===-1||zone===2);
       if(typing){const index=work.indexOf(c);x=4+index%4;z=-2+Math.floor(index/4);}
+      // Approach destinations via the central street before crossing a building row.
+      if(!inRoom&&!typing&&!aboard&&!reduced&&Math.abs(x-g.position.x)>2&&Math.abs(z-g.position.z)>1.5&&Math.abs(g.position.z)>1.1){
+        z=0;x=g.position.x;
+      }
       const dx=x-g.position.x,dz=z-g.position.z;
       const walking=Math.hypot(dx,dz)>.035;
       g.position.x+=dx*Math.min(1,dt*5);g.position.z+=dz*Math.min(1,dt*5);
@@ -241,7 +308,7 @@ export function buildTown(root,{rows,resident,mine,add,button,t,passport,navigat
   }
   frame=requestAnimationFrame(draw);
   function stop(){
-    cancelAnimationFrame(frame);observer.disconnect();
+    releaseStick?.();cancelAnimationFrame(frame);observer.disconnect();
     for(const l of labels){l.material.map.dispose();l.material.dispose();}
     for(const resource of [...materials.values(),...shapes.values(),rain.material,rain.geometry])resource.dispose();
     sun.shadow.dispose();renderer.dispose();

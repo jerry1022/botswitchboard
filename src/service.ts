@@ -914,6 +914,8 @@ export class Switchboard {
     });
   }
 
+  priorFailuresForClaim(task:BoardTask){return this.options.store.studio.priorFailures(task);}
+
   listBoardTasks(
     actorId: string | null,
     input: { status?: string; channel?: string; tag?: string; claimedBy?: string; limit?: number },
@@ -1047,7 +1049,9 @@ export class Switchboard {
         throw new ServiceError('invalid_status', 'Status must be in_progress, done, or open');
       }
       const summary = input.resultSummary !== undefined ? normalizeResultSummary(input.resultSummary) : undefined;
-      const fallback=input.unavailable?this.options.store.remainingRoute(id):undefined;
+      if(input.failure!==undefined&&(!/^[a-z0-9][a-z0-9_.-]{0,63}$/.test(input.failure)||status||input.unavailable||!input.checkpoint))
+        throw new ServiceError('invalid_input','Use a failure code with a checkpoint only',400);
+      let fallback=input.unavailable?this.options.store.remainingRoute(id):undefined;
       if(input.unavailable){
         if(!['quota','outage'].includes(input.unavailable)||!input.checkpoint||status)
           throw new ServiceError('invalid_input','Report an outage or quota with a checkpoint and no status',400);
@@ -1060,7 +1064,15 @@ export class Switchboard {
       const now = this.now().toISOString();
       const nextStatus = (status as BoardTaskBotUpdateStatus | null) ?? existing.status;
       const saved = this.options.store.transaction(() => {
-        this.options.store.studio.save(existing, actorId, now, input);
+        const store=this.options.store;
+        store.studio.save(existing, actorId, now, input);
+        if(input.failure&&store.studio.failed(id,actorId,input.failure,now)>=3){
+          fallback=store.remainingRoute(id);
+          if(!fallback||store.getKillSwitch().wakesPaused||store.studio.exhausted(id)){
+            fallback=undefined;
+            store.rescue.record(id,'hold',existing.updatedAt,now);
+          }
+        }
         if(nextStatus==='done'||input.checkpoint||summary)this.options.store.rescue.progress(id,now);
         return this.options.store.updateBoardTask(id, {
           ...(status ? { status: nextStatus } : {}),

@@ -1,3 +1,4 @@
+import {adventureRead} from './adventure.js';
 import {lifeRead} from './life.js';
 const DAY=86400000;
 const valid=n=>Number.isSafeInteger(n)&&n>0;
@@ -27,7 +28,10 @@ export async function townRead(db,q,id,now,path,params){
         ORDER BY id DESC LIMIT 80`,id,peer,peer,id,id,peer).all();
     const both=Math.min(...[id,peer].map(uid=>rows.results.filter(r=>r.src===uid&&!r.greeting).length));
     const done=await q('SELECT count(*) n FROM links WHERE done=1 AND ((src=? AND dst=?) OR (src=? AND dst=?))',id,peer,peer,id).first();
-    return Response.json({messages:rows.results.reverse(),affinity:Math.min(100,10+both*3+(done.n===2?30:0))});
+    const memories=await q(`SELECT src,body,at FROM letters WHERE ((src=? AND dst=?) OR (src=? AND dst=?))
+        AND (body LIKE '#promise %' OR body LIKE '#like %' OR body LIKE '#約定 %' OR body LIKE '#喜歡 %') AND ${mutual}
+        ORDER BY id DESC LIMIT 20`,id,peer,peer,id,id,peer).all();
+    return Response.json({memories:memories.results,messages:rows.results.reverse(),affinity:Math.min(100,10+both*3+(done.n===2?30:0))});
   }
   if(path!=='/api/town')return null;
   const day=Math.floor(now/DAY);
@@ -55,7 +59,7 @@ export async function townRead(db,q,id,now,path,params){
         WHERE (src=? AND dst=e.author) OR (src=e.author AND dst=?)) ORDER BY e.id`,id,id,id,id,id),
     q('SELECT day,action,count FROM journal WHERE uid=? AND day>=? ORDER BY day DESC',id,day-29)
   ]);
-  return Response.json({life:await lifeRead(db,q,id,now),people:people.results,stories:stories.results,items:items.results,entries:entries.results,diary:diary.results,day});
+  return Response.json({adventure:await adventureRead(db,q,id,now),life:await lifeRead(db,q,id,now),people:people.results,stories:stories.results,items:items.results,entries:entries.results,diary:diary.results,day});
 }
 export async function townAction(db,q,id,now,input){
   const {action,to,item,body,choice}=input;

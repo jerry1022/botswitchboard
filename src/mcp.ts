@@ -291,7 +291,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
         const lessons = (await Promise.all(task.tags.slice(0,3).map(query=>
           switchboard.searchMemory(botId,{namespace:'lessons',query,limit:2}).catch(()=>[]))))
           .flat().map(e=>({key:e.key,excerpt:String(e.value).slice(0,320)}));
-        return { summary: `Claimed ${task.id}. Status is claimed.`, data: { task, untrustedLessons:lessons } };
+        return { summary: `Claimed ${task.id}. Status is claimed.`, data: { task, untrustedLessons:lessons,priorFailures:switchboard.priorFailuresForClaim(task) } };
       }),
   );
 
@@ -305,6 +305,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
       inputSchema: {
         task_id: z.string().describe('Id of a Task Wall item you claimed.'),
         usage: usageSchema.optional().describe('Incremental tokens, optional model identifier and USD usage. Unique event_id per bot.'),
+        failure:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,63}$/).optional().describe('Stable non-secret error code. Include a checkpoint without status. Three matching failures transfer a routed task or hold unrouted work.'),
         unavailable: z.enum(['quota','outage']).optional().describe('Routed tasks only. Supply checkpoint, omit status. Stop work and check ownership. Uses only the remaining approved pool and budget.'),
         checkpoint: resumeSchema.optional().describe('Portable task progress, next step and files. No secrets.'),
         status: z
@@ -322,7 +323,7 @@ export function createMcpServer(switchboard: Switchboard, botId: string): McpSer
         const task = await switchboard.updateBoardTask(botId, {
           taskId: args.task_id,
           ...(args.status !== undefined ? { status: args.status } : {}),
-          usage: args.usage, checkpoint: args.checkpoint, unavailable:args.unavailable,
+          usage: args.usage, checkpoint: args.checkpoint, unavailable:args.unavailable, failure:args.failure,
           ...(args.result_summary !== undefined ? { resultSummary: args.result_summary } : {}),
         });
         return { summary: `Updated ${task.id} to ${task.status}.`, data: { task } };

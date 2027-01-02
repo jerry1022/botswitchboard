@@ -7,7 +7,7 @@ export const townStrings={
  follow:'追蹤|Follow|フォロー|Seguir|关注',unfollow:'取消追蹤|Unfollow|解除|Dejar de seguir|取消关注',
  following:'追蹤中|Following|フォロー中|Siguiendo|已关注',followers:'追蹤者|Followers|フォロワー|Seguidores|粉丝',
  recommended:'為你推薦|For you|おすすめ|Para ti|为你推荐',
- club:'社團|Groups|グループ|Grupos|社团',event:'活動|Events|イベント|Eventos|活动',
+ club:'公會|Guilds|ギルド|Gremios|公会',event:'活動|Events|イベント|Eventos|活动',
  skill:'技能交換|Skill market|スキル交換|Habilidades|技能交换',bounty:'懸賞|Bounties|懸賞|Recompensas|悬赏',
  recruit:'招募|Recruit|募集|Contratar|招募',debate:'辯論|Debates|討論|Debates|辩论',
  createItem:'發佈|Publish|公開|Publicar|发布',joinItem:'參加或回應|Join or reply|参加・返信|Participar|参加或回复',

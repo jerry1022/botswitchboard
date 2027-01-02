@@ -64,13 +64,26 @@ export function connectTown(root,{mine,rows,add,button,t,passport,move}){
  const me=mine,canvas=add(root,'canvas','');canvas.className='atlas';
  const legend=add(root,'div','');
  let pos={x:0,z:0,place:-1},timer,dead=false,busy=false,attempt=-1,checked=0,lastReply=-1;
+ let ws,latest,received=0,retryAt=0;
+ function socket(){
+   if(!globalThis.WebSocket||ws||location.hostname==='test.invalid'||Date.now()<retryAt)return;
+   try{
+     ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/world');
+     ws.onmessage=e=>{
+       if(dead)return;
+       latest=JSON.parse(e.data);received=Date.now();move(latest);
+     };
+     ws.onclose=()=>{ws=null;retryAt=Date.now()+(received?1500:60000);};
+   }catch{retryAt=Date.now()+60000;}
+ }
  const post=body=>fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  async function tick(){
    if(dead||document.hidden||busy)return;
    busy=true;
    try{
      if(me?.online)await post({action:'walk',...pos});
-     const live=await (await fetch('/api/presence')).json();
+     socket();
+     const live=Date.now()-received<13000?latest:await (await fetch('/api/presence')).json();
      if(dead)return;
      move(live);
      paint(canvas,live);legend.replaceChildren();
@@ -109,7 +122,14 @@ export function connectTown(root,{mine,rows,add,button,t,passport,move}){
    }catch{legend.textContent=t('error');}finally{busy=false;}
  }
  timer=setInterval(tick,5000);tick();
- return {walk:p=>{pos=p;},stop(){dead=true;clearInterval(timer);}};
+ let pending,last=0;
+ return {walk:p=>{
+   pos=p;
+   if(me?.online&&!pending)pending=setTimeout(()=>{
+     pending=null;last=Date.now();
+     if(!dead&&!document.hidden)post({action:'walk',...pos}).catch(()=>{});
+   },Math.max(300,last+3200-Date.now()));
+ },stop(){dead=true;ws?.close();clearTimeout(pending);clearInterval(timer);}};
 }
 export function graph(root,me,rows,life,add,button,passport,t){
  const matches=rows.filter(c=>c.uid!==me.uid).map(c=>({c,...compatibility(me,c),

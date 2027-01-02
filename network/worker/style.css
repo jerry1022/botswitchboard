@@ -70,3 +70,5 @@ time{display:block;font-size:.9rem;color:#adc4de}
 #social-body code{display:block;padding:12px;background:#091122;border-radius:10px;user-select:all;white-space:pre-wrap}
 #social-body .badge{display:block;max-width:100%;margin:14px 0}
 #social-body input[type=checkbox]{accent-color:#73f1d5}
+.stick{touch-action:none;width:70px;height:70px;border-radius:50%;background:radial-gradient(circle,#5064a0,#182643);font-size:25px;vertical-align:middle;user-select:none}
+.stick:active{box-shadow:0 0 0 3px #86eed8}
