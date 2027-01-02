@@ -1,6 +1,6 @@
 {
   "name": "botswitchboard-desktop",
-  "version": "0.33.0",
+  "version": "0.34.0",
   "private": true,
   "description": "Desktop tray shell for the local BotSwitchboard server.",
   "license": "MIT",

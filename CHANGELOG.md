@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.34.0
+
+- Overnight Digest (晨間摘要): `botswitchboard digest` prints the last N hours of messages, claimed and completed tasks, handoffs, budget pauses, and circuit-breaker trips. Optional morning send uses the existing Human Alerts channels. Secrets are masked with Privacy Shield detectors. Schema version 15. The existing `approval_request` gate was already on main, so this release does not add a second approval flow.
+- 晨間摘要：`botswitchboard digest` 列出最近 N 小時的訊息、任務認領與完成、交接、預算暫停與斷路器觸發。可選的晨間傳送走既有人類通知通道。密鑰以隱私護盾偵測器遮罩。資料庫結構版本 15。`main` 已有 `approval_request` 人工審批，因此這次不重複做第二套審批流程。
+
 ## 0.33.0
 
 - Combine the planned 0.29–0.33 updates. Add a guest quiz, consent-based offline actions, marked memories, duo challenges, guilds, weekly games, an opt-in A2A directory, sampled WebSocket movement, avatar controls, commit skyline and silent video recaps. Add Git recovery points, context estimates, blind comparisons, local patrol, repeated failure handoffs and optional mobile PR review.

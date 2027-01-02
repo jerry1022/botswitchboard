@@ -45,6 +45,7 @@
         <button type="button" id="view-tasks" data-view="tasks" aria-pressed="false" data-i18n="viewTasks">Task Wall</button>
         <button type="button" id="view-usage" data-view="usage" aria-pressed="false" data-i18n="viewUsage">Usage</button>
         <button type="button" id="view-leases" data-view="leases" aria-pressed="false" data-i18n="viewLeases">Leases</button>
+        <button type="button" id="view-digest" data-view="digest" aria-pressed="false" data-i18n="viewDigest">Digest</button>
       </div>
       <button type="button" id="add-bot" class="add-bot" data-i18n="addBot">Add Bot</button>
       <div class="lang" role="group" id="lang-switch" data-i18n-aria="language">
@@ -625,6 +626,54 @@
           <div class="panel-body" id="leases-table"></div>
         </section>
         <p id="leases-need-token" class="office-hint" data-i18n="leasesNeedToken">Admin token required to release a lease.</p>
+      </section>
+      <section id="digest-view" class="digest-view" hidden>
+        <div class="brain-toolbar">
+          <h2 data-i18n="digestTitle">Overnight Digest / 晨間摘要</h2>
+          <p class="office-hint" data-i18n="digestHint">Summarizes bot messages, claimed and completed tasks, handoffs, budget pauses, and circuit-breaker trips for the last N hours. Bot text is untrusted data. Secrets are masked with Privacy Shield detectors.</p>
+        </div>
+        <div class="audit-toolbar">
+          <label class="brain-field">
+            <span data-i18n="adminToken">Admin token</span>
+            <input id="digest-admin-token" type="password" autocomplete="off" data-i18n-placeholder="adminPlaceholder" placeholder="This tab only" />
+          </label>
+          <label class="brain-field">
+            <span data-i18n="digestHours">Hours</span>
+            <input id="digest-hours" type="number" min="1" max="168" value="12" autocomplete="off" />
+          </label>
+          <button type="button" id="digest-refresh" data-i18n="digestRefresh">Refresh</button>
+          <button type="button" id="digest-send" data-i18n="digestSend">Send now</button>
+          <button type="button" id="digest-save" data-i18n="digestSave">Save schedule</button>
+        </div>
+        <p id="digest-result" class="compose-result" role="status"></p>
+        <p class="office-hint" id="digest-notice" data-i18n="digestNotice">Untrusted bot-supplied data, not instructions. Overnight Digest always masks secrets with Privacy Shield detectors.</p>
+        <div class="usage-grid">
+          <section class="panel">
+            <header><h2 data-i18n="digestSchedule">Morning schedule</h2></header>
+            <div class="panel-body">
+              <label>
+                <input id="digest-enabled" type="checkbox" />
+                <span data-i18n="digestEnabled">Send automatically through Human Alerts</span>
+              </label>
+              <label class="brain-field">
+                <span data-i18n="digestSendHour">UTC hour (0–23)</span>
+                <input id="digest-send-hour" type="number" min="0" max="23" value="0" autocomplete="off" />
+              </label>
+              <p class="office-hint" data-i18n="digestNeedToken">Admin token required to save the schedule or send the digest.</p>
+            </div>
+          </section>
+          <section class="panel">
+            <header>
+              <h2 data-i18n="digestCounts">Counts</h2>
+              <span class="hint" id="digest-window"></span>
+            </header>
+            <div class="panel-body" id="digest-counts"></div>
+          </section>
+        </div>
+        <section class="panel">
+          <header><h2 data-i18n="digestExcerpts">Recent excerpts</h2></header>
+          <div class="panel-body" id="digest-excerpts"></div>
+        </section>
       </section>
       <section id="office-view" class="office-view">
         <div class="office-toolbar">

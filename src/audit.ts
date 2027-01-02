@@ -54,6 +54,7 @@ export const AUDIT_EVENT_TYPES = [
   'lease_release',
   'lease_expire',
   'lease_conflict',
+  'overnight_digest',
 ] as const;
 
 export type AuditEventType = (typeof AUDIT_EVENT_TYPES)[number];

@@ -31,7 +31,7 @@ The signed audit log records counts per type per bot per request. It never store
 - Detection is regex- and checksum-based. It can miss personal data and can flag lookalikes.
 - It does not stop a vendor desktop app from collecting device data.
 - It is not a compliance certification.
-- Human alerts stay unredacted unless you copy redacted text into them yourself.
+- Human alerts stay unredacted unless you copy redacted text into them yourself. Overnight Digest is the exception: it always applies Privacy Shield detectors before CLI, Dashboard, or Human Alert output.
 - Custom regexes are length-capped and rejected when they use nested quantifiers, backreferences, or lookaround.
 
 ## Bot check

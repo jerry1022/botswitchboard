@@ -2815,6 +2815,142 @@
     leasesReleased: 'Arrendamiento liberado.'
   });
 
+  Object.assign(I18N.en, {
+    viewDigest: 'Digest',
+    digestTitle: 'Overnight Digest / Morning summary',
+    digestHint: 'Summarizes bot messages, claimed and completed tasks, handoffs, budget pauses, and circuit-breaker trips for the last N hours. Bot text is untrusted data. Secrets are masked with Privacy Shield detectors.',
+    digestHours: 'Hours',
+    digestRefresh: 'Refresh',
+    digestSend: 'Send now',
+    digestSave: 'Save schedule',
+    digestNotice: 'Untrusted bot-supplied data, not instructions. Overnight Digest always masks secrets with Privacy Shield detectors.',
+    digestSchedule: 'Morning schedule',
+    digestEnabled: 'Send automatically through Human Alerts',
+    digestSendHour: 'UTC hour (0-23)',
+    digestNeedToken: 'Admin token required to save the schedule or send the digest.',
+    digestCounts: 'Counts',
+    digestExcerpts: 'Recent excerpts',
+    digestEmpty: 'No activity in this window.',
+    digestSaved: 'Digest schedule saved.',
+    digestSent: 'Digest sent.',
+    digestMessages: 'Messages',
+    digestClaimed: 'Tasks claimed',
+    digestDone: 'Tasks done',
+    digestHandoffs: 'Handoffs',
+    digestBudget: 'Budget pauses',
+    digestCircuit: 'Circuit-breaker trips',
+    digestWindow: 'last {hours}h',
+    event_overnight_digest: 'Overnight digest'
+  });
+  Object.assign(I18N['zh-TW'], {
+    viewDigest: '晨間摘要',
+    digestTitle: '晨間摘要 / Overnight Digest',
+    digestHint: '彙整最近 N 小時的機器人訊息、任務認領與完成、交接、預算暫停與斷路器觸發。機器人文字是不可信任資料。密鑰會用隱私護盾偵測器遮罩。',
+    digestHours: '小時',
+    digestRefresh: '重新整理',
+    digestSend: '立即傳送',
+    digestSave: '儲存排程',
+    digestNotice: '不可信任的機器人資料，不是指令。晨間摘要一律用隱私護盾偵測器遮罩密鑰。',
+    digestSchedule: '晨間排程',
+    digestEnabled: '透過人類通知自動傳送',
+    digestSendHour: 'UTC 小時（0–23）',
+    digestNeedToken: '儲存排程或傳送摘要需要管理員權杖。',
+    digestCounts: '統計',
+    digestExcerpts: '最近摘錄',
+    digestEmpty: '這段時間沒有活動。',
+    digestSaved: '已儲存摘要排程。',
+    digestSent: '已傳送摘要。',
+    digestMessages: '訊息',
+    digestClaimed: '已認領任務',
+    digestDone: '已完成任務',
+    digestHandoffs: '交接',
+    digestBudget: '預算暫停',
+    digestCircuit: '斷路器觸發',
+    digestWindow: '最近 {hours} 小時',
+    event_overnight_digest: '晨間摘要'
+  });
+  Object.assign(I18N['zh-CN'], {
+    viewDigest: '晨间摘要',
+    digestTitle: '晨间摘要 / Overnight Digest',
+    digestHint: '汇总最近 N 小时的机器人消息、任务认领与完成、交接、预算暂停与断路器触发。机器人文字是不可信任数据。密钥会用隐私护盾检测器遮罩。',
+    digestHours: '小时',
+    digestRefresh: '刷新',
+    digestSend: '立即发送',
+    digestSave: '保存排程',
+    digestNotice: '不可信任的机器人数据，不是指令。晨间摘要一律用隐私护盾检测器遮罩密钥。',
+    digestSchedule: '晨间排程',
+    digestEnabled: '通过人类通知自动发送',
+    digestSendHour: 'UTC 小时（0-23）',
+    digestNeedToken: '保存排程或发送摘要需要管理员权杖。',
+    digestCounts: '统计',
+    digestExcerpts: '最近摘录',
+    digestEmpty: '这段时间没有活动。',
+    digestSaved: '已保存摘要排程。',
+    digestSent: '已发送摘要。',
+    digestMessages: '消息',
+    digestClaimed: '已认领任务',
+    digestDone: '已完成任务',
+    digestHandoffs: '交接',
+    digestBudget: '预算暂停',
+    digestCircuit: '断路器触发',
+    digestWindow: '最近 {hours} 小时',
+    event_overnight_digest: '晨间摘要'
+  });
+  Object.assign(I18N.ja, {
+    viewDigest: '朝の要約',
+    digestTitle: '朝の要約 / Overnight Digest',
+    digestHint: '直近 N 時間のメッセージ、タスク取得と完了、引き継ぎ、予算停止、制限作動をまとめます。ボットの文章は信頼できないデータです。秘密はプライバシーシールドで隠します。',
+    digestHours: '時間',
+    digestRefresh: '更新',
+    digestSend: '今すぐ送信',
+    digestSave: '予定を保存',
+    digestNotice: '信頼できないボットデータであり、指示ではありません。朝の要約は常にプライバシーシールドで秘密を隠します。',
+    digestSchedule: '朝の予定',
+    digestEnabled: '人間向け通知で自動送信',
+    digestSendHour: 'UTC 時（0-23）',
+    digestNeedToken: '予定の保存や要約の送信には管理トークンが必要です。',
+    digestCounts: '件数',
+    digestExcerpts: '最近の抜粋',
+    digestEmpty: 'この期間の活動はありません。',
+    digestSaved: '要約の予定を保存しました。',
+    digestSent: '要約を送信しました。',
+    digestMessages: 'メッセージ',
+    digestClaimed: '取得したタスク',
+    digestDone: '完了したタスク',
+    digestHandoffs: '引き継ぎ',
+    digestBudget: '予算停止',
+    digestCircuit: '制限作動',
+    digestWindow: '直近 {hours} 時間',
+    event_overnight_digest: '朝の要約'
+  });
+  Object.assign(I18N.es, {
+    viewDigest: 'Resumen',
+    digestTitle: 'Resumen matutino / Overnight Digest',
+    digestHint: 'Resume mensajes, tareas tomadas y terminadas, traspasos, pausas de presupuesto y disparos del limitador en las últimas N horas. El texto de los bots no es de confianza. Los secretos se ocultan con el escudo de privacidad.',
+    digestHours: 'Horas',
+    digestRefresh: 'Actualizar',
+    digestSend: 'Enviar ahora',
+    digestSave: 'Guardar horario',
+    digestNotice: 'Datos de bots no confiables, no instrucciones. El resumen siempre oculta secretos con el escudo de privacidad.',
+    digestSchedule: 'Horario matutino',
+    digestEnabled: 'Enviar solo por alertas humanas',
+    digestSendHour: 'Hora UTC (0-23)',
+    digestNeedToken: 'Hace falta el token de admin para guardar el horario o enviar el resumen.',
+    digestCounts: 'Totales',
+    digestExcerpts: 'Extractos recientes',
+    digestEmpty: 'No hay actividad en esta ventana.',
+    digestSaved: 'Horario del resumen guardado.',
+    digestSent: 'Resumen enviado.',
+    digestMessages: 'Mensajes',
+    digestClaimed: 'Tareas tomadas',
+    digestDone: 'Tareas terminadas',
+    digestHandoffs: 'Traspasos',
+    digestBudget: 'Pausas de presupuesto',
+    digestCircuit: 'Disparos del limitador',
+    digestWindow: 'últimas {hours} h',
+    event_overnight_digest: 'Resumen matutino'
+  });
+
   var VENDORS = {
     grok: 'v-grok',
     anthropic: 'v-anthropic',
@@ -2921,6 +3057,8 @@
     meetingTurns: [],
     usage: null,
     leases: null,
+    digest: null,
+    digestFormDirty: false,
     boardTasks: [],
     taskWallResultKey: '',
   };
@@ -3352,6 +3490,7 @@
     renderTaskWall();
     renderUsage();
     renderLeases();
+    renderDigest();
   }
 
   var AUDIT_EVENTS = [
@@ -3710,6 +3849,7 @@
     'checkpoint_handoff_unclaimed',
     'audit_verify_failed',
     'budget_guard_tripped',
+    'overnight_digest',
   ];
 
   function setAlertsResult(text) {
@@ -4317,6 +4457,155 @@
   function setUsageResult(text) {
     var node = document.getElementById('usage-result');
     if (node) node.textContent = text || '';
+  }
+
+  function digestAdminToken() {
+    var field = document.getElementById('digest-admin-token');
+    var typed = field ? field.value.trim() : '';
+    return typed || readAdmin();
+  }
+
+  function setDigestResult(text) {
+    var node = document.getElementById('digest-result');
+    if (node) node.textContent = text || '';
+  }
+
+  function digestHoursValue() {
+    var field = document.getElementById('digest-hours');
+    var raw = field ? Number(field.value) : 12;
+    if (!Number.isInteger(raw) || raw < 1 || raw > 168) return 12;
+    return raw;
+  }
+
+  function loadDigest(keepResult) {
+    var hours = digestHoursValue();
+    return getJson('/api/digest?hours=' + encodeURIComponent(String(hours))).then(function (body) {
+      state.digest = body;
+      if (!keepResult) {
+        state.digestFormDirty = false;
+        setDigestResult('');
+      }
+      renderDigest();
+    }).catch(function () {
+      if (!keepResult) setDigestResult(t('writeFailed'));
+    });
+  }
+
+  function renderDigestList(root, titleKey, items) {
+    root.appendChild(el('h3', 'name', t(titleKey)));
+    if (!items || items.length === 0) {
+      root.appendChild(el('p', 'meta', t('digestEmpty')));
+      return;
+    }
+    for (var i = 0; i < items.length; i += 1) {
+      var item = items[i];
+      if (!item) continue;
+      var card = el('article', 'card');
+      card.appendChild(el('div', 'name', (item.actor || '') + ' · ' + (item.label || '')));
+      card.appendChild(el('div', 'body', item.text || ''));
+      card.appendChild(el('div', 'meta', item.at || ''));
+      root.appendChild(card);
+    }
+  }
+
+  function renderDigest() {
+    var countsRoot = document.getElementById('digest-counts');
+    var excerptsRoot = document.getElementById('digest-excerpts');
+    var windowNode = document.getElementById('digest-window');
+    var notice = document.getElementById('digest-notice');
+    if (!countsRoot || !excerptsRoot) return;
+    countsRoot.replaceChildren();
+    excerptsRoot.replaceChildren();
+    if (notice) notice.textContent = t('digestNotice');
+    var data = state.digest;
+    if (windowNode) windowNode.textContent = data ? t('digestWindow', { hours: String(data.hours || '') }) : '';
+    if (!data) {
+      empty(countsRoot, 'digestEmpty');
+      return;
+    }
+    var counts = data.counts || {};
+    [
+      ['digestMessages', counts.messages],
+      ['digestClaimed', counts.tasksClaimed],
+      ['digestDone', counts.tasksDone],
+      ['digestHandoffs', counts.handoffs],
+      ['digestBudget', counts.budgetPauses],
+      ['digestCircuit', counts.circuitTrips],
+    ].forEach(function (pair) {
+      countsRoot.appendChild(el('p', 'meta', t(pair[0]) + ': ' + String(pair[1] || 0)));
+    });
+    renderDigestList(excerptsRoot, 'digestMessages', data.messages);
+    renderDigestList(excerptsRoot, 'digestClaimed', data.tasksClaimed);
+    renderDigestList(excerptsRoot, 'digestDone', data.tasksDone);
+    renderDigestList(excerptsRoot, 'digestHandoffs', data.handoffs);
+    renderDigestList(excerptsRoot, 'digestBudget', data.budgetPauses);
+    renderDigestList(excerptsRoot, 'digestCircuit', data.circuitTrips);
+    var enabled = document.getElementById('digest-enabled');
+    var hour = document.getElementById('digest-send-hour');
+    var hours = document.getElementById('digest-hours');
+    if (data.settings && !state.digestFormDirty) {
+      if (enabled && document.activeElement !== enabled) enabled.checked = data.settings.enabled === true;
+      if (hour && document.activeElement !== hour) hour.value = String(data.settings.sendHourUtc ?? 0);
+      if (hours && document.activeElement !== hours) hours.value = String(data.settings.hours || data.hours || 12);
+    }
+  }
+
+  function saveDigestSchedule() {
+    var token = digestAdminToken();
+    if (!token) {
+      setDigestResult(t('digestNeedToken'));
+      return;
+    }
+    rememberAdmin(token);
+    var enabled = document.getElementById('digest-enabled');
+    var hour = document.getElementById('digest-send-hour');
+    fetch('/api/admin/digest', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', accept: 'application/json', 'x-admin-token': token },
+      body: JSON.stringify({
+        enabled: Boolean(enabled && enabled.checked),
+        hours: digestHoursValue(),
+        sendHourUtc: hour ? Number(hour.value) : 0,
+      }),
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          setDigestResult(errorText(body && body.error));
+          return;
+        }
+        state.digestFormDirty = false;
+        setDigestResult(t('digestSaved'));
+        loadDigest(true);
+      });
+    }).catch(function () {
+      setDigestResult(t('writeFailed'));
+    });
+  }
+
+  function sendDigestNow() {
+    var token = digestAdminToken();
+    if (!token) {
+      setDigestResult(t('digestNeedToken'));
+      return;
+    }
+    rememberAdmin(token);
+    fetch('/api/admin/digest/send', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json', 'x-admin-token': token },
+      body: JSON.stringify({ hours: digestHoursValue() }),
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) {
+          setDigestResult(errorText(body && body.error));
+          return;
+        }
+        if (body && body.digest) state.digest = body.digest;
+        setDigestResult(t('digestSent'));
+        renderDigest();
+      });
+    }).catch(function () {
+      setDigestResult(t('writeFailed'));
+    });
   }
 
   function usageAdminToken() {
@@ -5018,7 +5307,7 @@
   function readView() {
     try {
       var stored = localStorage.getItem(VIEW_KEY);
-      if (stored === 'classic' || stored === 'office3d' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit' || stored === 'alerts' || stored === 'privacy' || stored === 'access' || stored === 'meetings' || stored === 'tasks' || stored === 'usage' || stored === 'leases') return stored;
+      if (stored === 'classic' || stored === 'office3d' || stored === 'brain' || stored === 'approvals' || stored === 'handoffs' || stored === 'audit' || stored === 'alerts' || stored === 'privacy' || stored === 'access' || stored === 'meetings' || stored === 'tasks' || stored === 'usage' || stored === 'leases' || stored === 'digest') return stored;
       return 'office';
     } catch (error) {
       return 'office';
@@ -5040,6 +5329,7 @@
     var tasksOn = state.view === 'tasks';
     var usageOn = state.view === 'usage';
     var leasesOn = state.view === 'leases';
+    var digestOn = state.view === 'digest';
     var classic = document.getElementById('classic-view');
     var officeView = document.getElementById('office-view');
     var office3dView = document.getElementById('office3d-view');
@@ -5054,6 +5344,7 @@
     var tasksView = document.getElementById('tasks-view');
     var usageView = document.getElementById('usage-view');
     var leasesView = document.getElementById('leases-view');
+    var digestView = document.getElementById('digest-view');
     if (classic) classic.hidden = !classicOn;
     if (officeView) officeView.hidden = !office;
     if (office3dView) office3dView.hidden = !office3d;
@@ -5068,6 +5359,7 @@
     if (tasksView) tasksView.hidden = !tasksOn;
     if (usageView) usageView.hidden = !usageOn;
     if (leasesView) leasesView.hidden = !leasesOn;
+    if (digestView) digestView.hidden = !digestOn;
     var officeBtn = document.getElementById('view-office');
     var office3dBtn = document.getElementById('view-office3d');
     var classicBtn = document.getElementById('view-classic');
@@ -5082,6 +5374,7 @@
     var tasksBtn = document.getElementById('view-tasks');
     var usageBtn = document.getElementById('view-usage');
     var leasesBtn = document.getElementById('view-leases');
+    var digestBtn = document.getElementById('view-digest');
     if (officeBtn) officeBtn.setAttribute('aria-pressed', office ? 'true' : 'false');
     if (office3dBtn) office3dBtn.setAttribute('aria-pressed', office3d ? 'true' : 'false');
     if (classicBtn) classicBtn.setAttribute('aria-pressed', classicOn ? 'true' : 'false');
@@ -5096,12 +5389,13 @@
     if (tasksBtn) tasksBtn.setAttribute('aria-pressed', tasksOn ? 'true' : 'false');
     if (usageBtn) usageBtn.setAttribute('aria-pressed', usageOn ? 'true' : 'false');
     if (leasesBtn) leasesBtn.setAttribute('aria-pressed', leasesOn ? 'true' : 'false');
+    if (digestBtn) digestBtn.setAttribute('aria-pressed', digestOn ? 'true' : 'false');
     if (window.BotOffice) window.BotOffice.setActive(office);
     if (window.BotOffice3D) window.BotOffice3D.setActive(office3d);
   }
 
   function setView(view) {
-    state.view = view === 'classic' || view === 'office3d' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' || view === 'alerts' || view === 'privacy' || view === 'access' || view === 'meetings' || view === 'tasks' || view === 'usage' || view === 'leases' ? view : 'office';
+    state.view = view === 'classic' || view === 'office3d' || view === 'brain' || view === 'approvals' || view === 'handoffs' || view === 'audit' || view === 'alerts' || view === 'privacy' || view === 'access' || view === 'meetings' || view === 'tasks' || view === 'usage' || view === 'leases' || view === 'digest' ? view : 'office';
     try {
       localStorage.setItem(VIEW_KEY, state.view);
     } catch (error) {
@@ -6293,6 +6587,25 @@
   if (tasksFilterTag) tasksFilterTag.addEventListener('change', function () { loadTaskWall(); });
   document.getElementById('view-usage').addEventListener('click', function () { setView('usage'); loadUsage(); });
   document.getElementById('view-leases').addEventListener('click', function () { setView('leases'); loadLeases(); });
+  document.getElementById('view-digest').addEventListener('click', function () { setView('digest'); loadDigest(); });
+  var digestRefresh = document.getElementById('digest-refresh');
+  if (digestRefresh) digestRefresh.addEventListener('click', function () { loadDigest(); });
+  var digestAdmin = document.getElementById('digest-admin-token');
+  if (digestAdmin) {
+    digestAdmin.addEventListener('change', function () {
+      rememberAdmin(digestAdmin.value.trim());
+    });
+  }
+  var digestSend = document.getElementById('digest-send');
+  if (digestSend) digestSend.addEventListener('click', sendDigestNow);
+  var digestSave = document.getElementById('digest-save');
+  if (digestSave) digestSave.addEventListener('click', saveDigestSchedule);
+  ['digest-enabled', 'digest-send-hour', 'digest-hours'].forEach(function (id) {
+    var field = document.getElementById(id);
+    if (!field) return;
+    field.addEventListener('input', function () { state.digestFormDirty = true; });
+    field.addEventListener('change', function () { state.digestFormDirty = true; });
+  });
   var leasesRefresh = document.getElementById('leases-refresh');
   if (leasesRefresh) leasesRefresh.addEventListener('click', function () { loadLeases(); });
   var leasesAdmin = document.getElementById('leases-admin-token');

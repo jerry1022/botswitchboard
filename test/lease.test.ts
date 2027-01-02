@@ -152,7 +152,7 @@ describe('file lease store migration', () => {
     stores.push(store);
     const version = new DatabaseSync(path);
     const row = version.prepare(`SELECT value FROM schema_meta WHERE key = 'version'`).get() as { value: string };
-    expect(row.value).toBe('14');
+    expect(row.value).toBe('15');
     const table = version.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'file_leases'`).get() as
       | { name: string }
       | undefined;

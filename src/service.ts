@@ -88,6 +88,15 @@ import type { postPinned } from './http-post.js';
 import { WebhookUrlError, type resolveWebhook } from './ssrf.js';
 import type { Store } from './store.js';
 import {
+  buildOvernightDigest,
+  digestAlertSummary,
+  digestSettingsPatchSchema,
+  formatDigestAlertBody,
+  parseDigestHours,
+  type OvernightDigest,
+  type OvernightDigestSettings,
+} from './digest.js';
+import {
   CHECKPOINT_SCHEMA_VERSION,
   LIMITS,
   breakerHealth,
@@ -298,6 +307,7 @@ export class Switchboard {
       persistHumanAlerts?: (file: HumanAlertsFile) => void;
       persistChannelAccess?: (entries: ChannelAccessFileEntry[]) => void;
       persistUsageBudget?: (budget: UsageBudget) => void;
+      persistOvernightDigest?: (settings: { enabled: boolean; hours: number; sendHourUtc: number }) => void;
       sleep?: (ms: number) => Promise<void>;
     },
   ) {
@@ -495,6 +505,99 @@ export class Switchboard {
       });
     }
     await this.flushAlerts();
+    await this.sweepOvernightDigest();
+  }
+
+  digestDashboard(hours?: unknown): OvernightDigest {
+    const parsedHours = hours === undefined ? undefined : parseDigestHours(hours);
+    return buildOvernightDigest(this.options.store, {
+      ...(parsedHours !== undefined ? { hours: parsedHours } : {}),
+      now: this.now(),
+    });
+  }
+
+  updateDigestSettings(raw: unknown): OvernightDigestSettings {
+    const parsed = digestSettingsPatchSchema.safeParse(raw && typeof raw === 'object' ? raw : {});
+    if (!parsed.success) throw new ServiceError('invalid_input', 'Invalid overnight digest settings', 400);
+    const saved = this.options.store.setDigestSettings(parsed.data);
+    this.recordAudit({
+      eventType: 'overnight_digest',
+      actorKind: 'admin',
+      actorId: 'admin',
+      botId: null,
+      outcome: 'ok',
+      detail: { action: 'settings', enabled: saved.enabled, hours: saved.hours, sendHourUtc: saved.sendHourUtc },
+    });
+    if (this.options.persistOvernightDigest) {
+      this.options.persistOvernightDigest({
+        enabled: saved.enabled,
+        hours: saved.hours,
+        sendHourUtc: saved.sendHourUtc,
+      });
+    }
+    return saved;
+  }
+
+  async sendOvernightDigest(options: { hours?: unknown; scheduled?: boolean } = {}): Promise<{
+    digest: OvernightDigest;
+    deliveries: AlertDelivery[];
+  }> {
+    const digest = this.digestDashboard(options.hours);
+    const now = this.now();
+    const eventId = `digest_${now.toISOString()}`;
+    const deliveries = await this.alerts.notify({
+      type: 'overnight_digest',
+      eventId,
+      dedupeKey: options.scheduled ? `digest:${now.toISOString().slice(0, 10)}` : `digest:manual:${eventId}`,
+      title: 'Overnight Digest / 晨間摘要',
+      summary: digestAlertSummary(digest),
+      untrustedText: formatDigestAlertBody(digest),
+      detail: {
+        hours: digest.hours,
+        counts: digest.counts,
+        redactionCounts: digest.redactionCounts,
+        scheduled: options.scheduled === true,
+      },
+    });
+    if (Object.keys(digest.redactionCounts).length > 0) {
+      this.recordAudit({
+        eventType: 'privacy_redact',
+        actorKind: 'system',
+        actorId: 'overnight_digest',
+        botId: null,
+        outcome: 'ok',
+        detail: { path: 'overnight_digest', counts: digest.redactionCounts },
+      });
+    }
+    this.recordAudit({
+      eventType: 'overnight_digest',
+      actorKind: options.scheduled ? 'system' : 'admin',
+      actorId: options.scheduled ? 'scheduler' : 'admin',
+      botId: null,
+      outcome: deliveries.some((item) => item.status === 'sent') || deliveries.length === 0 ? 'ok' : 'error',
+      detail: {
+        action: options.scheduled ? 'scheduled_send' : 'send',
+        hours: digest.hours,
+        sent: deliveries.filter((item) => item.status === 'sent').length,
+        counts: digest.counts,
+      },
+    });
+    return { digest, deliveries };
+  }
+
+  async sweepOvernightDigest(): Promise<void> {
+    const settings = this.options.store.getDigestSettings();
+    if (!settings.enabled) return;
+    const now = this.now();
+    if (now.getUTCHours() !== settings.sendHourUtc) return;
+    const day = now.toISOString().slice(0, 10);
+    if (settings.lastSentDay === day) return;
+    const result = await this.sendOvernightDigest({ hours: settings.hours, scheduled: true });
+    const sent = result.deliveries.some((item) => item.status === 'sent');
+    const noChannels = result.deliveries.length === 0;
+    if (sent || noChannels) {
+      this.options.store.markDigestSent(now.toISOString(), day);
+    }
   }
 
   noteAuditVerifyFailure(reason: string | null): void {
